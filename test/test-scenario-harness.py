@@ -3,6 +3,10 @@
 
 from __future__ import annotations
 
+import contextlib
+import importlib.util
+import io
+import json
 import subprocess
 import tempfile
 from pathlib import Path
@@ -10,6 +14,21 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 HARNESS = ROOT / "scripts" / "scenario-harness.py"
+
+
+def strict_mode_rejects_unresolved_dependencies() -> None:
+    spec = importlib.util.spec_from_file_location("scenario_harness", HARNESS)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.public_addons = lambda: ["fixture"]
+    module.addon_directories = lambda: {"fixture"}
+    module.contracts = lambda: ({"fixture": module.Scenario("fixture", ("missing",), ())}, [])
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert module.main(["--strict"]) == 1
+
+
+strict_mode_rejects_unresolved_dependencies()
 
 with tempfile.TemporaryDirectory() as directory:
     report = Path(directory) / "scenario-matrix.md"
@@ -22,8 +41,8 @@ with tempfile.TemporaryDirectory() as directory:
     if result.returncode:
         raise AssertionError(result.stderr)
     text = report.read_text(encoding="utf-8")
-    assert "Full non-empty powerset: 33,554,431 combinations" in text
-    assert "Contract coverage: 25/25 public addons" in text
+    assert "Full non-empty powerset: 67,108,863 combinations" in text
+    assert "Contract coverage: 26/26 public addons" in text
     assert "product-demo-satellite, product-demos-base" in text
     assert "### Missing scenario contracts" not in text
     assert "### Declared incompatible combinations" in text
@@ -34,5 +53,29 @@ with tempfile.TemporaryDirectory() as directory:
         ["python3", str(HARNESS), "--strict"], text=True, capture_output=True, check=False
     )
     assert strict.returncode == 0
+
+    json_report = Path(directory) / "scenario-matrix.json"
+    json_result = subprocess.run(
+        ["python3", str(HARNESS), "--json", "--output", str(json_report)],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert json_result.returncode == 0, json_result.stderr
+    payload = json.loads(json_report.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == 1
+    assert payload["observation"] == {
+        "collector": "aap-demo scenario-harness",
+        "mode": "non-live planning",
+        "installers_executed": False,
+        "runtime_integration_checks_executed": False,
+        "unit_suite_requested": False,
+    }
+    assert payload["coverage"]["public_addons"] == 26
+    assert payload["coverage"]["contract_backed_addons"] == 26
+    assert payload["gaps"]["missing_contracts"] == []
+    assert payload["unit_verification"] == {"requested": False, "exit_code": None}
+    assert "not install or runtime qualification" in payload["limitations"][0]
+    assert json_report.stat().st_mode & 0o777 == 0o600
 
 print("PASS: scenario harness reports bounded coverage and incomplete contracts safely")

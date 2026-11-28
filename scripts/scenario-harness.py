@@ -97,7 +97,9 @@ def render(
     missing = sorted(set(public) - set(known))
     unpublished = sorted(directories - set(public))
     dependencies = sorted({item for scenario in known.values() for item in scenario.dependencies})
-    conflicts = sorted({tuple(sorted((scenario.name, item))) for scenario in known.values() for item in scenario.conflicts})
+    conflicts = sorted(
+        {tuple(sorted((scenario.name, item))) for scenario in known.values() for item in scenario.conflicts}
+    )
     unresolved = sorted(set(dependencies) - directories)
     powerset = (2 ** len(public)) - 1
     lines = [
@@ -180,9 +182,71 @@ def render(
     return "\n".join(lines) + "\n"
 
 
+def render_json(
+    public: list[str], directories: set[str], known: dict[str, Scenario], invalid: list[str],
+    matrix: list[tuple[str, ...]], unit_result: subprocess.CompletedProcess[str] | None,
+) -> str:
+    """Emit safe planning evidence without test output or live-state details."""
+    missing = sorted(set(public) - set(known))
+    unpublished = sorted(directories - set(public))
+    dependencies = sorted({item for scenario in known.values() for item in scenario.dependencies})
+    unresolved = sorted(set(dependencies) - directories)
+    conflicts = sorted(
+        {tuple(sorted((scenario.name, item))) for scenario in known.values() for item in scenario.conflicts}
+    )
+    payload = {
+        "schema_version": 1,
+        "generated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "observation": {
+            "collector": "aap-demo scenario-harness",
+            "mode": "non-live planning",
+            "installers_executed": False,
+            "runtime_integration_checks_executed": False,
+            "unit_suite_requested": unit_result is not None,
+        },
+        "coverage": {
+            "public_addons": len(public),
+            "full_nonempty_powerset": (2 ** len(public)) - 1,
+            "contract_backed_addons": len(known),
+            "planned_dependency_closed_singleton_pair_cases": len(matrix),
+        },
+        "planned_cases": [list(case) for case in matrix],
+        "gaps": {
+            "missing_contracts": missing,
+            "internal_addon_directories": unpublished,
+            "unresolved_dependencies": unresolved,
+            "invalid_contracts": invalid,
+            "declared_conflicts": [list(conflict) for conflict in conflicts],
+        },
+        "unit_verification": (
+            {"requested": False, "exit_code": None}
+            if unit_result is None
+            else {"requested": True, "exit_code": unit_result.returncode}
+        ),
+        "limitations": [
+            "This is static, non-live compatibility planning, not install or runtime "
+            "qualification.",
+            "No addon, VM, cluster, Vault, provider, vendor, job, or integration action was run.",
+        ],
+        "next_safe_actions": [
+            "Add contracts for every public addon and explicit conflicts for incompatible addons.",
+            "Add fixture-backed install/check/remove adapters before exercising wiring "
+            "without a cluster.",
+            "Use a disposable approved lab and retain redacted evidence before any "
+            "live qualification.",
+        ],
+    }
+    return json.dumps(payload, indent=2, sort_keys=True) + "\n"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, help="write the Markdown report to this new or existing file")
+    parser.add_argument(
+        "--output", type=Path, help="write the selected report format to this new or existing file"
+    )
+    parser.add_argument(
+        "--json", action="store_true", help="emit a machine-readable non-live planning report"
+    )
     parser.add_argument("--run-unit", action="store_true", help="run the isolated non-live unit suite before reporting")
     parser.add_argument("--strict", action="store_true", help="return nonzero when contract coverage is incomplete")
     args = parser.parse_args(argv)
@@ -194,7 +258,11 @@ def main(argv: list[str] | None = None) -> int:
     unit_result = None
     if args.run_unit:
         unit_result = subprocess.run([str(RUNNER)], cwd=ROOT, text=True, capture_output=True, check=False)
-    report = render(public, directories, known, invalid, matrix, unit_result)
+    report = (
+        render_json(public, directories, known, invalid, matrix, unit_result)
+        if args.json
+        else render(public, directories, known, invalid, matrix, unit_result)
+    )
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(report, encoding="utf-8")
@@ -203,7 +271,15 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(report, end="")
     incomplete = set(public) - set(known)
-    if args.strict and (incomplete or invalid or unit_result and unit_result.returncode):
+    unresolved = {
+        dependency
+        for scenario in known.values()
+        for dependency in scenario.dependencies
+        if dependency not in directories
+    }
+    if args.strict and (
+        incomplete or invalid or unresolved or unit_result and unit_result.returncode
+    ):
         return 1
     return 0
 

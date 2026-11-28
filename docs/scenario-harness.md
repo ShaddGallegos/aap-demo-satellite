@@ -32,9 +32,21 @@ To include the isolated non-live regression suite in the report:
 python3 scripts/scenario-harness.py --run-unit --output /tmp/aap-demo-scenario-matrix.md
 ```
 
+For CI or another tool, request the equivalent secret-free JSON evidence:
+
+```console
+python3 scripts/scenario-harness.py --json --output /tmp/aap-demo-scenario-matrix.json
+```
+
+The JSON report explicitly labels itself as non-live planning. It contains
+contract coverage, dependency-closed planned cases, gaps, and unit-suite exit
+status only; it does not contain unit-test output, credentials, or runtime
+integration evidence.
+
 Use `--strict` in CI or review tooling when invalid or incomplete contract
-coverage must fail the command. The current public addon set is fully
-contracted; adding a new public addon without a contract makes strict mode fail.
+coverage, or an unresolved declared dependency, must fail the command. The
+current public addon set is fully contracted; adding a new public addon without
+a contract makes strict mode fail.
 
 Live matrix execution is intentionally not available from this harness. It
 requires a disposable approved lab, supplied subscriptions and external
