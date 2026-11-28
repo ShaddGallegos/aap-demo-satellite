@@ -220,6 +220,13 @@ individually as `is_secret: false` in the baseline. Exceptions remain scoped
 to the file, detector type, and value hash; changed values and additional
 copies still require review. Do not regenerate the baseline simply to pass.
 
+The November 28, 2026 reconciliation separately classified 41 later findings:
+addon contracts that describe encrypted secret storage without containing a
+value, public artifact/image integrity digests, and intentionally synthetic
+redaction fixtures. They too are exact file/type/hash exceptions marked
+`is_secret: false`; the scanner still fails if any value changes or appears in
+another file.
+
 **Inline allowlist**:
 
 ```bash
