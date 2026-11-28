@@ -1864,11 +1864,12 @@ cmd_status_json() {
 # A deliberately conservative summary of local status. It never launches jobs,
 # validates external credentials, or changes demo configuration.
 cmd_readiness() {
-  local cluster_state addons addons_json report
+  local cluster_state addons addons_json generated_at report
 
   cluster_state=$(infra_get_state 2>/dev/null || echo "not_created")
   addons=$(_addons_list 2>/dev/null || true)
   addons_json=$(jq -Rsc '[scan("\\S+")]' <<<"$addons") || return 1
+  generated_at=$(date -u '+%Y-%m-%dT%H:%M:%SZ') || return 1
   report=$(jq -nc '
     def check($id; $title; $state; $detail; $next):
       {id: $id, title: $title, state: $state, detail: $detail, next: $next};
@@ -1887,6 +1888,17 @@ cmd_readiness() {
     ]) as $checks |
     {
       schema_version: 1,
+      generated_at: $generated_at,
+      observation: {
+        collector: "aap-demo readiness",
+        cache: "none",
+        checked: ["local cluster state", "saved add-on configuration"],
+        not_checked: [
+          "Kubernetes or AAP resource health",
+          "external credentials or services",
+          "integration checks or scenario jobs"
+        ]
+      },
       checks: $checks,
       summary: {
         ready: ($checks | map(select(.state == "ready")) | length),
@@ -1894,12 +1906,13 @@ cmd_readiness() {
         blocked: ($checks | map(select(.state == "blocked")) | length)
       }
     }
-  ' --arg cluster_state "$cluster_state" --argjson addons "$addons_json") || return 1
+  ' --arg cluster_state "$cluster_state" --arg generated_at "$generated_at" --argjson addons "$addons_json") || return 1
 
   if [ "$OUTPUT_JSON" = true ]; then
     jq . <<<"$report"
   else
     printf '%s\n' 'Demo readiness (non-destructive observation)'
+    jq -r '"Observed: \(.generated_at) (local state; no cache)"' <<<"$report"
     jq -r '.checks[] | "  [\(.state | ascii_upcase)] \(.title): \(.detail)\n    Next: \(.next)"' <<<"$report"
     printf '%s\n' '  Note: configured status does not prove external credentials, jobs, or end-to-end scenario execution.'
   fi

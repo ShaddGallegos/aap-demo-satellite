@@ -95,6 +95,7 @@ context.selectView("mail");
 assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, true, false]);
 context.renderReadiness({
   inventory: {cluster: {state: "running"}, addons: ["configured", "missing-dependency", "degraded"]},
+  observation: {collector: "fixture status", collected_at: "2026-11-28T00:00:00Z", fresh: true},
   addons: [
     {id: "configured", name: "Configured fixture", enabled: true, state: "enabled", active_dependencies: []},
     {id: "missing-dependency", name: "Blocked fixture", enabled: true, state: "enabled", active_dependencies: ["required-addon"]},
@@ -103,6 +104,7 @@ context.renderReadiness({
   ],
 });
 const readinessHtml = elements.get("#readiness-list").innerHTML;
+assert.match(elements.get("#readiness-observation").textContent, /fixture status at 2026-11-28T00:00:00Z\. .*Freshly collected\./);
 assert.match(readinessHtml, /Ready/);
 assert.match(readinessHtml, /Configured/);
 assert.match(readinessHtml, /Blocked/);

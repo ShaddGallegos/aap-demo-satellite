@@ -36,6 +36,7 @@ const elements = {
   mailSubject: document.querySelector("#mail-subject"),
   namespaceList: document.querySelector("#namespace-list"),
   readinessList: document.querySelector("#readiness-list"),
+  readinessObservation: document.querySelector("#readiness-observation"),
   operationDetails: document.querySelector("#operation-details"),
   operationDismiss: document.querySelector("#operation-dismiss"),
   operationMessage: document.querySelector("#operation-message"),
@@ -214,6 +215,10 @@ function selectView(view) {
 
 function renderReadiness(payload) {
   const inventory = payload.inventory;
+  const observation = payload.observation || {};
+  const collectedAt = observation.collected_at ? ` at ${observation.collected_at}` : "";
+  const freshness = observation.fresh ? " Freshly collected." : " Cached observations may be up to the displayed refresh interval old.";
+  elements.readinessObservation.textContent = `Observed by ${observation.collector || "local status"}${collectedAt}. It does not run jobs, test external credentials, or prove an end-to-end scenario.${freshness}`;
   const enabled = new Set(inventory.addons || []);
   const rows = [{
     name: "Local cluster",

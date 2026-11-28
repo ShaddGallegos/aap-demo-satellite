@@ -144,7 +144,7 @@ fi
 
 printf '%s\n' 'ADDONS=lightwell,gitea' >"$test_home/readiness-config"
 if ! output=$(HOME="$test_home" AAP_DEMO_DIR="$test_home/aap-demo" AAP_DEMO_CONFIG="$test_home/readiness-config" QUIET=true "$AAP_DEMO_SH" readiness --json 2>"$test_home/readiness.stderr") \
-  || ! jq -e '.schema_version == 1 and (.checks | type == "array") and (.summary | has("ready") and has("configured") and has("blocked")) and (.summary.configured == 2) and ([.checks[] | select(.state == "configured")] | length == 2)' <<<"$output" >/dev/null; then
+  || ! jq -e '.schema_version == 1 and (.generated_at | type == "string") and (.observation.collector == "aap-demo readiness") and (.observation.cache == "none") and (.observation.checked | length == 2) and (.observation.not_checked | length == 3) and (.checks | type == "array") and (.summary | has("ready") and has("configured") and has("blocked")) and (.summary.configured == 2) and ([.checks[] | select(.state == "configured")] | length == 2)' <<<"$output" >/dev/null; then
   echo "FAIL: readiness should emit a local, machine-readable observation"
   echo "$output"
   exit 1
