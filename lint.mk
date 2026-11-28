@@ -1,6 +1,6 @@
 # Makefile for aap-demo linting and quality checks
 
-.PHONY: lint-help install-hooks lint lint-shell lint-shell-format lint-yaml lint-markdown lint-ansible verify-ansible format test test-python test-dashboard validate-manifests check-secrets clean-lint pre-commit verify ci update-hooks
+.PHONY: lint-help install-hooks lint lint-shell lint-shell-format lint-yaml lint-markdown lint-ansible verify-prerequisites verify-ansible format test test-python test-dashboard validate-manifests check-secrets clean-lint pre-commit verify ci update-hooks
 
 lint-help: ## Show linting help
 	@echo ""
@@ -90,6 +90,24 @@ check-secrets: ## Scan for secrets with detect-secrets 1.5.0 (read-only)
 	@./scripts/check-secrets.sh
 	@echo "✓ No secrets detected"
 
+verify-prerequisites: ## Check tools required by the complete non-live validation gate
+	@missing=0; \
+	for tool in shellcheck shfmt yamllint markdownlint node kubeconform detect-secrets python3; do \
+		if ! command -v "$$tool" >/dev/null 2>&1; then \
+			echo "ERROR: Required validation tool is missing: $$tool" >&2; \
+			missing=1; \
+		fi; \
+	done; \
+	if command -v python3 >/dev/null 2>&1 && ! python3 -m pytest --version >/dev/null 2>&1; then \
+		echo "ERROR: Required Python validation module is missing: pytest" >&2; \
+		missing=1; \
+	fi; \
+	if [ "$$missing" -ne 0 ]; then \
+		echo "Install prerequisites with ./scripts/setup-linting.sh, then activate .venv-lint if applicable." >&2; \
+		exit 127; \
+	fi; \
+	echo "✓ Complete validation prerequisites are available"
+
 clean-lint: ## Clean linting caches and temporary files
 	@echo "Cleaning linting caches..."
 	@find . -type f -name "*.log" -delete
@@ -102,7 +120,7 @@ pre-commit: ## Run pre-commit on all files
 	@pre-commit run --all-files
 	@echo "✓ Pre-commit checks passed"
 
-verify: lint-shell lint-shell-format lint-yaml lint-markdown test test-python test-dashboard validate-manifests check-secrets ## Run the complete non-live validation suite
+verify: verify-prerequisites lint-shell lint-shell-format lint-yaml lint-markdown test test-python test-dashboard validate-manifests check-secrets ## Run the complete non-live validation suite
 	@echo "✓ Complete non-live validation passed"
 
 ci: verify ## Backward-compatible alias for the complete local validation suite

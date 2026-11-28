@@ -165,7 +165,8 @@ Check the version format locally:
 grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$' VERSION
 ```
 
-`make verify` is the complete non-live local gate. Run
+`make verify` is the complete non-live local gate. It first lists every missing
+local tool required by that gate, so it never reports a partial success. Run
 `make verify-ansible` separately where the required vendor collections are
 installed. The following checks run
 automatically on pull requests and can also be started from the repository's
