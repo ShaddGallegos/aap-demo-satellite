@@ -38,6 +38,7 @@ Cluster
 AAP
   deploy            Deploy AAP ${AAP_VERSION:-2.7} (operator + CR)
   status            Show cluster and AAP status
+  readiness         Summarize safe demo prerequisites and next actions
   system-info       Export the environment inventory report
   watch             Watch deployment status
   idle              Scale AAP down or up
@@ -127,6 +128,7 @@ Notes
                       must-gather.local.<timestamp>, or the directory given
   destroy             --reset also clears config; --skip-cache skips the image cache
   status --json       Emit machine-readable status without secret values
+  readiness [--json]  Report non-destructive demo readiness; never runs jobs
   system-info [--redact] [--json] [--output FILE]
                       Export redacted, JSON, or custom-path inventory
   steward [scan|report] [--output FILE]

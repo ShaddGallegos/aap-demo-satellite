@@ -347,7 +347,7 @@ for arg in "$@"; do
         COMMAND="$arg"
       fi
       ;;
-    deploy | deploy-all | repair | trust-ca | clean | maintenance | credentials | stop | restart | service | setup | storage | watch | update | config | redeploy | redeploy-all | redhat-status | rh-status | kubeconfig | idle | preflight | diagnose | check-integrations | steward | reports | support-bundle | cloud | must-gather | enable | disable | wire | system-info | dashboard | console | keycloak | gpu | v2 | version | help | --help | -h | --version | -V)
+    deploy | deploy-all | repair | trust-ca | clean | maintenance | credentials | stop | restart | service | setup | storage | watch | update | config | redeploy | redeploy-all | redhat-status | rh-status | kubeconfig | idle | preflight | diagnose | check-integrations | readiness | steward | reports | support-bundle | cloud | must-gather | enable | disable | wire | system-info | dashboard | console | keycloak | gpu | v2 | version | help | --help | -h | --version | -V)
       if [ "$COMMAND" = "cloud" ]; then
         EXTRA_ARGS+=("$arg")
       elif [ "$COMMAND" = "gpu" ]; then
@@ -499,8 +499,8 @@ if [ -n "$PENDING_FLAG" ]; then
   exit 1
 fi
 
-if [ "$OUTPUT_JSON" = true ] && [ "$COMMAND" != status ] && [ "$COMMAND" != system-info ]; then
-  echo "ERROR: --json is supported only by status and system-info" >&2
+if [ "$OUTPUT_JSON" = true ] && [ "$COMMAND" != status ] && [ "$COMMAND" != system-info ] && [ "$COMMAND" != readiness ]; then
+  echo "ERROR: --json is supported only by status, system-info, and readiness" >&2
   exit 1
 fi
 if [ "$SHOW_SECRETS" = true ]; then
@@ -1859,6 +1859,49 @@ cmd_status_json() {
     fi
   fi
   aap_demo_collect_system_inventory omit | jq .
+}
+
+# A deliberately conservative summary of local status. It never launches jobs,
+# validates external credentials, or changes demo configuration.
+cmd_readiness() {
+  local cluster_state addons addons_json report
+
+  cluster_state=$(infra_get_state 2>/dev/null || echo "not_created")
+  addons=$(_addons_list 2>/dev/null || true)
+  addons_json=$(jq -Rsc '[scan("\\S+")]' <<<"$addons") || return 1
+  report=$(jq -nc '
+    def check($id; $title; $state; $detail; $next):
+      {id: $id, title: $title, state: $state, detail: $detail, next: $next};
+    ([
+      check("cluster"; "Local cluster";
+        (if $cluster_state == "running" then "ready" else "blocked" end);
+        (if $cluster_state == "running"
+         then "Running; local status observation is available."
+         else "The local cluster is not running."
+         end);
+        (if $cluster_state == "not_created" then "aap-demo create" else "aap-demo start" end))
+    ] + [ $addons[] |
+      check(("addon-" + .); .; "configured";
+        "Listed as enabled; runtime qualification may still be required.";
+        "aap-demo check-integrations")
+    ]) as $checks |
+    {
+      schema_version: 1,
+      checks: $checks,
+      summary: {
+        ready: ($checks | map(select(.state == "ready" or .state == "configured")) | length),
+        blocked: ($checks | map(select(.state == "blocked")) | length)
+      }
+    }
+  ' --arg cluster_state "$cluster_state" --argjson addons "$addons_json") || return 1
+
+  if [ "$OUTPUT_JSON" = true ]; then
+    jq . <<<"$report"
+  else
+    printf '%s\n' 'Demo readiness (non-destructive observation)'
+    jq -r '.checks[] | "  [\(.state | ascii_upcase)] \(.title): \(.detail)\n    Next: \(.next)"' <<<"$report"
+    printf '%s\n' '  Note: configured status does not prove external credentials, jobs, or end-to-end scenario execution.'
+  fi
 }
 
 cmd_system_info() {
@@ -3991,7 +4034,7 @@ if aap_demo_command_requires_lock "$COMMAND" \
 fi
 
 case "$COMMAND" in
-  help | --help | -h | config | update | version | v2 | "" | destroy | status | storage | system-info | dashboard | console | service | credentials | cloud | gpu)
+  help | --help | -h | config | update | version | v2 | "" | destroy | status | readiness | storage | system-info | dashboard | console | service | credentials | cloud | gpu)
     # These commands don't need cluster access
     ;;
   enable)
@@ -4110,6 +4153,9 @@ case "$COMMAND" in
     else
       cmd_status
     fi
+    ;;
+  readiness)
+    cmd_readiness
     ;;
   system-info)
     cmd_system_info

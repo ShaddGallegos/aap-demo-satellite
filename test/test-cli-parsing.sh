@@ -133,11 +133,18 @@ fi
 echo "PASS: fleet start remains a nested subcommand"
 
 if output=$(QUIET=true "$AAP_DEMO_SH" version --json 2>&1); then
-  echo "FAIL: version accepted the status/system-info --json option"
+  echo "FAIL: version accepted the status/system-info/readiness --json option"
   exit 1
 fi
-if ! grep -q -- "--json is supported only by status and system-info" <<<"$output"; then
+if ! grep -q -- "--json is supported only by status, system-info, and readiness" <<<"$output"; then
   echo "FAIL: invalid --json usage did not produce an actionable error"
+  echo "$output"
+  exit 1
+fi
+
+if ! output=$(HOME="$test_home" AAP_DEMO_DIR="$test_home/aap-demo" QUIET=true "$AAP_DEMO_SH" readiness --json 2>"$test_home/readiness.stderr") \
+  || ! jq -e '.schema_version == 1 and (.checks | type == "array") and (.summary | type == "object")' <<<"$output" >/dev/null; then
+  echo "FAIL: readiness should emit a local, machine-readable observation"
   echo "$output"
   exit 1
 fi
@@ -155,7 +162,7 @@ fi
 echo "PASS: structured-output options are validated"
 
 help_output=$(QUIET=true "$AAP_DEMO_SH" --help)
-for command in deploy status watch clean redeploy redeploy-all idle preflight diagnose steward reports support-bundle cloud \
+for command in deploy status readiness watch clean redeploy redeploy-all idle preflight diagnose steward reports support-bundle cloud \
   must-gather wire config redhat-status update version help create destroy stop start \
   repair setup ssh kubeconfig system-info dashboard maintenance; do
   if ! grep -Eq "^[[:space:]]+${command}([[:space:]|]|\$)" <<<"$help_output"; then
@@ -187,6 +194,7 @@ for text in \
   "maintenance uninstall [--apply]" \
   "AAP_DEMO_UNINSTALL_CONFIRM=UNINSTALL" \
   "status --json" \
+  "readiness [--json]" \
   "system-info [--redact] [--json] [--output FILE]" \
   "steward [scan|report] [--output FILE]" \
   "reports [generate|send] [--reconfigure]" \
