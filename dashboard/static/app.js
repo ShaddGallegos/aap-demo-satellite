@@ -35,6 +35,7 @@ const elements = {
   mailList: document.querySelector("#mail-list"),
   mailSubject: document.querySelector("#mail-subject"),
   namespaceList: document.querySelector("#namespace-list"),
+  readinessList: document.querySelector("#readiness-list"),
   operationDetails: document.querySelector("#operation-details"),
   operationDismiss: document.querySelector("#operation-dismiss"),
   operationMessage: document.querySelector("#operation-message"),
@@ -197,7 +198,7 @@ function renderCategories(addons) {
 }
 
 function selectView(view) {
-  if (!["overview", "demos", "addons", "access", "mail"].includes(view)) {
+  if (!["overview", "demos", "readiness", "addons", "access", "mail"].includes(view)) {
     return;
   }
   state.activeView = view;
@@ -209,6 +210,31 @@ function selectView(view) {
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   });
+}
+
+function renderReadiness(payload) {
+  const inventory = payload.inventory;
+  const enabled = new Set(inventory.addons || []);
+  const rows = [{
+    name: "Local cluster",
+    ready: inventory.cluster?.state === "running",
+    detail: inventory.cluster?.state === "running" ? "Running; local status can inspect AAP resources." : "Start or create the local cluster before enabling scenarios.",
+    next: inventory.cluster?.state === "running" ? "aap-demo status --json" : "aap-demo start",
+  }, ...payload.addons.map((addon) => {
+    const required = addon.active_dependencies || [];
+    const missing = required.filter((dependency) => !enabled.has(dependency));
+    const ready = addon.enabled && addon.state !== "degraded" && missing.length === 0;
+    return {
+      name: addon.name,
+      ready,
+      detail: !addon.enabled ? "Not configured." : missing.length ? `Missing dependencies: ${missing.join(", ")}.` : addon.state === "degraded" ? "Configured but needs attention." : "Configured; runtime qualification may still be required.",
+      next: !addon.enabled ? `aap-demo enable ${addon.id}` : missing.length ? `aap-demo enable ${missing[0]}` : "aap-demo check-integrations",
+    };
+  })];
+  elements.readinessList.innerHTML = rows.map((row) => `
+    <div class="namespace-row"><div><div class="namespace-name">${escapeHtml(row.name)}</div>
+      <div class="namespace-count">${escapeHtml(row.detail)} · Next: <code>${escapeHtml(row.next)}</code></div></div>
+      <span class="pill ${row.ready ? "running" : "degraded"}">${row.ready ? "Ready" : "Needs setup"}</span></div>`).join("");
 }
 
 function renderMail(mail) {
@@ -504,6 +530,7 @@ function render(payload) {
   renderCategories(payload.addons);
   renderAddons(payload.addons);
   renderDemos(payload);
+  renderReadiness(payload);
   renderRoutes(
     payload.inventory.routes, payload.inventory.fleet || [], payload.inventory.fleet_v2 || [],
     payload.gitea_services || [],

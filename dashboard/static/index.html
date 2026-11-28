@@ -30,6 +30,8 @@
             aria-controls="overview-view" aria-pressed="true">Overview</button>
           <button class="filter-button" type="button" data-view="demos"
             aria-controls="demos-view" aria-pressed="false">Demos</button>
+          <button class="filter-button" type="button" data-view="readiness"
+            aria-controls="readiness-view" aria-pressed="false">Demo readiness</button>
           <button class="filter-button" type="button" data-view="addons"
             aria-controls="addons-view" aria-pressed="false">Add-ons</button>
           <button class="filter-button" type="button" data-view="access"
@@ -95,6 +97,17 @@
           </div>
           <nav id="demo-menu" class="category-filter" aria-label="Demo selection"></nav>
           <article id="demo-content" class="panel" aria-live="polite"></article>
+        </section>
+
+        <section id="readiness-view" data-view-panel="readiness" class="panel" hidden aria-labelledby="readiness-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">NON-DESTRUCTIVE DEMO CHECKLIST</p>
+              <h2 id="readiness-heading">Demo readiness</h2>
+              <p class="muted">This is derived from the latest local status observation. It does not run jobs, test external credentials, or prove an end-to-end scenario.</p>
+            </div>
+          </div>
+          <div id="readiness-list" class="namespace-list" aria-live="polite"></div>
         </section>
 
         <div id="addons-view" data-view-panel="addons" hidden>

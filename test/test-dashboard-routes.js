@@ -15,7 +15,7 @@ function element() {
     classList: {toggle() {}},
   };
 }
-const viewPanels = ["overview", "demos", "addons", "access", "mail"].map((name) => ({
+const viewPanels = ["overview", "demos", "readiness", "addons", "access", "mail"].map((name) => ({
   dataset: {viewPanel: name}, hidden: name !== "overview",
 }));
 const document = {
@@ -84,13 +84,15 @@ assert.match(demoHtml, /Check integrations \(read-only\)/);
 assert.match(demoHtml, /opens a demo PR for manual review and merge/);
 assert.doesNotMatch(demoHtml, /Admitted|data-launch/);
 context.selectView("demos");
-assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, false, true, true, true]);
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, false, true, true, true, true]);
+context.selectView("readiness");
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, false, true, true, true]);
 context.selectView("untrusted-command");
-assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, false, true, true, true]);
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, false, true, true, true]);
 context.selectView("access");
-assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, false, true]);
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, false, true]);
 context.selectView("mail");
-assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, false]);
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, true, false]);
 demoPayload.addons[0].enabled = false;
 context.renderDemos(demoPayload);
 demoHtml = elements.get("#demo-content").innerHTML;
