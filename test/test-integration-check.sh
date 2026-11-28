@@ -118,4 +118,46 @@ for SCENARIO in ready disabled auth_failure paginated proxy_failure missing_cred
       ;;
   esac
 done
+
+OUTPUT_JSON=true
+SCENARIO=ready
+if ! json_output=$(cmd_check_integrations); then
+  echo 'FAIL: ready integration inspection should succeed in JSON mode' >&2
+  exit 1
+fi
+if ! jq -e '
+  .schema_version == 1 and
+  (.generated_at | type == "string") and
+  .observation.collector == "aap-demo check-integrations" and
+  .observation.mode == "read-only" and
+  .observation.jobs_executed == false and
+  .observation.tools_executed == false and
+  (.results | type == "array") and
+  (.summary.pass == 6) and
+  (.summary.fail == 0) and
+  (.limitations | length == 2)
+' <<<"$json_output" >/dev/null; then
+  echo 'FAIL: integration JSON report is incomplete or not safely structured' >&2
+  echo "$json_output" >&2
+  exit 1
+fi
+if grep -qE 'private-token|private-password' <<<"$json_output"; then
+  echo 'FAIL: integration JSON report exposed a credential-shaped fixture' >&2
+  exit 1
+fi
+
+SCENARIO=auth_failure
+json_rc=0
+json_output=$(cmd_check_integrations) || json_rc=$?
+if [ "$json_rc" -eq 0 ] || ! jq -e '.summary.fail == 1 and (.results | any(.state == "FAIL" and .target == "AO"))' <<<"$json_output" >/dev/null; then
+  echo 'FAIL: integration JSON report must retain failed evidence and a nonzero exit' >&2
+  echo "$json_output" >&2
+  exit 1
+fi
+if grep -qE 'private-token|private-password' <<<"$json_output"; then
+  echo 'FAIL: failed integration JSON report exposed a credential-shaped fixture' >&2
+  exit 1
+fi
+
+OUTPUT_JSON=false
 echo "PASS: integration inspection reports enabled, disabled, failed, and incomplete evidence"

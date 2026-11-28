@@ -4,7 +4,14 @@ if [ -n "${_AAP_DEMO_INTEGRATION_CHECK_LOADED:-}" ]; then return 0; fi
 _AAP_DEMO_INTEGRATION_CHECK_LOADED=1
 
 _integration_result() {
-  printf '%-10s %-20s %s\n' "$1" "$2" "$3"
+  if [ "${OUTPUT_JSON:-false}" = true ]; then
+    _integration_results=$(jq -c \
+      --arg state "$1" --arg target "$2" --arg detail "$3" \
+      '. + [{state: $state, target: $target, detail: $detail}]' \
+      <<<"${_integration_results:-[]}") || return 1
+  else
+    printf '%-10s %-20s %s\n' "$1" "$2" "$3"
+  fi
   [ "$1" != FAIL ] || _integration_failed=1
 }
 
@@ -44,19 +51,25 @@ _integration_item() {
 }
 
 cmd_check_integrations() {
-  local _integration_failed=0 _integration_token="" _integration_ao_base=""
+  local _integration_failed=0 _integration_token="" _integration_ao_base="" _integration_results='[]'
   local _integration_aap_password="" _integration_aap_route=""
-  local integrations item models id credential_id inventories sources jobs fleet_id
+  local generated_at integrations item models id credential_id inventories sources jobs fleet_id
 
   if [ ! -f "$AAP_DEMO_CONFIG" ]; then
-    echo "ERROR: Cannot determine enabled addons: configuration file not found." >&2
+    if [ "${OUTPUT_JSON:-false}" = true ]; then
+      jq -n '{schema_version: 1, error: "Cannot determine enabled addons: configuration file not found."}'
+    else
+      echo "ERROR: Cannot determine enabled addons: configuration file not found." >&2
+    fi
     return 1
   fi
   # shellcheck source=secure-curl.sh
   source "${SCRIPT_DIR}/includes/secure-curl.sh"
   # shellcheck source=addon-wire.sh
   source "${SCRIPT_DIR}/includes/addon-wire.sh"
-  echo "Integration check (inspection only; no jobs or tools are executed)"
+  if [ "${OUTPUT_JSON:-false}" != true ]; then
+    echo "Integration check (inspection only; no jobs or tools are executed)"
+  fi
 
   if ! _integration_enabled ao; then
     _integration_result DISABLED AO "not listed as enabled"
@@ -146,7 +159,36 @@ cmd_check_integrations() {
   else
     _integration_result PASS Fleet-ping "last ping succeeded at $(jq -r '.results[0].finished' <<<"$jobs")"
   fi
-  echo "NOT TESTED: current Fleet registration, tool execution, LLM responses, and external demo integrations."
-  echo "Recorded validations and past jobs do not establish current end-to-end health."
+  generated_at=$(date -u '+%Y-%m-%dT%H:%M:%SZ') || return 1
+  if [ "${OUTPUT_JSON:-false}" = true ]; then
+    jq -n \
+      --arg generated_at "$generated_at" \
+      --argjson results "$_integration_results" \
+      '{
+        schema_version: 1,
+        generated_at: $generated_at,
+        observation: {
+          collector: "aap-demo check-integrations",
+          mode: "read-only",
+          jobs_executed: false,
+          tools_executed: false,
+          scope: "saved validation records and selected authenticated APIs"
+        },
+        results: $results,
+        summary: {
+          pass: ($results | map(select(.state == "PASS")) | length),
+          fail: ($results | map(select(.state == "FAIL")) | length),
+          disabled: ($results | map(select(.state == "DISABLED")) | length),
+          not_tested: ($results | map(select(.state == "NOT_TESTED")) | length)
+        },
+        limitations: [
+          "Current Fleet registration, tool execution, LLM responses, and external demo integrations are not tested.",
+          "Recorded validations and past jobs do not establish current end-to-end health."
+        ]
+      }'
+  else
+    echo "NOT TESTED: current Fleet registration, tool execution, LLM responses, and external demo integrations."
+    echo "Recorded validations and past jobs do not establish current end-to-end health."
+  fi
   [ "$_integration_failed" -eq 0 ]
 }

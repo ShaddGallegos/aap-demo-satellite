@@ -51,7 +51,8 @@ AAP
 Health
   preflight         Read-only tools, capacity, storage, and catalog checks
   diagnose          Check environment health
-  check-integrations Inspect enabled integration connections without running jobs
+  check-integrations [--json]
+                    Inspect enabled connections without running jobs or tools
   steward [scan|report]
                     Track sanitized read-only findings; no AI, repair, or ticket actions
   reports [generate|send] [--reconfigure]
@@ -129,6 +130,8 @@ Notes
   destroy             --reset also clears config; --skip-cache skips the image cache
   status --json       Emit machine-readable status without secret values
   readiness [--json]  Report non-destructive demo readiness; never runs jobs
+  check-integrations --json
+                      Emit a read-only integration evidence report without secrets
   system-info [--redact] [--json] [--output FILE]
                       Export redacted, JSON, or custom-path inventory
   steward [scan|report] [--output FILE]

@@ -55,7 +55,9 @@ command-line arguments, or shared diagnostic logs.
 ## Verify separately
 
 1. Run `aap-demo check-integrations`. It inspects saved validation records and
-   selected APIs; it does not execute tools or chat.
+   selected APIs; it does not execute tools or chat. Use
+   `aap-demo check-integrations --json` for a machine-readable, secret-free
+   evidence report with passed, failed, disabled, and not-tested checks.
 2. Initialize an authenticated MCP session and list its actual tools. Check the
    read-only Hub collection and repository tools against the installed schema.
 3. Execute an explicitly read-only tool and verify its upstream result, not only

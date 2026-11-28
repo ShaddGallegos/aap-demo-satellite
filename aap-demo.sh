@@ -499,8 +499,8 @@ if [ -n "$PENDING_FLAG" ]; then
   exit 1
 fi
 
-if [ "$OUTPUT_JSON" = true ] && [ "$COMMAND" != status ] && [ "$COMMAND" != system-info ] && [ "$COMMAND" != readiness ]; then
-  echo "ERROR: --json is supported only by status, system-info, and readiness" >&2
+if [ "$OUTPUT_JSON" = true ] && [ "$COMMAND" != status ] && [ "$COMMAND" != system-info ] && [ "$COMMAND" != readiness ] && [ "$COMMAND" != check-integrations ]; then
+  echo "ERROR: --json is supported only by status, system-info, readiness, and check-integrations" >&2
   exit 1
 fi
 if [ "$SHOW_SECRETS" = true ]; then
