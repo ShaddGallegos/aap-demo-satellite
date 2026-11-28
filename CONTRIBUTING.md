@@ -48,7 +48,9 @@ python -m ruff format --check src tests
 python -m aap_demo --help
 ```
 
-For a complete non-destructive gate, run `make verify`. Run
+For a complete non-destructive gate, run `make verify`. If a required tool is
+missing, the gate names it and links to the local setup instructions instead of
+continuing with a partial result. Run
 `make verify-ansible` separately in an environment that has the required
 vendor collections. Tests marked `integration` need a real cluster and are
 excluded from the pull-request workflows. Publishing, host-trust tests,

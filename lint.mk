@@ -24,6 +24,11 @@ lint-shell: ## Lint shell scripts with shellcheck
 
 lint-shell-format: ## Check shell formatting with shfmt
 	@echo "Running shfmt..."
+	@command -v shfmt >/dev/null 2>&1 || { \
+		echo "ERROR: shfmt is required for shell formatting checks." >&2; \
+		echo "Install it with ./scripts/setup-linting.sh, or see docs/LINTING-SETUP.md." >&2; \
+		exit 127; \
+	}
 	@git ls-files '*.sh' -z | xargs -0 -r -n 50 shfmt -d -i 2 -ci -bn
 	@echo "✓ shfmt passed"
 
@@ -46,6 +51,11 @@ verify-ansible: lint-ansible ## Run dependency-bound Ansible lint after installi
 
 format: ## Auto-format shell scripts and markdown
 	@echo "Formatting shell scripts with shfmt..."
+	@command -v shfmt >/dev/null 2>&1 || { \
+		echo "ERROR: shfmt is required for shell formatting." >&2; \
+		echo "Install it with ./scripts/setup-linting.sh, or see docs/LINTING-SETUP.md." >&2; \
+		exit 127; \
+	}
 	@shfmt -w -i 2 -ci -bn .
 	@echo "Formatting markdown files..."
 	@markdownlint --fix .
