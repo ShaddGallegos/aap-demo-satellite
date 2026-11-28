@@ -351,6 +351,9 @@ note explicitly explain the difference.
 
 #### RM-01B: Module ownership and dependency rules
 
+**Status:** Boundary ADR recorded; enforcement tests and extraction work remain
+open.
+
 **Work:** Map responsibilities and dependencies across the Bash/Python/PowerShell
 entry points, shared helpers, addons, and dashboard. Define permitted dependency
 directions, explicit inputs/outputs, and ownership of configuration/state mutations.
