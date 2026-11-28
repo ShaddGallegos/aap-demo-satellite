@@ -93,6 +93,22 @@ context.selectView("access");
 assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, false, true]);
 context.selectView("mail");
 assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, true, false]);
+context.renderReadiness({
+  inventory: {cluster: {state: "running"}, addons: ["configured", "missing-dependency", "degraded"]},
+  addons: [
+    {id: "configured", name: "Configured fixture", enabled: true, state: "enabled", active_dependencies: []},
+    {id: "missing-dependency", name: "Blocked fixture", enabled: true, state: "enabled", active_dependencies: ["required-addon"]},
+    {id: "degraded", name: "Degraded fixture", enabled: true, state: "degraded", active_dependencies: []},
+    {id: "not-configured", name: "Not configured fixture", enabled: false, state: "disabled", active_dependencies: []},
+  ],
+});
+const readinessHtml = elements.get("#readiness-list").innerHTML;
+assert.match(readinessHtml, /Ready/);
+assert.match(readinessHtml, /Configured/);
+assert.match(readinessHtml, /Blocked/);
+assert.match(readinessHtml, /Needs attention/);
+assert.match(readinessHtml, /Not configured/);
+console.log("PASS: readiness distinguishes configured, blocked, and untested runtime state");
 demoPayload.addons[0].enabled = false;
 context.renderDemos(demoPayload);
 demoHtml = elements.get("#demo-content").innerHTML;

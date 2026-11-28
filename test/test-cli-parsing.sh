@@ -142,8 +142,9 @@ if ! grep -q -- "--json is supported only by status, system-info, and readiness"
   exit 1
 fi
 
-if ! output=$(HOME="$test_home" AAP_DEMO_DIR="$test_home/aap-demo" QUIET=true "$AAP_DEMO_SH" readiness --json 2>"$test_home/readiness.stderr") \
-  || ! jq -e '.schema_version == 1 and (.checks | type == "array") and (.summary | type == "object")' <<<"$output" >/dev/null; then
+printf '%s\n' 'ADDONS=lightwell,gitea' >"$test_home/readiness-config"
+if ! output=$(HOME="$test_home" AAP_DEMO_DIR="$test_home/aap-demo" AAP_DEMO_CONFIG="$test_home/readiness-config" QUIET=true "$AAP_DEMO_SH" readiness --json 2>"$test_home/readiness.stderr") \
+  || ! jq -e '.schema_version == 1 and (.checks | type == "array") and (.summary | has("ready") and has("configured") and has("blocked")) and (.summary.configured == 2) and ([.checks[] | select(.state == "configured")] | length == 2)' <<<"$output" >/dev/null; then
   echo "FAIL: readiness should emit a local, machine-readable observation"
   echo "$output"
   exit 1

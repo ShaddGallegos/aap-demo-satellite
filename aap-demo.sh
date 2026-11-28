@@ -1889,7 +1889,8 @@ cmd_readiness() {
       schema_version: 1,
       checks: $checks,
       summary: {
-        ready: ($checks | map(select(.state == "ready" or .state == "configured")) | length),
+        ready: ($checks | map(select(.state == "ready")) | length),
+        configured: ($checks | map(select(.state == "configured")) | length),
         blocked: ($checks | map(select(.state == "blocked")) | length)
       }
     }

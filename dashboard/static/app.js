@@ -217,16 +217,19 @@ function renderReadiness(payload) {
   const enabled = new Set(inventory.addons || []);
   const rows = [{
     name: "Local cluster",
-    ready: inventory.cluster?.state === "running",
+    state: inventory.cluster?.state === "running" ? "ready" : "blocked",
     detail: inventory.cluster?.state === "running" ? "Running; local status can inspect AAP resources." : "Start or create the local cluster before enabling scenarios.",
     next: inventory.cluster?.state === "running" ? "aap-demo status --json" : "aap-demo start",
   }, ...payload.addons.map((addon) => {
     const required = addon.active_dependencies || [];
     const missing = required.filter((dependency) => !enabled.has(dependency));
-    const ready = addon.enabled && addon.state !== "degraded" && missing.length === 0;
+    let state = "configured";
+    if (!addon.enabled) state = "not-configured";
+    else if (missing.length) state = "blocked";
+    else if (addon.state === "degraded") state = "needs-attention";
     return {
       name: addon.name,
-      ready,
+      state,
       detail: !addon.enabled ? "Not configured." : missing.length ? `Missing dependencies: ${missing.join(", ")}.` : addon.state === "degraded" ? "Configured but needs attention." : "Configured; runtime qualification may still be required.",
       next: !addon.enabled ? `aap-demo enable ${addon.id}` : missing.length ? `aap-demo enable ${missing[0]}` : "aap-demo check-integrations",
     };
@@ -234,7 +237,7 @@ function renderReadiness(payload) {
   elements.readinessList.innerHTML = rows.map((row) => `
     <div class="namespace-row"><div><div class="namespace-name">${escapeHtml(row.name)}</div>
       <div class="namespace-count">${escapeHtml(row.detail)} · Next: <code>${escapeHtml(row.next)}</code></div></div>
-      <span class="pill ${row.ready ? "running" : "degraded"}">${row.ready ? "Ready" : "Needs setup"}</span></div>`).join("");
+      <span class="pill ${row.state === "ready" ? "running" : row.state === "configured" ? "enabled" : row.state === "not-configured" ? "disabled" : "degraded"}">${escapeHtml(row.state === "ready" ? "Ready" : row.state === "configured" ? "Configured" : row.state === "not-configured" ? "Not configured" : row.state === "blocked" ? "Blocked" : "Needs attention")}</span></div>`).join("");
 }
 
 function renderMail(mail) {

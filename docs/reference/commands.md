@@ -20,6 +20,7 @@ still run with [the older command](../guides/older-command.md).
 | `create` | Build the local MicroShift cluster. |
 | `deploy` | Install AAP. Default channel is `stable-2.7`. See [Choose a version](../guides/choose-a-version.md) and [Subscription](../guides/subscription.md). |
 | `status` | Show the web address, the admin password, and whether things are up. |
+| `readiness [--json]` | Summarize local cluster state and configured add-ons with next commands. It never runs jobs or checks external credentials; **Configured** means saved local configuration, not a verified end-to-end scenario. |
 | `start` / `stop` | Turn the cluster on or off. |
 | `idle true` / `idle false` | Pause or wake AAP. No word after `idle` prints the current state. |
 | `watch` | Follow an install or a wake-up until it settles. |
