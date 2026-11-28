@@ -74,6 +74,12 @@ Report PASS, FAIL, DISABLED, or NOT TESTED for each connection. Keep Technology
 Preview and unsupported native paths visible. A ready deployment, discovered tool,
 or standalone Ollama response does not establish an end-to-end agent workflow.
 
+The dashboard's **Check integrations (read-only)** button runs that same JSON
+check only after the operator selects it. The operation panel summarizes the
+evidence counts and retains the redacted JSON details for the current operation.
+It does not run automatically during dashboard refreshes and cannot launch a
+job or tool.
+
 ### Repeatable tests
 
 The normal [unit runner](../../test/run-unit-tests.sh) includes the isolated

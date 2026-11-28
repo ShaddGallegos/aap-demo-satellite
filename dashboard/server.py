@@ -789,7 +789,7 @@ class DashboardApp:
             if addon_id == "servicenow-ai-remediation" and action == "enable" and servicenow_demo_opt_in:
                 environment["SERVICENOW_AI_DEMO_PREPARE"] = "true"
             process = subprocess.Popen(
-                self.cli_command("check-integrations") if action == "check"
+                self.cli_command("check-integrations", "--json") if action == "check"
                 else self.cli_command(action, addon_id),
                 cwd=self.repo_root,
                 env=environment,

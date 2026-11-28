@@ -644,7 +644,7 @@ class DashboardUnitTests(unittest.TestCase):
                 time.sleep(0.02)
             snapshot = app.operation.snapshot()
             self.assertEqual(snapshot["status"], "succeeded", snapshot)
-            self.assertEqual(snapshot["output"].strip(), "check-integrations")
+            self.assertEqual(snapshot["output"].splitlines(), ["check-integrations", "--json"])
 
 
 @unittest.skipIf(

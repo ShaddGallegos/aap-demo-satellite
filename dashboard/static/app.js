@@ -494,6 +494,27 @@ function renderNamespaces(namespaces) {
     .join("");
 }
 
+function integrationEvidenceSummary(output) {
+  try {
+    const evidence = JSON.parse(output);
+    if (evidence?.schema_version !== 1 ||
+      evidence?.observation?.collector !== "aap-demo check-integrations") {
+      return null;
+    }
+    const summary = evidence.summary || {};
+    const counts = [
+      ["passed", summary.pass],
+      ["failed", summary.fail],
+      ["disabled", summary.disabled],
+      ["not tested", summary.not_tested],
+    ].filter(([, count]) => Number.isInteger(count));
+    if (!counts.length) return null;
+    return `Read-only integration evidence: ${counts.map(([label, count]) => `${count} ${label}`).join(", ")}.`;
+  } catch (_) {
+    return null;
+  }
+}
+
 function renderOperation(operation) {
   elements.restartButton.disabled = state.restarting || operation?.status === "running";
   if (
@@ -510,13 +531,19 @@ function renderOperation(operation) {
   } else if (operation.status === "failed") {
     elements.operationPanel.classList.add("failed");
   }
-  elements.operationMessage.textContent = operation.message;
+  const evidenceSummary = integrationEvidenceSummary(operation.output);
+  elements.operationMessage.textContent = evidenceSummary
+    ? `${operation.message} ${evidenceSummary}`
+    : operation.message;
   elements.operationStatus.textContent = operation.status;
   elements.operationStatus.className =
     `pill ${operation.status === "running" ? "running-operation" : operation.status === "succeeded" ? "running" : "degraded"}`;
   elements.operationDismiss.classList.toggle("hidden", operation.status === "running");
   if (operation.output) {
     elements.operationOutput.textContent = operation.output;
+    elements.operationDetails.querySelector("summary").textContent = evidenceSummary
+      ? "Read-only integration evidence (JSON)"
+      : "Operation output";
     elements.operationDetails.classList.remove("hidden");
   } else {
     elements.operationOutput.textContent = "";

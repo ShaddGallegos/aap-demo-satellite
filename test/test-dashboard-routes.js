@@ -12,7 +12,7 @@ function element() {
     addEventListener() {},
     querySelectorAll() { return []; },
     querySelector() { return element(); },
-    classList: {toggle() {}},
+    classList: {toggle() {}, add() {}, remove() {}},
   };
 }
 const viewPanels = ["overview", "demos", "readiness", "addons", "access", "mail"].map((name) => ({
@@ -111,6 +111,17 @@ assert.match(readinessHtml, /Blocked/);
 assert.match(readinessHtml, /Needs attention/);
 assert.match(readinessHtml, /Not configured/);
 console.log("PASS: readiness distinguishes configured, blocked, and untested runtime state");
+context.renderOperation({
+  id: "integration-fixture", addon: "lightwell", action: "check", status: "failed",
+  message: "lightwell check failed with exit code 1",
+  output: JSON.stringify({
+    schema_version: 1,
+    observation: {collector: "aap-demo check-integrations"},
+    summary: {pass: 2, fail: 1, disabled: 3, not_tested: 4},
+  }),
+});
+assert.match(elements.get("#operation-message").textContent, /Read-only integration evidence: 2 passed, 1 failed, 3 disabled, 4 not tested\./);
+console.log("PASS: dashboard summarizes structured read-only integration evidence");
 demoPayload.addons[0].enabled = false;
 context.renderDemos(demoPayload);
 demoHtml = elements.get("#demo-content").innerHTML;
