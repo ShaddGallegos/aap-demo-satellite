@@ -5,11 +5,104 @@
 #
 # Extracted from aap-demo.sh. Uses the grouped-by-task format validated by
 # test/test-core-commands.sh; the addon list is printed from AVAILABLE_ADDONS
-# via _help_print_addons (defined in aap-demo.sh) so it cannot drift.
+# so it cannot drift.
 
 # Guard against double-sourcing
 if [ -n "${_AAP_DEMO_HELP_LOADED:-}" ]; then return 0; fi
 _AAP_DEMO_HELP_LOADED=1
+
+# One-line addon blurbs. Names with no blurb are still printed from
+# AVAILABLE_ADDONS, keeping the help catalog aligned with the CLI catalog.
+_help_addon_summary() {
+  case "$1" in
+    fleet)
+      printf '%s\n' "Managed nodes for demos (requires AAP)"
+      ;;
+    mcp-server)
+      printf '%s\n' "MCP server for AI assistants (required by ao)"
+      ;;
+    portal)
+      printf '%s\n' "Self-Service Portal (Helm; auto-detects arm64 vs amd64). Requires AAP 2.6+ and registry.redhat.io credentials (Helm auto-installed if missing)"
+      ;;
+    portal-operator)
+      printf '%s\n' "AAP Automation Portal Operator (Technology Preview, AMD64 only)"
+      ;;
+    setup-pah)
+      printf '%s\n' "Configure Private Automation Hub remotes and credentials"
+      ;;
+    ao)
+      printf '%s\n' "Automation Orchestrator (prompts for LLM or no LLM)"
+      ;;
+    eda)
+      printf '%s\n' "Enable the AAP Event-Driven Ansible service (no event sources or activations)"
+      ;;
+    ao-pr-testing)
+      printf '%s\n' "PR validation workflow and read-only OpenShift MCP (requires ao)"
+      ;;
+    apme-eap)
+      printf '%s\n' "APME early-access portal"
+      ;;
+    product-demos)
+      printf '%s\n' "Non-Satellite Ansible Product Demos"
+      ;;
+    product-demo-satellite)
+      printf '%s\n' "Satellite demo content (requires the Satellite lab or an external Satellite)"
+      ;;
+    product-demo-infrastructure)
+      printf '%s\n' "Infrastructure demo templates (opt-in; never launched automatically)"
+      ;;
+    product-demo-eda)
+      printf '%s\n' "Guarded Event-Driven Ansible demo integration (explicit opt-in required)"
+      ;;
+    opa)
+      printf '%s\n' "Open Policy Agent integration"
+      ;;
+    local-cache)
+      printf '%s\n' "Cache container images locally (~30GB). save, load, or clear"
+      ;;
+    ollama)
+      printf '%s\n' "Deploy with aap-demo enable ollama (qwen2.5:3b, wires into AO as llm_provider)"
+      ;;
+    keycloak)
+      printf '%s\n' "Keycloak OIDC provider for local AAP and AO authentication tests"
+      ;;
+    satellite-manifest)
+      printf '%s\n' "Build a Satellite subscription manifest via the RHSM API"
+      ;;
+    openshift-delivery)
+      printf '%s\n' "Optional OpenShift GitOps and Pipelines operators (no workloads created)"
+      ;;
+    openshift-security)
+      printf '%s\n' "Optional RHACS Operator prerequisite (no Central or cluster monitoring created)"
+      ;;
+    openshift-quay)
+      printf '%s\n' "Optional Red Hat Quay Operator prerequisite (no registry instance created)"
+      ;;
+    openshift-acm)
+      printf '%s\n' "Optional ACM Operator prerequisite (no management hub or clusters created)"
+      ;;
+    lightspeed)
+      printf '%s\n' "Ansible Lightspeed assistant backed by the local Ollama LLM"
+      ;;
+    *)
+      ;;
+  esac
+}
+
+_help_print_addons() {
+  local addon summary
+  local -a help_addons=()
+  read -r -a help_addons <<<"${AVAILABLE_ADDONS-}"
+  for addon in "${help_addons[@]}"; do
+    [ -z "$addon" ] && continue
+    summary="$(_help_addon_summary "$addon")"
+    if [ -n "$summary" ]; then
+      printf '  %-24s %s\n' "$addon" "$summary"
+    else
+      printf '  %s\n' "$addon"
+    fi
+  done
+}
 
 show_help() {
   cat <<EOF

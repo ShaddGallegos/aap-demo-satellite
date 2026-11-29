@@ -380,9 +380,10 @@ failed actions surface equivalent explicit errors without changing unrelated sta
 
 **Status:** In progress. The compatible local `ADDONS=` selection helpers,
 host prerequisite checks (including `kubectl` fallback), and non-secret
-shared-config loading are inert shared modules with focused coverage; dispatch
-and configuration defaults remain in the CLI. Larger argument and lifecycle
-migrations remain separate slices.
+shared-config loading are inert shared modules with focused coverage. Help
+catalog rendering now lives with the help command; dispatch and configuration
+defaults remain in the CLI. Larger argument and lifecycle migrations remain
+separate slices.
 
 **Work:** Extract one cohesive responsibility per independently reviewable change.
 Separate mechanical moves from behavior fixes and language conversions. Start with
@@ -404,9 +405,11 @@ The non-secret configuration-loader extraction reduced it to 4,136 lines with
 direct precedence/secret-rejection, CLI, and source-inertness coverage; full-suite
 validation remains pending. Moving the `kubectl` prerequisite and child-shell
 fallback reduced it to 4,065 lines with focused fallback, kubeconfig-guard, and
-source-inertness coverage. These are supporting measurements only; the focused
-contract tests are the behavioral evidence. Any broader configuration migration
-must record the same measures before proceeding.
+source-inertness coverage. Moving help-catalog rendering with the help command
+reduced it to 3,970 lines with CLI/help/core-command and source-inertness
+coverage. These are supporting measurements only; the focused contract tests
+are the behavioral evidence. Any broader configuration migration must record
+the same measures before proceeding.
 
 **Work:** Establish comparable before/after evidence for duplicated lifecycle logic,
 dependency cycles, implicit mutable state, test isolation, and regression coverage.
