@@ -13,5 +13,6 @@ grep -Fq 'AAP_DEMO_ALLOW_REMOTE_KUBECONFIG=false' "$RUNNER"
 grep -Fq 'AAP_DEMO_TEST_SOCKET_SUPPORTED="$socket_supported"' "$RUNNER"
 grep -Fq 'unexpected non-live test command' "$RUNNER"
 grep -Fq 'PATH="$test_root/guard:$PATH"' "$RUNNER"
+grep -Fq '"$runner" "$test_file" </dev/null' "$RUNNER"
 
-echo "PASS: non-live runner isolates state and denies unexpected host commands"
+echo "PASS: non-live runner isolates state, stdin, and unexpected host commands"

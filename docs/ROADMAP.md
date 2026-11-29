@@ -996,10 +996,12 @@ safe teardown. Unsupported or untested capabilities remain visibly labeled.
 paths, kubeconfig, and socket-probe behavior, and installs deny-by-default
 guards for cluster, VM, remote-access, provider, firewall, and network tools.
 Tests may use a specifically scoped temporary wrapper only for offline parser
-operations. The current unit suite therefore does not use the caller's Vault or
-state directory. Remaining failure-injection coverage is deferred until an owner
-selects the external tool/provider response matrix to support; broad generic mocks
-would otherwise freeze unapproved retry and error semantics.
+operations. The runner also supplies `/dev/null` as test stdin, so an interactive
+caller cannot trigger a fixture prompt. The current unit suite therefore does not
+use the caller's Vault, state directory, or terminal input. Remaining
+failure-injection coverage is deferred until an owner selects the external
+tool/provider response matrix to support; broad generic mocks would otherwise freeze
+unapproved retry and error semantics.
 
 **Goal:** Prevent a supposedly non-live test from affecting a shared host.
 

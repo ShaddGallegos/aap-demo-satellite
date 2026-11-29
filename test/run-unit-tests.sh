@@ -56,7 +56,7 @@ run_test() {
     AAP_DEMO_TEST_REAL_SSH="$real_ssh" \
     AAP_DEMO_ALLOW_REMOTE_KUBECONFIG=false \
     AAP_DEMO_TEST_SOCKET_SUPPORTED="$socket_supported" \
-    timeout "${AAP_DEMO_TEST_TIMEOUT:-120}" "$runner" "$test_file"; then
+    timeout "${AAP_DEMO_TEST_TIMEOUT:-120}" "$runner" "$test_file" </dev/null; then
     FAILED=$((FAILED + 1))
     echo "  FAILED or timed out: $(basename "$test_file")" >&2
   fi
