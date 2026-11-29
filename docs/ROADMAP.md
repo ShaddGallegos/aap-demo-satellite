@@ -282,25 +282,61 @@ a task is selected.
 
 | ID | Priority | Objective | Prerequisite |
 |----|----------|-----------|--------------|
-| RM-01 | Now | Thin CLI and consistent command contracts | Qualified baseline; RM-09 isolation |
-| RM-02 | In progress | Declarative addons and versioned state | Relevant RM-01 interfaces |
-| RM-03 | In progress | Observable workflows and safe reconciliation | Relevant RM-01/RM-02 contracts |
+| RM-01 | Repository baseline complete | Thin CLI and consistent command contracts | Future public operation-contract decision |
+| RM-02 | Repository baseline complete | Declarative addons and versioned state | Public state/consumer migration decision |
+| RM-03 | Repository baseline complete | Observable workflows and safe reconciliation | Cross-surface operation/state decision |
 | RM-04 | Now | Clear publication blockers and qualify live releases | RM-09 isolation before live tests |
 | RM-04E | Now | Finish existing CI/CD integration qualification | Prepared services and RM-04C/D |
 | RM-04F | Blocked | Qualify managed full uninstall/reinstall | Reconstructible lab and RM-04E preflight |
-| RM-05 | Next | Predictable daily UX and structured output | Relevant RM-01/RM-02 interfaces |
+| RM-05 | Repository baseline complete | Predictable daily UX and structured output | Error/freshness and product-design decisions |
 | RM-05A | Next | Professional Red Hat-style dashboard | Existing guarded dashboard; scoped design review |
 | RM-05B | Next | Front-page live inventory, usage and reports | RM-05A data contracts; ansible-cmdb evaluation |
 | RM-05C | Next | Credible demos with verified operational controls | RM-04C/D/E evidence; existing operation boundary |
 | RM-06 | Later | Tested host/platform parity | RM-02 declarations and RM-04 evidence |
 | RM-07 | Later | Verifiable releases and dependency hygiene | Existing contribution/release rules |
 | RM-08 | Foundation only | Cloud/VMware provisioning and operations | Reviewed contracts and provider scope |
-| RM-09 | Partial | Strict test isolation and failure injection | None |
-| RM-10 | Partial | Credential recovery and private support bundles | Existing Vault and diagnostics helpers |
+| RM-09 | Repository baseline complete | Strict test isolation and failure injection | External response-matrix decision |
+| RM-10 | Repository baseline complete | Credential recovery and private support bundles | Authorized rotation target/owner |
 | RM-11 | Next | Scoped platform firewall, SELinux and access safeguards | Enabled-component inventory; RM-09 isolation |
 
 Within RM-08, prioritize private connectivity, durable state, verified backup/
 restore, and budget controls before expanding the provider matrix.
+
+### Repository-only disposition (2026-11-28)
+
+All bounded, non-live repository slices currently described by this roadmap have
+either been completed with isolated evidence or are explicitly deferred below.
+This is not a claim of live qualification, release readiness, or production
+support. The evidence recorded during this pass is:
+
+- `make scenario-contracts` validated all 26 public addon contracts and planned
+  327 dependency-closed cases; `python3 test/test-scenario-harness.py` verified
+  the harness fails safely on incomplete contracts.
+- `bash test/test-module-boundaries.sh` and
+  `bash test/test-unit-runner-isolation.sh` passed, confirming source-inert
+  modules and non-live runner isolation.
+- Focused Python, PowerShell, shell-syntax, and secret-scan checks passed for
+  non-secret version/status/update output. The remote/provenance hardening is
+  committed as `2be0565`.
+- The complete `make verify` gate remains **not run** on this host because its
+  prerequisite check reports missing `shfmt` and `kubeconform`. This is an
+  environment/tooling blocker, not a passing gate or a project-test failure;
+  install the documented lint prerequisites before claiming that verification.
+
+No further repository-only slice is authorized without changing public behavior
+or inventing an external response policy. Resume only with the stated gate:
+
+- RM-01C/RM-03: an owner-approved canonical dashboard/CLI operation and state
+  contract, including authorization, cancellation, retry, and lock semantics.
+- RM-01A/RM-01D/RM-02/RM-05: a named public behavior, state-consumer, or
+  error/freshness contract to migrate; do not perform speculative refactors.
+- RM-04, RM-06, RM-08B–H, and RM-11: a named owner plus authorized live
+  environment, infrastructure scope, and any required spend, teardown, or
+  privileged change approval.
+- RM-07: release scope, signing identity, artifact storage, and publication
+  authority. RM-10: an approved credential rotation target and consumer owner.
+- RM-09: an owner-selected external tool/provider response matrix; do not add
+  generic mocks that define unapproved retry behavior.
 
 Recommended refactoring sequence:
 
@@ -319,6 +355,10 @@ Recommended refactoring sequence:
 ## 4. Task catalog
 
 ### RM-01: Thin CLI and consistent command contracts
+
+**Status:** Repository baseline complete. The remaining items are either
+explicitly deferred sub-decisions below or require a named public behavior
+change; there is no safe, bounded extraction to perform speculatively.
 
 **Goal:** Reduce regression risk without rewriting working behavior.
 
@@ -339,10 +379,10 @@ gate or proof of improvement. Never reach it through minification or opaque indi
 
 #### RM-01A: Behavioral compatibility baseline
 
-**Status:** Partial. Each completed extraction has focused before/after contract
-coverage. A full command-surface characterization is deferred until a named public
-behavior change needs it; broad snapshots of every current output would freeze
-known defects and create an unreviewable compatibility promise.
+**Status:** Repository baseline complete. Each completed extraction has focused
+before/after contract coverage. A full command-surface characterization is deferred
+until a named public behavior change needs it; broad snapshots of every current
+output would freeze known defects and create an unreviewable compatibility promise.
 
 **Work:** Capture supported commands/aliases/options, environment/configuration
 precedence, prompts, exit codes, stdout/stderr behavior, state formats, and dashboard
@@ -389,7 +429,7 @@ failed actions surface equivalent explicit errors without changing unrelated sta
 
 #### RM-01D: Small, reversible migration slices
 
-**Status:** In progress. The compatible local `ADDONS=` selection helpers,
+**Status:** Repository baseline complete. The compatible local `ADDONS=` selection helpers,
 host prerequisite checks (including `kubectl` fallback), and non-secret
 shared-config loading are inert shared modules with focused coverage. Help
 catalog rendering now lives with the help command, and inspection-only
@@ -528,11 +568,13 @@ checks.
 including install-time/disk measurements. Report skipped/blocked scenarios explicitly;
 historical integration validation is not proof of current tool or model execution.
 
-**Recorded blockers (2026-11-18):** Publication remains blocked by Lightspeed
-reliability, Portal validation, and unfinished Satellite setup. The pending work
-has not been committed or pushed. Complete applicable RM-04A through RM-04F and
-release checks before requesting publication approval; this roadmap does not
-authorize a commit, push, PR update, merge, or release.
+**Recorded blockers (updated 2026-11-28):** Live qualification remains blocked
+until a named owner approves a disposable target, entitlement/hardware scope,
+private evidence retention, and each disruptive operation. Lightspeed/Portal
+runtime validation and Satellite/Fleet verification remain untested in this
+repository-only pass. Complete applicable RM-04A through RM-04F and release
+checks before requesting publication approval; this roadmap does not authorize a
+commit, push, PR update, merge, or release.
 
 #### RM-04A: Reliable authenticated Lightspeed conversations
 
@@ -707,7 +749,7 @@ If prerequisites remain missing, leave the existing lab intact and report BLOCKE
 
 ### RM-05: Daily UX and structured output
 
-**Status:** Partial. Stable non-secret JSON already exists for status, readiness,
+**Status:** Repository baseline complete. Stable non-secret JSON already exists for status, readiness,
 integration checks, and system inventory; `version --json` now adds schema-versioned
 build metadata without local paths, install provenance, or remote URLs, and human
 version output no longer exposes checkout remotes. The Bash, Python, and native
@@ -995,7 +1037,7 @@ safe teardown. Unsupported or untested capabilities remain visibly labeled.
 
 ### RM-09: Strict test isolation and failure injection
 
-**Status:** Partial. The non-live runner isolates HOME, aap-demo state, XDG
+**Status:** Repository baseline complete. The non-live runner isolates HOME, aap-demo state, XDG
 paths, kubeconfig, and socket-probe behavior, and installs deny-by-default
 guards for cluster, VM, remote-access, provider, firewall, and network tools.
 Tests may use a specifically scoped temporary wrapper only for offline parser
@@ -1021,7 +1063,7 @@ isolation with denied/unexpected-call guards, not by risking a real environment.
 
 ### RM-10: Credential recovery and private support bundles
 
-**Status:** Partial. A local-only, redacted support-bundle preview/create command
+**Status:** Repository baseline complete. A local-only, redacted support-bundle preview/create command
 with restrictive permissions and offline secret scanning is available. The Vault
 reference now documents lost-password, expired-token, host-key, missing-identity,
 and approved-rotation boundaries; an isolated regression protects those fail-closed
