@@ -54,6 +54,9 @@ identified owner, restrictive permissions where relevant, and a focused test.
 ## Verification
 
 The scenario harness validates public addon contracts and reports dependency
-closure without running installers. CLI parsing, integration evidence, and
-dashboard route tests characterize the current public boundaries. Any future
-extraction must add focused before/after coverage for the command it changes.
+closure without running installers. The module-boundary regression sources every
+directly loaded shared module under `set -u`, isolated state paths, and denied
+external commands; loading must not invoke a guarded command or create state.
+CLI parsing, integration evidence, and dashboard route tests characterize the
+current public boundaries. Any future extraction must add focused before/after
+coverage for the command it changes.

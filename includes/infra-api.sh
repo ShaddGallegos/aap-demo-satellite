@@ -18,7 +18,7 @@
 # =============================================================================
 
 # Guard against double-sourcing
-if [ -n "$_INFRA_API_LOADED" ]; then return 0; fi
+if [ -n "${_INFRA_API_LOADED:-}" ]; then return 0; fi
 _INFRA_API_LOADED=1
 
 # Load the active backend

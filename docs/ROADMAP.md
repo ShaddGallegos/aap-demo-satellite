@@ -351,8 +351,9 @@ note explicitly explain the difference.
 
 #### RM-01B: Module ownership and dependency rules
 
-**Status:** Boundary ADR recorded; enforcement tests and extraction work remain
-open.
+**Status:** Boundary ADR recorded. Directly loaded modules now have an isolated
+source-inertness regression (including `set -u`, denied external commands, and
+state-mutation detection); extraction work remains open.
 
 **Work:** Map responsibilities and dependencies across the Bash/Python/PowerShell
 entry points, shared helpers, addons, and dashboard. Define permitted dependency
