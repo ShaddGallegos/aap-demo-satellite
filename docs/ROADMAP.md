@@ -378,10 +378,11 @@ failed actions surface equivalent explicit errors without changing unrelated sta
 
 #### RM-01D: Small, reversible migration slices
 
-**Status:** In progress. The compatible local `ADDONS=` selection helpers and
-Windows-only host prerequisite checks are inert shared modules with focused
-state-format and prerequisite coverage; dispatch remains in the CLI. Larger
-configuration, argument, and lifecycle migrations remain separate slices.
+**Status:** In progress. The compatible local `ADDONS=` selection helpers,
+Windows-only host prerequisite checks, and non-secret shared-config loading are
+inert shared modules with focused coverage; dispatch and configuration defaults
+remain in the CLI. Larger argument and lifecycle migrations remain separate
+slices.
 
 **Work:** Extract one cohesive responsibility per independently reviewable change.
 Separate mechanical moves from behavior fixes and language conversions. Start with
@@ -399,9 +400,11 @@ an all-at-once rewrite or leaves a partially migrated public command unusable.
 to 4,221 lines while preserving the full 151-file unit suite. The Windows
 prerequisite extraction then reduced it to 4,166 lines; it has focused behavior
 and source-inertness coverage, with full-suite validation pending this slice.
-These are supporting measurements only; the focused contract tests are the
-behavioral evidence. Any broader configuration migration must record the same
-measures before proceeding.
+The non-secret configuration-loader extraction reduced it to 4,136 lines with
+direct precedence/secret-rejection, CLI, and source-inertness coverage; full-suite
+validation remains pending. These are supporting measurements only; the focused
+contract tests are the behavioral evidence. Any broader configuration migration
+must record the same measures before proceeding.
 
 **Work:** Establish comparable before/after evidence for duplicated lifecycle logic,
 dependency cycles, implicit mutable state, test isolation, and regression coverage.
