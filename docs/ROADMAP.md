@@ -285,19 +285,19 @@ a task is selected.
 | RM-01 | Repository baseline complete | Thin CLI and consistent command contracts | Future public operation-contract decision |
 | RM-02 | Repository baseline complete | Declarative addons and versioned state | Public state/consumer migration decision |
 | RM-03 | Repository baseline complete | Observable workflows and safe reconciliation | Cross-surface operation/state decision |
-| RM-04 | Now | Clear publication blockers and qualify live releases | RM-09 isolation before live tests |
-| RM-04E | Now | Finish existing CI/CD integration qualification | Prepared services and RM-04C/D |
-| RM-04F | Blocked | Qualify managed full uninstall/reinstall | Reconstructible lab and RM-04E preflight |
+| RM-04 | Deferred — live authority | Clear publication blockers and qualify live releases | Named owner, disposable target, and operation approval |
+| RM-04E | Deferred — runtime approval | Finish existing CI/CD integration qualification | Deliberate end-to-end runtime authorization |
+| RM-04F | Deferred — teardown approval | Qualify managed full uninstall/reinstall | Reconstructible lab, approved backups, and teardown authority |
 | RM-05 | Repository baseline complete | Predictable daily UX and structured output | Error/freshness and product-design decisions |
-| RM-05A | Next | Professional Red Hat-style dashboard | Existing guarded dashboard; scoped design review |
-| RM-05B | Next | Front-page live inventory, usage and reports | RM-05A data contracts; ansible-cmdb evaluation |
-| RM-05C | Next | Credible demos with verified operational controls | RM-04C/D/E evidence; existing operation boundary |
-| RM-06 | Later | Tested host/platform parity | RM-02 declarations and RM-04 evidence |
-| RM-07 | Later | Verifiable releases and dependency hygiene | Existing contribution/release rules |
-| RM-08 | Foundation only | Cloud/VMware provisioning and operations | Reviewed contracts and provider scope |
+| RM-05A | Deferred — design decision | Professional Red Hat-style dashboard | Scoped design approval |
+| RM-05B | Deferred — data-scope decision | Front-page live inventory, usage and reports | Approved inventory scope and ansible-cmdb decision |
+| RM-05C | Deferred — live evidence | Credible demos with verified operational controls | RM-04C/D/E live evidence and operator approval |
+| RM-06 | Deferred — platform qualification | Tested host/platform parity | Approved platform environments |
+| RM-07 | Deferred — release authority | Verifiable releases and dependency hygiene | Signing identity, artifact storage, and publication authority |
+| RM-08 | Repository foundation complete; provider lifecycle deferred | Cloud/VMware provisioning and operations | Provider authority, private connectivity, and charge approval |
 | RM-09 | Repository baseline complete | Strict test isolation and failure injection | External response-matrix decision |
 | RM-10 | Repository baseline complete | Credential recovery and private support bundles | Authorized rotation target/owner |
-| RM-11 | Next | Scoped platform firewall, SELinux and access safeguards | Enabled-component inventory; RM-09 isolation |
+| RM-11 | Deferred — live security owner | Scoped platform firewall, SELinux and access safeguards | Enabled environment and owner-approved flow matrix |
 
 Within RM-08, prioritize private connectivity, durable state, verified backup/
 restore, and budget controls before expanding the provider matrix.
@@ -644,12 +644,11 @@ HTTPS, and persistent Pulp/backup mounts remain healthy after reconciliation.
 **Goal:** Show current hosted Red Hat Lightspeed/Insights information for the
 owned Fleet nodes in Satellite without confusing it with Ansible chat.
 
-**Status:** Partial; remaining qualification is deferred pending owner-approved
-Satellite, Insights, and Fleet access. Native connector repair is complete; see
-the verified baseline above. Do not repeat enablement, RHSM registration, or
-manifest import. Content, Fleet registration, cloud inventory acceptance,
-recommendation synchronization, and connection persistence after restart remain
-incomplete.
+**Status:** Deferred; prerequisite connector repair is complete, but remaining
+qualification needs owner-approved Satellite, Insights, and Fleet access. See the
+verified baseline above. Do not repeat enablement, RHSM registration, or manifest
+import. Content, Fleet registration, cloud inventory acceptance, recommendation
+synchronization, and connection persistence after restart remain untested.
 
 **Work:**
 
