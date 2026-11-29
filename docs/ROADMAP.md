@@ -683,7 +683,9 @@ document configuration, credential, platform, and state impacts.
 
 #### RM-05A: Professional Red Hat-style dashboard
 
-**Status:** Requested; not implemented. Roadmap entry is not redesign approval.
+**Status:** Deferred pending a scoped design review and approval. Roadmap entry
+is not redesign approval; product-design choices and any PatternFly adoption
+need an authorized decision before the guarded dashboard is materially changed.
 
 **Goal:** Replace the current utilitarian appearance with a coherent,
 professional product-style experience appropriate for a Red Hat/Ansible demo.
@@ -708,7 +710,10 @@ guarded operations and their focused tests.
 
 #### RM-05B: Front-page inventory, usage, features and reports
 
-**Status:** Requested; not implemented. Evaluate ansible-cmdb before adding it.
+**Status:** Deferred pending an approved inventory-data scope and an
+ansible-cmdb suitability decision. Live facts, report fields, retention, and
+embedding boundaries need an owner; no third-party dependency or collection
+service should be added merely from this roadmap entry.
 
 **Work:**
 
@@ -738,6 +743,10 @@ report access pass tests without exposing credentials or unrelated inventory.
 
 #### RM-05C: Credible demonstrations backed by real operations
 
+**Status:** Deferred pending the RM-04 live qualification evidence and explicit
+operator approval for each real demonstration. Isolated tests and configured
+state cannot prove Satellite reporting, registration, sync, or remediation.
+
 **Goal:** Demo smoothly while keeping advertised functions usable when enabled
 and authorized; do not make a nonworking integration merely appear healthy.
 
@@ -764,8 +773,9 @@ sample/offline demonstrations cannot be mistaken for verified live operation.
 
 ### RM-06: Host and runtime parity
 
-**Status:** Not started. Scenario contracts are an input to the eventual generated
-capability matrix, but no host/platform qualification matrix exists yet.
+**Status:** Deferred pending approved Linux, macOS, native-Windows, and WSL
+qualification environments. Scenario contracts are an input to the eventual
+generated capability matrix, but no host/platform qualification matrix exists yet.
 
 **Goal:** Advertise only capabilities backed by declarations and evidence.
 
@@ -780,6 +790,10 @@ report equivalent state/error categories; the matrix is generated rather than
 duplicated manually; unsupported combinations are not presented as supported.
 
 ### RM-07: Release and supply-chain hygiene
+
+**Status:** Deferred pending a release scope, approved signing identity, artifact
+storage, and publication authority. Repository checks can support this work, but
+they cannot issue trusted signatures or publish a support matrix on their own.
 
 **Goal:** Make distributed artifacts and changes independently verifiable.
 
@@ -810,6 +824,11 @@ implement every provider simultaneously.
 provider/runtime support and licensing constraints; explicit infrastructure scope.
 The host provider does not establish that CRC, nested virtualization, or Satellite
 is supported there. Establish that separately before provisioning.
+
+**Deferred scope:** RM-08B through RM-08H require customer/provider authority,
+live private connectivity, charge approval, durable backup ownership, or
+destructive/provider lifecycle operations. The existing profile and preflight
+work remains read-only until those prerequisites are approved.
 
 #### RM-08A: Detection, provider preflight, and repeatable profiles
 
