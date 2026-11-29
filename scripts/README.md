@@ -116,6 +116,12 @@ operator deployment. Called internally by deploy flows; can also be run directly
 
 Installs pre-commit hooks and lint tooling for contributors.
 
+### `install-validation-tools.sh`
+
+Installs the pinned, SHA-256-verified `shfmt` and `kubeconform` binaries under
+the user-local validation-tools directory. It never uses `sudo`; `make verify`
+and the relevant individual Make targets invoke it automatically when needed.
+
 ### `require-tool.sh`
 
 Pre-commit helper that verifies a tool exists before executing it.

@@ -1,6 +1,13 @@
 # Makefile for aap-demo linting and quality checks
 
-.PHONY: lint-help install-hooks lint lint-shell lint-shell-format lint-yaml lint-markdown lint-ansible verify-prerequisites verify-ansible format test test-python test-dashboard scenario-contracts validate-manifests check-secrets clean-lint pre-commit verify ci update-hooks
+VALIDATION_TOOLS_DIR ?= $(if $(XDG_DATA_HOME),$(XDG_DATA_HOME),$(HOME)/.local/share)/aap-demo/validation-tools
+VALIDATION_TOOLS_BIN ?= $(VALIDATION_TOOLS_DIR)/bin
+export PATH := $(VALIDATION_TOOLS_BIN):$(PATH)
+
+.PHONY: lint-help install-hooks validation-tools lint lint-shell lint-shell-format lint-yaml lint-markdown lint-ansible verify-prerequisites verify-ansible format test test-python test-dashboard scenario-contracts validate-manifests check-secrets clean-lint pre-commit verify ci update-hooks
+
+validation-tools: ## Install pinned user-local shfmt and kubeconform when absent
+	@AAP_DEMO_VALIDATION_TOOLS_DIR="$(VALIDATION_TOOLS_DIR)" bash ./scripts/install-validation-tools.sh
 
 lint-help: ## Show linting help
 	@echo ""
@@ -22,7 +29,7 @@ lint-shell: ## Lint shell scripts with shellcheck
 	@set -e; git ls-files '*.sh' ':!.github/**' ':!docs/**' ':!*.zsh' | while IFS= read -r file; do shellcheck --severity=warning "$$file"; done
 	@echo "✓ ShellCheck passed"
 
-lint-shell-format: ## Check shell formatting with shfmt
+lint-shell-format: validation-tools ## Check shell formatting with shfmt
 	@echo "Running shfmt..."
 	@command -v shfmt >/dev/null 2>&1 || { \
 		echo "ERROR: shfmt is required for shell formatting checks." >&2; \
@@ -86,7 +93,7 @@ scenario-contracts: ## Verify all public addon contracts with non-live planning
 	python3 scripts/scenario-harness.py --strict --json --output "$$report"
 	@echo "✓ Addon scenario contracts passed"
 
-validate-manifests: ## Validate Kubernetes manifests with kubeconform
+validate-manifests: validation-tools ## Validate Kubernetes manifests with kubeconform
 	@echo "Validating Kubernetes manifests..."
 	@git ls-files 'config/manifests/**.yaml' 'config/manifests/**.yml' 'config/crs/**.yaml' 'config/crs/**.yml' -z \
 		| xargs -0 -r kubeconform --ignore-missing-schemas -summary
@@ -97,7 +104,7 @@ check-secrets: ## Scan for secrets with detect-secrets 1.5.0 (read-only)
 	@./scripts/check-secrets.sh
 	@echo "✓ No secrets detected"
 
-verify-prerequisites: ## Check tools required by the complete non-live validation gate
+verify-prerequisites: validation-tools ## Check tools required by the complete non-live validation gate
 	@missing=0; \
 	for tool in shellcheck shfmt yamllint markdownlint node kubeconform detect-secrets python3; do \
 		if ! command -v "$$tool" >/dev/null 2>&1; then \

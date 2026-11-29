@@ -61,6 +61,14 @@ markdownlint, ansible-lint, and Kubernetes manifest validation are blocking
 checks; a validation error fails the workflow. Kubernetes schema downloads
 are required for manifest validation, so run that check with network access.
 
+`make verify`, `make lint-shell-format`, and `make validate-manifests`
+automatically install their pinned `shfmt` and `kubeconform` binaries when they
+are absent. They are downloaded over HTTPS, SHA-256 verified, and kept under
+`$XDG_DATA_HOME/aap-demo/validation-tools/bin` (or
+`~/.local/share/aap-demo/validation-tools/bin`); this never uses `sudo` or
+changes a system package manager. Set `AAP_DEMO_VALIDATION_TOOLS_DIR` to use an
+approved alternate user-writable location.
+
 ## Linters in Detail
 
 ### ShellCheck
