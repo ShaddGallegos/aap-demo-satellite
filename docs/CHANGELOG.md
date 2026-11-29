@@ -195,7 +195,7 @@ the existing Pulp/backup NFS data were retained.
 This is partial operational progress, not completed cloud integration. Native
 cloud-connector job 1 failed, `rhcd` is inactive, Fleet registration and content
 bootstrap remain unfinished, and cloud reporting has not been verified.
-See [the roadmap](ROADMAP.md#rm-04d-hosted-satellite-lightspeed-and-rhc) and
+See [the remaining roadmap](ROADMAP.md#deferred-work) and
 [travel pause instructions](guides/older-command.md#pause-for-travel-without-deleting-data).
 On 2026-11-18, Satellite and all three Fleet guests were verified off after
 graceful shutdown. CRC's graceful stop failed and the VM remained running.

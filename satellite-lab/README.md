@@ -387,7 +387,8 @@ organization ID also needs review; registration
 succeeded using the sole organization returned by authenticated discovery, not
 the incorrect stored value. Keep account identifiers and credentials private.
 
-Resume with [RM-04D](../docs/ROADMAP.md#rm-04d-hosted-satellite-lightspeed-and-rhc).
+Resume only after the Satellite work in the
+[remaining roadmap](../docs/ROADMAP.md#deferred-work) is explicitly unblocked.
 Verify supported Satellite-proxied reporting before invoking `rhc connect` on
 managed nodes. Do not delete Insights registration markers or ignore client
 failures to obtain a successful-looking registration result.

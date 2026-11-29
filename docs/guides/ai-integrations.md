@@ -127,7 +127,7 @@ a valid RHSM identity and an imported manifest. Native cloud-connector job
 and enabled. Fleet reporting, hosted inventory acceptance, and recommendations
 remain unfinished.
 See the [Satellite handoff](../../satellite-lab/README.md#hosted-red-hat-lightspeed-and-rhc)
-and [publication gates](../ROADMAP.md#rm-04-live-release-qualification).
+and the [remaining roadmap](../ROADMAP.md#deferred-work).
 The [Lightwell simulation](../../addons/lightwell/README.md) reuses the AO model
 for tool-free notes and preserves explicit production approval; it does not
 claim to repair native Lightspeed chat. Integration is not marked complete.

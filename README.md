@@ -334,6 +334,6 @@ for retention, security, recovery and disabling instructions.
 - [Notes for the move onto the main download](docs/v2-to-main.md)
 - [Full README](docs/FULL-README.md) — complete documentation, architecture, and troubleshooting
 - [Changelog](docs/CHANGELOG.md) — successful changes since the original 1.0.48 baseline
-- [Roadmap](docs/ROADMAP.md) — prioritized project evolution and measurable milestones
+- [Remaining roadmap](docs/ROADMAP.md) — deferred work, unblock conditions, and required evidence
 - [Design decisions](docs/adr/README.md)
 - [Contributing](CONTRIBUTING.md)
