@@ -166,6 +166,7 @@ Other
   config            Configure aap-demo settings
   credentials       Manage the optional offline-token keepalive
   cloud             Plan a private AWS, Azure, GCP, or VMware environment
+  environment       Review a declarative local platform environment blueprint
   update            Pull latest code and reinstall
   v2 [args...]      Run the Python v2 CLI (for example: aap-demo v2 deploy)
   version           Show version and build timestamp
@@ -242,6 +243,10 @@ Notes
                       Create or validate a local-only AWS, Azure, GCP, or VMware
                       planning profile. AWS/GCP/Azure/VMware preflight uses only read-only discovery;
                       no command creates resources.
+  environment profiles | init PROFILE FILE [--force]
+  environment validate FILE | plan FILE | verify FILE
+                      Create and review a non-secret local platform blueprint.
+                      These commands never contact infrastructure or apply changes.
   Cloud topology diagrams (AWS, GCP, Azure, VMware):
                         docs/cloud-provider-profiles.md
   dashboard [--no-open]

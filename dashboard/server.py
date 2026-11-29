@@ -36,6 +36,7 @@ DEFAULT_PORT = 8765
 MAX_BODY_BYTES = 4096
 MAX_MAIL_BYTES = 1024 * 1024
 MAX_MAIL_TEXT_BYTES = 12000
+MAX_BLUEPRINT_BYTES = 128 * 1024
 OPERATION_TIMEOUT_SECONDS = 3600
 TERMINAL_IDLE_SECONDS = 300
 # aap-demo status --json takes ~30s against a settling MicroShift cluster. A
@@ -317,6 +318,56 @@ def gitea_services() -> list[dict[str, str]]:
         return [{"name": "Local Gitea · Fedora 45 VM / host NFS", "url": state["url"]}]
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise RuntimeError("Cannot read valid Gitea service links; inspect its managed state") from error
+
+
+def environment_blueprints() -> list[dict[str, Any]]:
+    """Return a deliberately small, non-secret view of local blueprints.
+
+    Blueprint files are operator-authored. The dashboard never returns their
+    ownership fields or credential references, even though those values are
+    intended to be non-secret. A malformed or symlinked file is ignored rather
+    than becoming a browser-visible parse error.
+    """
+    root = Path(os.environ.get("AAP_DEMO_DIR", Path.home() / ".aap-demo")) / "environments"
+    if not root.is_dir() or root.is_symlink():
+        return []
+    blueprints: list[dict[str, Any]] = []
+    for path in sorted(root.glob("*.json"))[:50]:
+        try:
+            if path.is_symlink() or path.stat().st_size > MAX_BLUEPRINT_BYTES:
+                continue
+            document = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(document, dict) or document.get("schema_version") != 1:
+                continue
+            name = document.get("name")
+            description = document.get("description")
+            provider = document.get("provider")
+            cluster = document.get("cluster")
+            intent = document.get("intent")
+            governance = document.get("governance")
+            if not (
+                isinstance(name, str) and isinstance(description, str)
+                and isinstance(provider, dict) and provider.get("kind") == "local"
+                and isinstance(cluster, dict) and cluster.get("preset") in {"openshift", "microshift"}
+                and isinstance(intent, dict) and isinstance(intent.get("create_profile"), str)
+                and isinstance(intent.get("optional_addons"), list)
+                and isinstance(governance, dict)
+            ):
+                continue
+            optional_addons = intent["optional_addons"]
+            if not all(isinstance(addon, str) for addon in optional_addons):
+                continue
+            blueprints.append({
+                "name": name[:120],
+                "description": description[:300],
+                "cluster_preset": cluster["preset"],
+                "create_profile": intent["create_profile"],
+                "optional_addons": len(optional_addons),
+                "approval_required": governance.get("change_approval_required") is True,
+            })
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            continue
+    return blueprints
 
 
 def active_dependencies(addon: dict[str, Any], inventory: dict[str, Any]) -> list[str]:
@@ -712,6 +763,7 @@ class DashboardApp:
             },
             "lightwell_services": lightwell_services() if "lightwell" in enabled else [],
             "gitea_services": gitea_services() if "gitea" in enabled else [],
+            "environment_blueprints": environment_blueprints(),
         }
 
     def dependent_addons(self, addon_id: str, inventory: dict[str, Any]) -> list[str]:

@@ -17,6 +17,10 @@ const state = {
 
 const elements = {
   alert: document.querySelector("#alert"),
+  blueprintGrid: document.querySelector("#blueprint-grid"),
+  blueprintMessage: document.querySelector("#blueprint-message"),
+  blueprintPanel: document.querySelector("#blueprint-panel"),
+  blueprintStatus: document.querySelector("#blueprint-status"),
   addonGrid: document.querySelector("#addon-grid"),
   categoryFilter: document.querySelector("#category-filter"),
   demoMenu: document.querySelector("#demo-menu"),
@@ -138,6 +142,7 @@ function renderSummary(inventory) {
     summaryCard("Active routes", inventory.routes.filter((route) => route.admitted).length),
     summaryCard("Fleet nodes", fleetTotal || "0"),
     summaryCard("Disk usage", disk, diskTone),
+    summaryCard("Blueprints", state.payload?.environment_blueprints?.length || "0"),
     summaryCard("Python v2 CLI", inventory.tool?.v2_available ? "Available" : "Not installed"),
   ].join("");
 }
@@ -178,6 +183,28 @@ function renderCapacity(inventory) {
     elements.capacityMessage.textContent =
       "Conservative planning estimates include safety headroom and are not exact product requirements. Host-only storage is separate from the CRC VM.";
   }
+}
+
+function renderBlueprints(blueprints) {
+  const items = Array.isArray(blueprints) ? blueprints : [];
+  elements.blueprintPanel.classList.remove("hidden", "warning");
+  elements.blueprintStatus.className = `pill ${items.length ? "enabled" : "disabled"}`;
+  elements.blueprintStatus.textContent = items.length ? `${items.length} saved` : "None saved";
+  if (!items.length) {
+    elements.blueprintGrid.innerHTML = "";
+    elements.blueprintMessage.textContent =
+      "Create a reviewable, non-secret platform plan with `aap-demo environment init local-lightwell ~/.aap-demo/environments/local-lightwell.json`. The dashboard shows no ownership or credential-reference values.";
+    return;
+  }
+  elements.blueprintGrid.innerHTML = items.map((blueprint) =>
+    summaryCard(
+      blueprint.name,
+      `${blueprint.cluster_preset} · create --${blueprint.create_profile} · ${blueprint.optional_addons} optional add-ons`,
+      blueprint.approval_required ? "" : "warning",
+    ),
+  ).join("");
+  elements.blueprintMessage.textContent =
+    "Blueprints are local plans only. Review `aap-demo environment plan FILE` with the named approver before running any separate lifecycle command.";
 }
 
 function renderCategories(addons) {
@@ -562,6 +589,7 @@ function render(payload) {
   state.payload = payload;
   renderSummary(payload.inventory);
   renderCapacity(payload.inventory);
+  renderBlueprints(payload.environment_blueprints);
   renderCategories(payload.addons);
   renderAddons(payload.addons);
   renderDemos(payload);

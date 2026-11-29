@@ -49,6 +49,8 @@ The [project home page](../README.md) is the short start. These pages are the re
   diagnostic evidence with no automatic upload.
 - [Cloud and VMware planning profiles](cloud-provider-profiles.md) - Local-only
   readiness profiles for AWS, Azure, GCP, and vSphere; no provider actions.
+- [Environment blueprints](environment-blueprints.md) - Reviewable local platform
+  plans that compose create profiles, optional add-ons, ownership, and safeguards.
 - [Lightwell CI/CD simulation](../addons/lightwell/README.md) -
   Prepared-service integration, human approvals, and dashboard links.
 - [Local Gitea VM](../addons/gitea/README.md) -

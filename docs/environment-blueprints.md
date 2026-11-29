@@ -1,0 +1,73 @@
+---
+type: Guide
+title: Environment blueprints
+description: Reviewable, non-secret plans for a local aap-demo platform environment.
+tags: [platform, planning, governance, security]
+---
+
+# Environment blueprints
+
+An environment blueprint describes a complete local demo intent in one
+reviewable JSON file: the cluster preset, a create profile, optional add-ons,
+ownership, approval contact, lifecycle, governance constraints, and references
+to Vault keys. It is a plan, not a credential file or an infrastructure
+provisioner.
+
+Blueprint commands are intentionally offline. They do not read the Vault,
+contact a cluster or provider, create a VM, launch an AAP job, send email, open
+a ticket, or make a billable change.
+
+## Start with a profile
+
+```bash
+aap-demo environment profiles
+aap-demo environment init local-lightwell ~/.aap-demo/environments/local-lightwell.json
+```
+
+The generated file is mode `0600`. Fill in only the ownership placeholders:
+customer ID, operator, approval contact, and cost center. Do not put a
+password, token, private key, pull secret, cloud key, customer record, or live
+endpoint credential in it. Credential values stay in the encrypted Vault;
+blueprints may name only an `aap_demo.*` or `external:` reference.
+
+Validate and review the safe command sequence:
+
+```bash
+aap-demo environment validate ~/.aap-demo/environments/local-lightwell.json
+aap-demo environment plan ~/.aap-demo/environments/local-lightwell.json
+aap-demo environment verify ~/.aap-demo/environments/local-lightwell.json
+```
+
+The `local-lightwell` profile plans the existing Lightwell SNO foundation plus
+optional delivery, security, registry, and multicluster operator prerequisites.
+Those optional add-ons remain separately reviewed actions; an installed
+operator does not claim to create a GitOps workload, RHACS Central, Quay
+registry, ACM hub, or managed cluster.
+
+`governed-platform` is a smaller AAP foundation profile for demonstrating
+policy, identity, delivery, and observability work without implying that any
+external integration is configured.
+
+## Safety boundary
+
+There is deliberately no `environment apply` or `environment destroy` yet.
+The existing explicit commands remain the only executable lifecycle interface:
+
+```bash
+aap-demo create --lightwell --sno
+aap-demo enable openshift-delivery
+```
+
+Run those commands only after the named approval contact has reviewed the plan,
+the prerequisites for each add-on, capacity, retained data, external effects,
+and the teardown path. Cloud and VMware remain read-only planning/preflight
+adapters; see [Cloud and VMware planning profiles](cloud-provider-profiles.md).
+
+## What comes next
+
+A future apply adapter must require a validated blueprint, an explicit scoped
+approval artifact, provider-specific read-only preflight evidence, a declared
+teardown policy, and narrow Vault-backed identities. It must produce redacted
+evidence and must refuse public management access, plaintext secrets, unbounded
+cost, or an unowned resource. It will not silently turn a planning file into a
+provider credential or unattended AI authority.

@@ -463,6 +463,38 @@ class DashboardUnitTests(unittest.TestCase):
         )
         self.assertTrue(payload["inventory"]["tool"]["v2_available"])
 
+    def test_environment_blueprints_expose_only_safe_summary_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, {"AAP_DEMO_DIR": directory}
+        ):
+            root = Path(directory) / "environments"
+            root.mkdir()
+            (root / "safe.json").write_text(json.dumps({
+                "schema_version": 1,
+                "name": "local-lightwell-sno",
+                "description": "A disposable lab",
+                "provider": {"kind": "local"},
+                "cluster": {"preset": "openshift"},
+                "intent": {"create_profile": "lightwell", "optional_addons": ["opa"]},
+                "ownership": {"customer_id": "private-customer-id"},
+                "credential_refs": {"redhat_credential_ref": "aap_demo.redhat.credential"},
+                "governance": {"change_approval_required": True},
+            }), encoding="utf-8")
+            (root / "unsafe-link.json").symlink_to(root / "safe.json")
+
+            result = dashboard.environment_blueprints()
+
+        self.assertEqual(result, [{
+            "name": "local-lightwell-sno",
+            "description": "A disposable lab",
+            "cluster_preset": "openshift",
+            "create_profile": "lightwell",
+            "optional_addons": 1,
+            "approval_required": True,
+        }])
+        self.assertNotIn("ownership", result[0])
+        self.assertNotIn("credential_refs", result[0])
+
     def test_completed_job_pods_do_not_mark_namespace_degraded(self) -> None:
         # A namespace with running services plus Completed migration/job pods is
         # healthy — Completed pods are finished work, not failed workloads.
