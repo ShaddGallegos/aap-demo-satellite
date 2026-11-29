@@ -11,5 +11,7 @@ grep -Fq 'env -u AAP_DEMO_DIR -u AAP_DEMO_CONFIG' "$RUNNER"
 grep -Fq 'KUBECONFIG="$test_root/kubeconfig"' "$RUNNER"
 grep -Fq 'AAP_DEMO_ALLOW_REMOTE_KUBECONFIG=false' "$RUNNER"
 grep -Fq 'AAP_DEMO_TEST_SOCKET_SUPPORTED="$socket_supported"' "$RUNNER"
+grep -Fq 'unexpected non-live test command' "$RUNNER"
+grep -Fq 'PATH="$test_root/guard:$PATH"' "$RUNNER"
 
-echo "PASS: non-live unit runner isolates user, aap-demo, and Kubernetes state per test"
+echo "PASS: non-live runner isolates state and denies unexpected host commands"

@@ -3,6 +3,22 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEST_DIR=$(mktemp -d)
 trap 'rm -rf "$TEST_DIR"' EXIT
+# The only real SSH parser use is `ssh -G`, which expands a temporary config
+# without opening a connection.  Keep all other SSH calls behind the runner's
+# deny-all guard.
+real_ssh="${AAP_DEMO_TEST_REAL_SSH:-$(command -v ssh)}"
+mkdir -p "$TEST_DIR/bin"
+cat >"$TEST_DIR/bin/ssh" <<'EOF'
+#!/usr/bin/env bash
+if [ "${1:-}" != -G ]; then
+  printf 'ERROR: lab SSH test only permits ssh -G\n' >&2
+  exit 99
+fi
+exec "${AAP_DEMO_TEST_REAL_SSH:?missing ssh path}" "$@"
+EOF
+chmod 700 "$TEST_DIR/bin/ssh"
+export AAP_DEMO_TEST_REAL_SSH="$real_ssh"
+export PATH="$TEST_DIR/bin:$PATH"
 export AAP_DEMO_DIR="$TEST_DIR/state"
 export HOME="$TEST_DIR/home"
 mkdir -p "$AAP_DEMO_DIR/fleet" "$HOME"

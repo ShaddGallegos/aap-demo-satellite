@@ -898,10 +898,12 @@ safe teardown. Unsupported or untested capabilities remain visibly labeled.
 
 ### RM-09: Strict test isolation and failure injection
 
-**Status:** Partial. The non-live runner now isolates HOME, aap-demo state,
-XDG paths, kubeconfig, and socket-probe behavior, and the current unit suite runs
-without using the caller's Vault or state directory. Remaining work includes
-systematic unexpected-call guards and broader failure-injection coverage for
+**Status:** Partial. The non-live runner isolates HOME, aap-demo state, XDG
+paths, kubeconfig, and socket-probe behavior, and installs deny-by-default
+guards for cluster, VM, remote-access, provider, firewall, and network tools.
+Tests may use a specifically scoped temporary wrapper only for offline parser
+operations. The current unit suite therefore does not use the caller's Vault or
+state directory. Remaining work includes broader failure-injection coverage for
 external tools and providers.
 
 **Goal:** Prevent a supposedly non-live test from affecting a shared host.

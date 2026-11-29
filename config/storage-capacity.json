@@ -102,6 +102,11 @@
       "host_gib": 0,
       "description": "Guarded EDA demo template and project content; Kafka, cloud, and other event sources remain external."
     },
+    "servicenow-ai-remediation": {
+      "vm_gib": 1,
+      "host_gib": 0,
+      "description": "Configuration and versioned demonstration assets only; the customer ServiceNow instance, decision environment image, event bridge, and Fleet target are external or separately accounted dependencies."
+    },
     "opa": {
       "vm_gib": 2,
       "host_gib": 0,

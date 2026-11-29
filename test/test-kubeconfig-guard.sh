@@ -21,6 +21,41 @@ grep -Eq 'run-unit-tests\.sh|\./test/test-kubeconfig-guard\.sh' "${repo_root}/.g
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
+# The test writes only disposable kubeconfig files.  Declare that narrow
+# offline use explicitly instead of falling through to the runner's deny-all
+# kubectl guard; any non-config subcommand remains denied.
+real_kubectl="${AAP_DEMO_TEST_REAL_KUBECTL:-$(command -v kubectl)}"
+mkdir -p "$work/bin"
+cat >"$work/bin/kubectl" <<'EOF'
+#!/usr/bin/env bash
+# `check_kubectl` performs this client-only capability check before it reads
+# the disposable kubeconfig. It does not contact an API server.
+case "${1:-}" in
+  version)
+    case "${2:-}" in
+      --client | --client=*) exec "${AAP_DEMO_TEST_REAL_KUBECTL:?missing kubectl path}" "$@" ;;
+    esac
+    ;;
+esac
+expect_value=false
+for arg in "$@"; do
+  if [ "$expect_value" = true ]; then
+    expect_value=false
+    continue
+  fi
+  case "$arg" in
+    --kubeconfig) expect_value=true ;;
+    --kubeconfig=*) ;;
+    config) exec "${AAP_DEMO_TEST_REAL_KUBECTL:?missing kubectl path}" "$@" ;;
+  esac
+done
+printf 'ERROR: kubeconfig guard test only permits kubectl config\n' >&2
+exit 99
+EOF
+chmod 700 "$work/bin/kubectl"
+export AAP_DEMO_TEST_REAL_KUBECTL="$real_kubectl"
+export PATH="$work/bin:$PATH"
+
 export HOME="$work/home"
 mkdir -p "$HOME"
 unset AAP_DEMO_ALLOW_REMOTE_KUBECONFIG COMMAND || true

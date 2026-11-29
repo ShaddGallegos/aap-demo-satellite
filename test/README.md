@@ -37,6 +37,10 @@ KUBECONFIG="$HOME/.aap-demo/kubeconfig.microshift" ./test/test-keycloak-live.sh
 
 `run-unit-tests.sh` applies a per-test timeout (default 120 seconds) so a single
 hanging test cannot stall the whole suite; override it with `AAP_DEMO_TEST_TIMEOUT`.
+It also isolates HOME, XDG paths, aap-demo state, and kubeconfig, and places
+deny-by-default guards in `PATH` for cluster, VM, network, provider, firewall,
+and remote-access commands. A test that needs an offline parser operation must
+declare a narrow temporary wrapper rather than reaching the host tool directly.
 
 The cold-state regression test uses `jq`, `qemu-img`, `rsync` and `xmllint` on
 small temporary disk images; it does not stop or restore a real VM. CI installs
