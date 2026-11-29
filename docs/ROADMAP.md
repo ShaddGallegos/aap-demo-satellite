@@ -922,9 +922,11 @@ isolation with denied/unexpected-call guards, not by risking a real environment.
 ### RM-10: Credential recovery and private support bundles
 
 **Status:** Partial. A local-only, redacted support-bundle preview/create command
-with restrictive permissions and offline secret scanning is available. Credential
-rotation/recovery playbooks and the remaining documented recovery cases still need
-isolated acceptance evidence.
+with restrictive permissions and offline secret scanning is available. The Vault
+reference now documents lost-password, expired-token, host-key, missing-identity,
+and approved-rotation boundaries; an isolated regression protects those fail-closed
+claims. Live rotation/revocation and customer credential-consumer updates remain
+deferred because they require an authorized owner and target environment.
 
 **Goal:** Make diagnosis and access recovery safe without leaking or replacing secrets.
 

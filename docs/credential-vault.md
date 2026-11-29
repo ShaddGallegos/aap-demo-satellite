@@ -64,3 +64,51 @@ bash scripts/security-audit.sh
 
 For stricter first-use SSH trust in a non-disposable lab, use the fingerprint
 verification controls in the [security policy](SECURITY.md#local-lab-trust-controls).
+
+## Recovery and rotation boundaries
+
+Credential recovery restores a verified, existing identity. It does not create
+a replacement and claim that existing machines or services will trust it. Pause
+the affected scheduled job or automation before recovery, keep the error output
+private, and record only redacted evidence in a support bundle.
+
+| Situation | Safe response | Do not do |
+| --- | --- | --- |
+| Lost or unreadable Vault password file | Restore the matching `env.yml` and `.vaultpass.txt` from the same approved, access-controlled backup. The files must belong to the same Vault. | Do not overwrite the password file, create a new password, or re-enter values over an unreadable Vault. Without the matching password, the existing encrypted values are irrecoverable. |
+| Expired or rejected Red Hat token | Replace it interactively with `aap-demo fleet auth configure`, then confirm the retained state with `aap-demo fleet auth status`. For the optional keepalive, rerun `aap-demo credentials keepalive setup` after the new token is saved. | Do not put a token in an environment variable, shell history, cron entry, URL, or command argument. |
+| Changed SSH host key | Stop the connection. Verify the new fingerprint through an independent, authenticated source such as the hypervisor console or a documented owner channel. Then use verified SSH trust for the specific host and port. | Do not delete a managed host key merely to make a warning disappear, use `StrictHostKeyChecking=no`, or copy a fingerprint from the untrusted network path. |
+| Missing Fleet private identity while Fleet nodes exist | Restore the exact retained `aap_demo.fleet.ssh_private_key` from the encrypted Vault or approved backup. If it cannot be recovered, involve the node owner and use a separately approved reprovisioning or access-recovery plan. | Do not silently generate a replacement shared key. The command intentionally refuses this because existing nodes would no longer trust it. |
+
+`aap-demo maintenance uninstall --apply --reconfigure` is an environment
+removal workflow, not a Vault-password recovery method. It must not be used as
+a shortcut for an unreadable Vault. Its preview and explicit confirmation are
+required because it removes the managed environment before a later rebuild.
+
+### Approved rotation plan
+
+There is no generic unattended credential-rotation command. Rotation changes
+external systems and needs the customer or service owner to authorize the
+identity, scope, maintenance window, and rollback limits. Use this sequence for
+a feature-specific change:
+
+1. Identify every consumer from the relevant addon documentation and AAP
+   credential or job-template configuration. Record the old identity owner and
+   an explicit rollback point without recording secret values.
+2. Create the replacement with least privilege, expiry, and the customer’s
+   outbound network policy. Keep both identities valid only for the approved
+   overlap window.
+3. Enter the replacement through the owning interactive command so it is stored
+   in the encrypted Vault. Update the owning AAP credential or external service
+   configuration through its approved interface; do not use a survey, Git
+   variable, AO variable, event, or command argument for the secret.
+4. Perform a bounded readback or health check using the replacement. Verify the
+   intended consumer and a denied out-of-scope action where the service supports
+   it. Do not launch unrelated jobs merely to test a credential.
+5. Revoke the old identity only after the owner accepts the evidence. If the
+   replacement fails before revocation, restore the previous consumer reference;
+   after revocation, use the external service owner’s recovery process.
+
+Live rotation, external credential updates, and revocation are deliberately
+deferred until an authorized owner supplies the target environment and approves
+the change. The isolated tests prove that an unreadable Vault and an absent Fleet
+identity fail closed; they do not qualify a customer integration.
