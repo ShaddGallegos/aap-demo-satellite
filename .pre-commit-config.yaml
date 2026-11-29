@@ -7,12 +7,12 @@ default_language_version:
   python: python3
 
 repos:
-  # Shell formatting — uses system shfmt (brew install shfmt); same args as CI
+  # Shell formatting — uses the pinned user-local shfmt installed on demand.
   - repo: local
     hooks:
       - id: shfmt
         name: shfmt
-        entry: scripts/require-tool.sh shfmt "brew install shfmt"
+        entry: scripts/require-tool.sh shfmt "make validation-tools"
         language: system
         types: [shell]
         args: ['-d', '-i', '2', '-ci', '-bn']

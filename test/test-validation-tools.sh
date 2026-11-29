@@ -17,5 +17,8 @@ if grep -Eq 'releases/latest|^[[:space:]]*sudo[[:space:]]' "$INSTALLER"; then
 fi
 grep -Fq 'validation-tools:' "$REPO_ROOT/lint.mk"
 grep -Fq 'install-validation-tools.sh' "$REPO_ROOT/lint.mk"
+grep -Fq 'VALIDATION_TOOLS_DIR=' "$REPO_ROOT/scripts/require-tool.sh"
+grep -Fq 'install-validation-tools.sh' "$REPO_ROOT/scripts/require-tool.sh"
+grep -Fq 'make validation-tools' "$REPO_ROOT/.pre-commit-config.yaml"
 
-echo 'PASS: validation tools use pinned, verified user-local installation'
+echo 'PASS: validation tools use pinned, verified user-local installation in Make and pre-commit'

@@ -124,6 +124,10 @@ and the relevant individual Make targets invoke it automatically when needed.
 
 ### `require-tool.sh`
 
+Locates tooling used by direct pre-commit hooks.  It first uses the pinned
+user-local validation-tool directory and bootstraps `shfmt` or `kubeconform`
+there when missing; Python lint tools continue to use `.venv-lint`.
+
 Pre-commit helper that verifies a tool exists before executing it.
 
 ### `check-version-bump.sh`
