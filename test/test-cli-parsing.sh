@@ -132,11 +132,22 @@ fi
 
 echo "PASS: fleet start remains a nested subcommand"
 
-if output=$(QUIET=true "$AAP_DEMO_SH" version --json 2>&1); then
-  echo "FAIL: version accepted the supported command --json option"
+if ! output=$(QUIET=true "$AAP_DEMO_SH" version --json 2>&1); then
+  echo "FAIL: version --json did not succeed"
+  echo "$output"
   exit 1
 fi
-if ! grep -q -- "--json is supported only by status, system-info, readiness, and check-integrations" <<<"$output"; then
+if ! jq -e '.schema_version == 1 and .tool == "aap-demo" and (.version | type == "string") and (.build.commit | type == "string") and (.build.branch | type == "string") and (.build.built_at | type == "string") and (has("repo") | not) and (has("source") | not)' <<<"$output" >/dev/null; then
+  echo "FAIL: version --json did not emit the documented non-secret schema"
+  echo "$output"
+  exit 1
+fi
+
+if output=$(QUIET=true "$AAP_DEMO_SH" preflight --json 2>&1); then
+  echo "FAIL: preflight accepted unsupported --json output"
+  exit 1
+fi
+if ! grep -q -- "--json is supported only by status, system-info, readiness, check-integrations, and version" <<<"$output"; then
   echo "FAIL: invalid --json usage did not produce an actionable error"
   echo "$output"
   exit 1
@@ -195,6 +206,7 @@ for text in \
   "maintenance uninstall [--apply]" \
   "AAP_DEMO_UNINSTALL_CONFIRM=UNINSTALL" \
   "status --json" \
+  "version --json" \
   "readiness [--json]" \
   "check-integrations --json" \
   "system-info [--redact] [--json] [--output FILE]" \

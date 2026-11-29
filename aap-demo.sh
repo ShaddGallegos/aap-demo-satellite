@@ -473,8 +473,8 @@ if [ -n "$PENDING_FLAG" ]; then
   exit 1
 fi
 
-if [ "$OUTPUT_JSON" = true ] && [ "$COMMAND" != status ] && [ "$COMMAND" != system-info ] && [ "$COMMAND" != readiness ] && [ "$COMMAND" != check-integrations ]; then
-  echo "ERROR: --json is supported only by status, system-info, readiness, and check-integrations" >&2
+if [ "$OUTPUT_JSON" = true ] && [ "$COMMAND" != status ] && [ "$COMMAND" != system-info ] && [ "$COMMAND" != readiness ] && [ "$COMMAND" != check-integrations ] && [ "$COMMAND" != version ]; then
+  echo "ERROR: --json is supported only by status, system-info, readiness, check-integrations, and version" >&2
   exit 1
 fi
 if [ "$SHOW_SECRETS" = true ]; then
@@ -1118,7 +1118,11 @@ cmd_config() {
 }
 
 cmd_version() {
-  aap_demo_print_version
+  if [ "$OUTPUT_JSON" = true ]; then
+    aap_demo_print_version_json
+  else
+    aap_demo_print_version
+  fi
 }
 
 cmd_update() {

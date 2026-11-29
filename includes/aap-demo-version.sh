@@ -52,3 +52,27 @@ aap_demo_print_version() {
     printf '  repo:     %s\n' "$AAP_DEMO_GIT_REMOTE"
   fi
 }
+
+# Machine-readable version metadata intentionally excludes the git remote and
+# checkout path: either can contain user-specific or credential-bearing text.
+aap_demo_print_version_json() {
+  if ! command -v jq >/dev/null 2>&1; then
+    printf 'ERROR: jq is required for version --json\n' >&2
+    return 1
+  fi
+  jq -n \
+    --arg version "$AAP_DEMO_VERSION" \
+    --arg commit "$AAP_DEMO_GIT_SHA_FULL" \
+    --arg branch "$AAP_DEMO_GIT_BRANCH" \
+    --arg built_at "$AAP_DEMO_GIT_DATE" \
+    '{
+      schema_version: 1,
+      tool: "aap-demo",
+      version: $version,
+      build: {
+        commit: $commit,
+        branch: $branch,
+        built_at: $built_at
+      }
+    }'
+}

@@ -706,6 +706,13 @@ If prerequisites remain missing, leave the existing lab intact and report BLOCKE
 
 ### RM-05: Daily UX and structured output
 
+**Status:** Partial. Stable non-secret JSON already exists for status, readiness,
+integration checks, and system inventory; `version --json` now adds schema-versioned
+build metadata without local paths or remote URLs. Structured preflight, diagnose,
+and addon-inventory schemas need an approved error/freshness contract before their
+human output is changed. Resource profiles and repair UX remain covered by their
+existing commands and live/operation-gated work below.
+
 **Goal:** Make human use and unattended operation predictable.
 
 **Work:**

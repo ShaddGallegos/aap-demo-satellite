@@ -222,6 +222,7 @@ Notes
                       must-gather.local.<timestamp>, or the directory given
   destroy             --reset also clears config; --skip-cache skips the image cache
   status --json       Emit machine-readable status without secret values
+  version --json      Emit non-secret version and build metadata
   readiness [--json]  Report non-destructive demo readiness; never runs jobs
   check-integrations --json
                       Emit a read-only integration evidence report without secrets
