@@ -378,6 +378,11 @@ failed actions surface equivalent explicit errors without changing unrelated sta
 
 #### RM-01D: Small, reversible migration slices
 
+**Status:** In progress. The compatible local `ADDONS=` selection helpers are
+now an inert shared module with focused state-format coverage; dispatch remains
+in the CLI. Larger configuration, argument, and lifecycle migrations remain
+separate slices.
+
 **Work:** Extract one cohesive responsibility per independently reviewable change.
 Separate mechanical moves from behavior fixes and language conversions. Start with
 configuration, argument handling, and read-only commands; migrate mutating operations

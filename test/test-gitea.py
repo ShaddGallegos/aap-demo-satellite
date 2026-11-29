@@ -277,11 +277,11 @@ name="{state["domain"]}" ip="192.168.122.55"/></dhcp></ip></network>"""
     def test_enable_and_disable_need_neither_crc_nor_wiring(self):
         script = (ROOT / "aap-demo.sh").read_text()
         functions = []
-        for name in ("_normalize_addon_name", "cmd_enable", "cmd_disable"):
+        for name in ("cmd_enable", "cmd_disable"):
             functions.append(script.split(name + "() {", 1)[1].split("\n}", 1)[0])
         harness = "\n".join(
             name + "() {" + body + "\n}"
-            for name, body in zip(("_normalize_addon_name", "cmd_enable", "cmd_disable"), functions)
+            for name, body in zip(("cmd_enable", "cmd_disable"), functions)
         )
         with tempfile.TemporaryDirectory() as directory:
             addon = Path(directory) / "addons/gitea"
@@ -290,6 +290,9 @@ name="{state["domain"]}" ip="192.168.122.55"/></dhcp></ip></network>"""
             harness = (
                 """
 set -euo pipefail
+SCRIPT_DIR="$1"
+AAP_DEMO_CONFIG="$1/config"
+source "$2/includes/addon-state.sh"
 _verify_cluster() { echo UNEXPECTED_CLUSTER; return 1; }
 setup_kubeconfig() { echo UNEXPECTED_KUBECONFIG; return 1; }
 _aap_demo_run_addon_wire() { echo UNEXPECTED_WIRING; return 1; }
@@ -302,13 +305,12 @@ aap_demo_version_short() { echo test; }
 """
                 + harness
                 + """
-SCRIPT_DIR="$1"
 cmd_enable gittea
 cmd_disable gitea
 """
             )
             result = subprocess.run(
-                ["bash", "-s", "--", directory],
+                ["bash", "-s", "--", directory, str(ROOT)],
                 input=harness,
                 text=True,
                 capture_output=True,

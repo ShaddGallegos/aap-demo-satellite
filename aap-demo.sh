@@ -43,6 +43,8 @@ source "${SCRIPT_DIR}/includes/aap-demo-version.sh"
 
 # shellcheck source=includes/aap-demo-paths.sh
 source "${SCRIPT_DIR}/includes/aap-demo-paths.sh"
+# shellcheck source=includes/addon-state.sh
+source "${SCRIPT_DIR}/includes/addon-state.sh"
 # shellcheck source=includes/preset.sh
 source "${SCRIPT_DIR}/includes/preset.sh"
 # shellcheck source=includes/cmd-dashboard.sh
@@ -3515,77 +3517,6 @@ cmd_fleet() {
 # product-demos installs all APD domains (runs product-demos-base automatically).
 # product-demos-base and individual domain addons are hidden from status; enable directly if needed.
 AVAILABLE_ADDONS="fleet gitea mcp-server portal portal-operator setup-pah ao ao-pr-testing apme-eap local-cache eda product-demos product-demo-satellite product-demo-infrastructure product-demo-eda opa ollama keycloak satellite-manifest openshift-delivery openshift-security openshift-quay openshift-acm lightspeed lightwell servicenow-ai-remediation"
-
-_normalize_addon_name() {
-  case "$1" in
-    ao-eap) echo "ao" ;;
-    gittea) echo "gitea" ;;
-    *) echo "$1" ;;
-  esac
-}
-
-_addons_config_file() {
-  echo "$AAP_DEMO_CONFIG"
-}
-
-_addons_list() {
-  local config _raw _addon _normalized _result=""
-  config="$(_addons_config_file)"
-  if [ -f "$config" ]; then
-    _raw=$(grep '^ADDONS=' "$config" 2>/dev/null | cut -d= -f2 | tr ',' ' ')
-    for _addon in $_raw; do
-      _normalized=$(_normalize_addon_name "$_addon")
-      case " $_result " in
-        *" $_normalized "*) ;;
-        *)
-          if [ -n "$_result" ]; then
-            _result="$_result $_normalized"
-          else
-            _result="$_normalized"
-          fi
-          ;;
-      esac
-    done
-  fi
-  echo "$_result"
-}
-
-_addons_save() {
-  local addons="$1"
-  local config
-  config="$(_addons_config_file)"
-  mkdir -p "$(dirname "$config")"
-  if [ -f "$config" ] && grep -q '^ADDONS=' "$config"; then
-    sed -i.bak "s/^ADDONS=.*/ADDONS=${addons}/" "$config" && rm -f "${config}.bak"
-  else
-    echo "ADDONS=${addons}" >>"$config"
-  fi
-}
-
-_addons_add() {
-  local addon="$1"
-  local current
-  addon=$(_normalize_addon_name "$addon")
-  current=$(_addons_list)
-  # Don't add if already present
-  if echo "$current" | grep -qw "$addon"; then
-    return
-  fi
-  if [ -n "$current" ]; then
-    _addons_save "$(echo "$current $addon" | tr ' ' ',')"
-  else
-    _addons_save "$addon"
-  fi
-}
-
-_addons_remove() {
-  local addon="$1"
-  local current new
-  addon=$(_normalize_addon_name "$addon")
-  current=$(_addons_list)
-  new=$(echo "$current" | tr ' ' '\n' | grep -v "^${addon}$" | tr '\n' ',' | sed 's/,$//')
-  _addons_save "$new"
-}
 
 _ensure_addon_dependency() {
   local dep="$1"
