@@ -413,18 +413,18 @@ an all-at-once rewrite or leaves a partially migrated public command unusable.
 **Status:** The addon-selection extraction reduced the entry point from 4,290
 to 4,221 lines while preserving the full 151-file unit suite. The Windows
 prerequisite extraction then reduced it to 4,166 lines; it has focused behavior
-and source-inertness coverage, with full-suite validation pending this slice.
-The non-secret configuration-loader extraction reduced it to 4,136 lines with
-direct precedence/secret-rejection, CLI, and source-inertness coverage; full-suite
-validation remains pending. Moving the `kubectl` prerequisite and child-shell
+and source-inertness coverage. The non-secret configuration-loader extraction
+reduced it to 4,136 lines with direct precedence/secret-rejection, CLI, and
+source-inertness coverage. Moving the `kubectl` prerequisite and child-shell
 fallback reduced it to 4,065 lines with focused fallback, kubeconfig-guard, and
 source-inertness coverage. Moving help-catalog rendering with the help command
 reduced it to 3,970 lines with CLI/help/core-command and source-inertness
 coverage. Moving the inspection-only kubeconfig setup with the remote-context
 guard reduced it to 3,951 lines with integration, guard, and source-inertness
-coverage. These are supporting measurements only; the focused contract tests
-are the behavioral evidence. Any broader configuration migration must record
-the same measures before proceeding.
+coverage. The subsequent isolated non-TTY unit run passed all 154 test files.
+These are supporting measurements only; the focused contract tests are the
+behavioral evidence. Any broader configuration migration must record the same
+measures before proceeding.
 
 **Work:** Establish comparable before/after evidence for duplicated lifecycle logic,
 dependency cycles, implicit mutable state, test isolation, and regression coverage.
