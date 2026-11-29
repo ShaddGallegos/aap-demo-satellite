@@ -339,6 +339,11 @@ gate or proof of improvement. Never reach it through minification or opaque indi
 
 #### RM-01A: Behavioral compatibility baseline
 
+**Status:** Partial. Each completed extraction has focused before/after contract
+coverage. A full command-surface characterization is deferred until a named public
+behavior change needs it; broad snapshots of every current output would freeze
+known defects and create an unreviewable compatibility promise.
+
 **Work:** Capture supported commands/aliases/options, environment/configuration
 precedence, prompts, exit codes, stdout/stderr behavior, state formats, and dashboard
 request/response contracts before structural changes. Add focused characterization
@@ -366,6 +371,12 @@ and unintended configuration/state mutation.
 
 #### RM-01C: Shared operation boundary
 
+**Status:** Deferred pending approval of the canonical dashboard/CLI operation
+contract. The boundary ADR and isolated module checks define safe dependencies,
+but choosing authorization, lock ownership, cancellation, retry, and error
+semantics across two surfaces is a public behavior decision. No adapter will be
+silently routed or merged until an owner approves that contract.
+
 **Work:** Route dashboard and CLI lifecycle requests through the same authoritative
 operation behavior where they control the same environment. Share locking,
 authorization/approval policy, validation, readiness, and error semantics rather
@@ -383,8 +394,9 @@ host prerequisite checks (including `kubectl` fallback), and non-secret
 shared-config loading are inert shared modules with focused coverage. Help
 catalog rendering now lives with the help command, and inspection-only
 kubeconfig setup lives with the remote-context guard. Dispatch and configuration
-defaults remain in the CLI. Larger argument and lifecycle migrations remain
-separate slices.
+defaults remain in the CLI. Larger argument and lifecycle migrations are deferred
+until a command is explicitly selected with its compatibility and rollback scope;
+they must not become an all-at-once rewrite.
 
 **Work:** Extract one cohesive responsibility per independently reviewable change.
 Separate mechanical moves from behavior fixes and language conversions. Start with
