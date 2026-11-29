@@ -1,10 +1,9 @@
 """``cluster/status.py``: ``aap-demo status`` data gathering.
 
-``version_mod.version_info``/``remote_url`` are monkeypatched to a canned
-value throughout — they have their own git-plumbing behavior (untested here
-by design; that belongs to whatever exercises ``core/version.py`` directly)
-and coupling every status test to whether this checkout has a ``.git`` would
-test the wrong thing.
+``version_mod.version_info`` is monkeypatched to a canned value throughout —
+its git-plumbing behavior belongs to tests of ``core/version.py`` directly,
+and coupling status tests to whether this checkout has a ``.git`` would test
+the wrong thing.
 """
 
 from __future__ import annotations
@@ -34,7 +33,6 @@ FAKE_VERSION = VersionInfo(
 @pytest.fixture(autouse=True)
 def _stub_version(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(status_mod.version_mod, "version_info", lambda runner: FAKE_VERSION)
-    monkeypatch.setattr(status_mod.version_mod, "remote_url", lambda runner: "unknown")
 
 
 def test_gather_reports_not_created_without_further_probing(
@@ -318,6 +316,12 @@ def test_render_text_running_lists_namespaces_and_credentials(app_ctx: AppContex
     assert "admin / secret" in out
     assert "portal" in out
     assert "enabled" in out
+
+
+def test_status_serialization_never_contains_a_checkout_remote() -> None:
+    report = status_mod.StatusReport(tool_version="1.0.0 (abc)", built="today")
+
+    assert "remote" not in report.as_dict()
 
 
 def test_render_text_names_an_openshift_preset_cluster(app_ctx: AppContext) -> None:

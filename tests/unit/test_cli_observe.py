@@ -24,7 +24,6 @@ def _stub_version(monkeypatch: pytest.MonkeyPatch) -> None:
         git_sha="abc1234",
     )
     monkeypatch.setattr(status_mod.version_mod, "version_info", lambda runner: fake_version)
-    monkeypatch.setattr(status_mod.version_mod, "remote_url", lambda runner: "unknown")
 
 
 def _ns(**kwargs) -> argparse.Namespace:

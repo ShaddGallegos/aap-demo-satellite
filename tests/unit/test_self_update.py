@@ -64,7 +64,8 @@ def test_update_warns_when_pipx_tracks_a_git_url(app_ctx, monkeypatch) -> None:
 
     assert self_update.run(app_ctx) == 0
 
-    assert "tracks git+https://" in app_ctx.console.stderr
+    assert "tracks a direct source" in app_ctx.console.stderr
+    assert "github.com" not in app_ctx.console.stderr
     assert "pipx install --force aap-demo" in app_ctx.console.stderr
     assert app_ctx.runner.called([PIPX, "upgrade", "aap-demo"])
 
@@ -76,7 +77,8 @@ def test_update_warns_for_a_relative_path_install(app_ctx, monkeypatch) -> None:
 
     assert self_update.run(app_ctx) == 0
 
-    assert "tracks path/to/aap-demo" in app_ctx.console.stderr
+    assert "tracks a direct source" in app_ctx.console.stderr
+    assert "path/to/aap-demo" not in app_ctx.console.stderr
     assert "pipx install --force aap-demo" in app_ctx.console.stderr
 
 
@@ -260,7 +262,8 @@ def test_update_of_a_branch_install_says_it_was_reinstalled(app_ctx, monkeypatch
 
     assert self_update.run(app_ctx) == 0
 
-    assert f"Reinstalled 2.0.0.dev2 from {spec}" in app_ctx.console.stdout
+    assert "Reinstalled 2.0.0.dev2 from a direct source" in app_ctx.console.stdout
+    assert spec not in app_ctx.console.stdout
     assert "To switch back: pipx install --force aap-demo" in app_ctx.console.stderr
 
 

@@ -6,7 +6,7 @@ description: Selectable improvement tasks with scope, dependencies, safeguards, 
 
 # aap-demo Roadmap and Agent Prompt
 
-**Last updated:** 2026-11-26
+**Last updated:** 2026-11-28
 
 This is a directional backlog, not a release commitment or permission to execute
 every task. Existing capabilities may already satisfy parts of a task; inspect
@@ -709,9 +709,11 @@ If prerequisites remain missing, leave the existing lab intact and report BLOCKE
 
 **Status:** Partial. Stable non-secret JSON already exists for status, readiness,
 integration checks, and system inventory; `version --json` now adds schema-versioned
-build metadata without local paths or remote URLs, and human version output no
-longer exposes checkout remotes. Version metadata loading is source-inert, and
-status/system inventory do not collect or emit remotes. Structured preflight,
+build metadata without local paths, install provenance, or remote URLs, and human
+version output no longer exposes checkout remotes. The Bash, Python, and native
+PowerShell implementations do not collect or emit checkout remotes, and the Python
+update path identifies direct installs without echoing their URL or path. Version
+metadata loading is source-inert. Structured preflight,
 diagnose, and addon-inventory schemas need an approved error/freshness contract
 before their human output is changed. Resource profiles and repair UX remain
 covered by their existing commands and live/operation-gated work below.

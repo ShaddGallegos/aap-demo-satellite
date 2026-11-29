@@ -12,7 +12,7 @@ GIT_RECORD = {
 }
 
 
-def test_a_git_install_reports_the_commit_and_the_spec() -> None:
+def test_a_git_install_keeps_its_provenance_internal() -> None:
     assert version_mod.direct_source(GIT_RECORD) == {
         "mode": "git",
         "spec": "git+https://github.com/RedHatOfficial/aap-demo.git@27b505d",
@@ -73,8 +73,19 @@ def test_version_text_for_a_git_install(monkeypatch) -> None:
     assert info.version == __version__
     assert info.full_version == f"{__version__}+g27b505d"
     assert text.splitlines()[0] == f"aap-demo {__version__}+g27b505d"
-    assert "from:     git+https://github.com/RedHatOfficial/aap-demo.git@27b505d" in text
+    assert "from:" not in text
+    assert "github.com" not in text
     assert "not the published release" in text
+
+
+def test_version_json_excludes_install_path_and_provenance(monkeypatch) -> None:
+    monkeypatch.setattr(version_mod, "_repo_root", lambda: None)
+    monkeypatch.setattr(version_mod, "_direct_url", lambda: GIT_RECORD)
+
+    payload = version_mod.version_info().as_dict()
+
+    assert "source" not in payload
+    assert "installed_from" not in payload
 
 
 def test_version_text_for_a_release_is_unchanged(monkeypatch) -> None:

@@ -1571,7 +1571,6 @@ function Get-AapDemoVersionInfo {
   $gitShaFull = 'unknown'
   $gitBranch = 'unknown'
   $gitDate = 'unknown'
-  $gitRemote = ''
 
   if (Test-AapCommand 'git') {
     Push-Location $RepoRoot
@@ -1584,7 +1583,6 @@ function Get-AapDemoVersionInfo {
       if (-not $gitBranch) { $gitBranch = 'unknown' }
       $gitDate = (& git log -1 --format=%cd --date=iso-strict 2>$null).Trim()
       if (-not $gitDate) { $gitDate = 'unknown' }
-      $gitRemote = (& git remote get-url origin 2>$null).Trim()
     } finally {
       Pop-Location
     }
@@ -1596,7 +1594,6 @@ function Get-AapDemoVersionInfo {
     GitShaFull = $gitShaFull
     GitBranch = $gitBranch
     GitDate   = $gitDate
-    GitRemote = $gitRemote
     RepoRoot  = $RepoRoot
   }
 }
@@ -1617,7 +1614,4 @@ function Show-AapDemoVersion {
   Write-Host ("  commit:   {0}" -f $info.GitShaFull)
   Write-Host ("  branch:   {0}" -f $info.GitBranch)
   Write-Host ("  source:   {0}" -f $info.RepoRoot)
-  if ($info.GitRemote) {
-    Write-Host ("  repo:     {0}" -f $info.GitRemote)
-  }
 }

@@ -125,7 +125,6 @@ class StatusReport:
     kubeconfig: Optional[str] = None
     source: Optional[str] = None
     branch: Optional[str] = None
-    remote: Optional[str] = None
     tls: Dict[str, Any] = field(default_factory=dict)
     vm_info: Optional[str] = None
     namespaces: List[NamespaceInfo] = field(default_factory=list)
@@ -146,7 +145,6 @@ class StatusReport:
             "kubeconfig": self.kubeconfig,
             "source": self.source,
             "branch": self.branch,
-            "remote": self.remote,
             "tls": self.tls,
             "vm_info": self.vm_info,
             "namespaces": [n.as_dict() for n in self.namespaces],
@@ -387,8 +385,6 @@ def gather(ctx: AppContext) -> StatusReport:
     report.kubeconfig = display_path(ctx.kubeconfig, home)
     report.source = info.source
     report.branch = info.git_branch
-    remote = version_mod.remote_url(runner)
-    report.remote = remote if remote != version_mod.UNKNOWN else None
 
     from aap_demo.cluster import ingress_ca
 
@@ -492,8 +488,6 @@ def render_text(console: Any, report: StatusReport) -> None:
     # repo root or branch is unknown.
     branch_suffix = f" (branch: {report.branch})" if report.branch else ""
     console.out(f"Source:      {report.source or ''}{branch_suffix}")
-    if report.remote:
-        console.out(f"Repo:        {report.remote}")
 
     console.out("")
     console.out("VM:")
