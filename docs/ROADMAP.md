@@ -403,9 +403,11 @@ comparisons, and extraction does not merely redistribute coupling into more file
 ### RM-02: Declarative addons and versioned state
 
 **Status:** In progress. All public add-ons now have validated scenario contracts,
-and the scenario harness derives dependency-closed compatibility cases from them.
-The remaining work is to make these declarations the single source for help,
-completion, dashboard catalog metadata, lifecycle behavior, and state migrations.
+the scenario harness derives dependency-closed compatibility cases from them, and
+a contract-consumer guard verifies dashboard addon IDs and declared dependencies
+against the contract graph. The remaining work is to make these declarations the
+single source for help, completion, dashboard catalog metadata, lifecycle behavior,
+and state migrations.
 
 **Goal:** Make extensions and upgrades predictable.
 

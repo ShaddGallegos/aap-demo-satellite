@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 VALIDATOR = ROOT / "scripts" / "validate-addon-contract.py"
+DASHBOARD_CATALOG = ROOT / "config" / "addons-dashboard.json"
 SATELLITE = ROOT / "addons" / "product-demo-satellite" / "scenario.json"
 DELIVERY = ROOT / "addons" / "openshift-delivery" / "scenario.json"
 SECURITY = ROOT / "addons" / "openshift-security" / "scenario.json"
@@ -52,4 +53,38 @@ missing = [name for name in available if not (ROOT / "addons" / name / "scenario
 if missing:
     raise AssertionError(f"public addons missing scenario contracts: {', '.join(missing)}")
 
-print("PASS: addon scenario contracts validate structure, secret sources, and public coverage")
+
+def dependency_closure(name: str, seen: set[str] | None = None) -> set[str]:
+    seen = set() if seen is None else seen
+    if name in seen:
+        return seen
+    seen.add(name)
+    contract_path = ROOT / "addons" / name / "scenario.json"
+    if not contract_path.is_file():
+        return seen
+    contract = json.loads(contract_path.read_text(encoding="utf-8"))
+    for dependency in contract["dependencies"]["addons"]:
+        dependency_closure(dependency, seen)
+    return seen
+
+
+catalog = json.loads(DASHBOARD_CATALOG.read_text(encoding="utf-8"))["addons"]
+catalog_ids = [entry["id"] for entry in catalog]
+if len(catalog_ids) != len(set(catalog_ids)):
+    raise AssertionError("dashboard catalog contains duplicate addon IDs")
+if set(catalog_ids) != set(available):
+    missing_catalog = sorted(set(available) - set(catalog_ids))
+    stale_catalog = sorted(set(catalog_ids) - set(available))
+    raise AssertionError(
+        f"dashboard catalog drift: missing={missing_catalog}, stale={stale_catalog}"
+    )
+for entry in catalog:
+    closure = dependency_closure(entry["id"])
+    dashboard_dependencies = {dependency["id"] for dependency in entry.get("dependencies", [])}
+    undeclared = sorted(dashboard_dependencies - closure)
+    if undeclared:
+        raise AssertionError(
+            f"dashboard dependencies for {entry['id']} are not declared by its contract: {undeclared}"
+        )
+
+print("PASS: addon contracts validate structure, public coverage, and dashboard dependency alignment")
