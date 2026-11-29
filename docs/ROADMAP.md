@@ -378,10 +378,10 @@ failed actions surface equivalent explicit errors without changing unrelated sta
 
 #### RM-01D: Small, reversible migration slices
 
-**Status:** In progress. The compatible local `ADDONS=` selection helpers are
-now an inert shared module with focused state-format coverage; dispatch remains
-in the CLI. Larger configuration, argument, and lifecycle migrations remain
-separate slices.
+**Status:** In progress. The compatible local `ADDONS=` selection helpers and
+Windows-only host prerequisite checks are inert shared modules with focused
+state-format and prerequisite coverage; dispatch remains in the CLI. Larger
+configuration, argument, and lifecycle migrations remain separate slices.
 
 **Work:** Extract one cohesive responsibility per independently reviewable change.
 Separate mechanical moves from behavior fixes and language conversions. Start with
@@ -394,6 +394,14 @@ and has a safe rollback path or explicit migration constraints. No slice require
 an all-at-once rewrite or leaves a partially migrated public command unusable.
 
 #### RM-01E: Architecture success measures
+
+**Status:** The addon-selection extraction reduced the entry point from 4,290
+to 4,221 lines while preserving the full 151-file unit suite. The Windows
+prerequisite extraction then reduced it to 4,166 lines; it has focused behavior
+and source-inertness coverage, with full-suite validation pending this slice.
+These are supporting measurements only; the focused contract tests are the
+behavioral evidence. Any broader configuration migration must record the same
+measures before proceeding.
 
 **Work:** Establish comparable before/after evidence for duplicated lifecycle logic,
 dependency cycles, implicit mutable state, test isolation, and regression coverage.

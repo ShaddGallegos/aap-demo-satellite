@@ -19,7 +19,7 @@ EOF
 done
 
 MODULES=(
-  aap-demo-version aap-demo-paths addon-state preset cmd-dashboard cmd-status workflow-journal
+  aap-demo-version aap-demo-paths host-prerequisites addon-state preset cmd-dashboard cmd-status workflow-journal
   integration-check addon-contract steward reports support-bundle cloud-profile help
   cmd-fleet operation-lock kubernetes-readiness resource-preflight ao-llm
   credential-vault github-auth addon-restore kubeconfig-guard json-utils
