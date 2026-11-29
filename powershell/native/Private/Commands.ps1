@@ -391,8 +391,8 @@ function Invoke-AapDemoSsh {
   if (-not (Test-Path -LiteralPath $key)) {
     throw "CRC SSH key not found: $key`nRun: aap-demo create"
   }
-  $nullHost = if ($env:OS -match 'Windows') { 'NUL' } else { '/dev/null' }
-  & ssh -p 2222 -i $key -o StrictHostKeyChecking=no -o "UserKnownHostsFile=$nullHost" core@127.0.0.1
+  $knownHosts = Get-AapCrcKnownHostsFile
+  & ssh -p 2222 -i $key -o StrictHostKeyChecking=accept-new -o "UserKnownHostsFile=$knownHosts" core@127.0.0.1
   exit $LASTEXITCODE
 }
 

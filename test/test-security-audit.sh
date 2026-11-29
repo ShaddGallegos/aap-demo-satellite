@@ -6,6 +6,7 @@ grep -q 'required guardrail present: includes/credential-vault.sh' <<<"$output"
 grep -q 'required guardrail present: includes/operation-lock.sh' <<<"$output"
 grep -q 'required guardrail present: includes/ssh-trust.sh' <<<"$output"
 grep -q 'managed SSH trust supports fingerprint verification and strict mode' <<<"$output"
+grep -q 'AO local-route TLS verification bypasses remain' <<<"$output"
 grep -q 'project skills discovered:' <<<"$output"
 grep -q '^Summary: ' <<<"$output"
 echo 'PASS: security audit reports repository guardrails without reading credentials'

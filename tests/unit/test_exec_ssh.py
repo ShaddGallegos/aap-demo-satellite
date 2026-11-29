@@ -31,7 +31,7 @@ def test_detect_ssh_key_returns_none_when_neither_exists(tmp_path: Path) -> None
     assert ssh_mod.detect_ssh_key(tmp_path) is None
 
 
-def test_ssh_options_matches_bash_crc_ssh_opts(tmp_path: Path) -> None:
+def test_ssh_options_remember_the_crc_host_key(tmp_path: Path) -> None:
     key = tmp_path / "id_ed25519"
     options = ssh_mod.ssh_options(key)
     assert options == [
@@ -40,9 +40,9 @@ def test_ssh_options_matches_bash_crc_ssh_opts(tmp_path: Path) -> None:
         "-o",
         "IdentitiesOnly=yes",
         "-o",
-        "StrictHostKeyChecking=no",
+        "StrictHostKeyChecking=accept-new",
         "-o",
-        "UserKnownHostsFile=/dev/null",
+        f"UserKnownHostsFile={tmp_path / 'aap-demo-known_hosts'}",
         "-o",
         "LogLevel=ERROR",
         "-o",
@@ -53,7 +53,7 @@ def test_ssh_options_matches_bash_crc_ssh_opts(tmp_path: Path) -> None:
 
 
 def test_interactive_ssh_options_are_not_the_non_interactive_set(tmp_path: Path) -> None:
-    """Bash's ``cmd_ssh`` passes exactly these — no BatchMode (which would kill
+    """Interactive SSH avoids BatchMode (which would kill
     passphrase prompting), no LogLevel=ERROR (which would hide the connection
     diagnostics), no ConnectTimeout, no IdentitiesOnly."""
     key = tmp_path / "id_ed25519"
@@ -61,9 +61,9 @@ def test_interactive_ssh_options_are_not_the_non_interactive_set(tmp_path: Path)
         "-i",
         str(key),
         "-o",
-        "StrictHostKeyChecking=no",
+        "StrictHostKeyChecking=accept-new",
         "-o",
-        "UserKnownHostsFile=/dev/null",
+        f"UserKnownHostsFile={tmp_path / 'aap-demo-known_hosts'}",
     ]
 
 
@@ -123,9 +123,8 @@ def test_interactive_shell_execs_on_posix(tmp_path: Path) -> None:
     assert len(calls) == 1
     program, argv = calls[0]
     assert program == "ssh"
-    # Byte-for-byte bash's ``exec ssh -p 2222 -i KEY -o StrictHostKeyChecking=no
-    # -o UserKnownHostsFile=/dev/null core@127.0.0.1`` —
-    # notably *not* CRC_SSH_OPTS, whose BatchMode=yes would make a
+    # Uses dedicated TOFU storage, rather than suppressing host-key checking.
+    # It is notably *not* CRC_SSH_OPTS, whose BatchMode=yes would make a
     # passphrase-protected key unusable in an interactive session.
     assert argv == [
         "ssh",
@@ -134,9 +133,9 @@ def test_interactive_shell_execs_on_posix(tmp_path: Path) -> None:
         "-i",
         str(key),
         "-o",
-        "StrictHostKeyChecking=no",
+        "StrictHostKeyChecking=accept-new",
         "-o",
-        "UserKnownHostsFile=/dev/null",
+        f"UserKnownHostsFile={tmp_path / 'aap-demo-known_hosts'}",
         "core@127.0.0.1",
     ]
     assert "BatchMode=yes" not in argv

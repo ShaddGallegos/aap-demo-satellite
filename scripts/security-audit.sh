@@ -40,6 +40,9 @@ skill_count=$(find .claude/skills -name SKILL.md -type f 2>/dev/null | wc -l | t
 curl_insecure=$(git grep -nE 'curl[^\n]*(^|[[:space:]])-k([[:space:]]|$)|curl[^\n]*--insecure' -- '*.sh' '*.py' 2>/dev/null || true)
 [ -z "$curl_insecure" ] || warn "TLS verification bypasses require documented local-lab justification ($(printf '%s\n' "$curl_insecure" | wc -l | tr -d ' ') occurrence(s))"
 
+ao_tls_bypass=$(git grep -nE 'insecure_skip_tls_verify[[:space:]]*[:=][[:space:]]*(\$true|true)' -- '*.sh' '*.ps1' 2>/dev/null || true)
+[ -z "$ao_tls_bypass" ] || warn "AO local-route TLS verification bypasses remain; they require a private lab and a tracked trusted-CA migration ($(printf '%s\n' "$ao_tls_bypass" | wc -l | tr -d ' ') occurrence(s))"
+
 cli_secrets=$(git grep -nE -- '--(password|token|upstream-password|ansible-collection-auth-token)[=[:space:]]*\$' -- '*.sh' 2>/dev/null || true)
 [ -z "$cli_secrets" ] || warn "review command-line secret arguments; prefer stdin, files, or credential objects ($(printf '%s\n' "$cli_secrets" | wc -l | tr -d ' ') occurrence(s))"
 

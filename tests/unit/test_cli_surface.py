@@ -154,6 +154,11 @@ def test_unknown_command_is_a_usage_error() -> None:
     assert excinfo.value.code == 2
 
 
+def test_status_accepts_the_explicit_interactive_secret_opt_in() -> None:
+    args = build_parser().parse_args(["status", "--show-secrets"])
+    assert args.show_secrets is True
+
+
 # -- dispatch ---------------------------------------------------------------
 
 

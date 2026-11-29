@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import argparse
 import json
+from types import SimpleNamespace
 
 import pytest
 
 from aap_demo.cli import observe
 from aap_demo.core.context import AppContext
+from aap_demo.core.errors import UsageError
 from aap_demo.core.version import VersionInfo
 from aap_demo.exec.runner import FakeRunner
 
@@ -56,6 +58,26 @@ def test_status_json_output_is_well_formed(app_ctx: AppContext, fake_runner: Fak
     payload = json.loads(app_ctx.console.stdout)
     assert payload["cluster_state"] == "not_created"
     assert payload["tool_version"] == "1.2.3 (abc1234)"
+    assert "credentials" not in payload
+
+
+def test_status_refuses_secret_display_in_structured_output(app_ctx: AppContext) -> None:
+    app_ctx.show_secrets = True
+    app_ctx.output = "json"
+
+    with pytest.raises(UsageError, match="structured output"):
+        observe.status(app_ctx, SimpleNamespace())
+
+
+def test_status_refuses_secret_display_when_not_a_terminal(
+    app_ctx: AppContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app_ctx.show_secrets = True
+    monkeypatch.setattr(observe.sys, "stdin", SimpleNamespace(isatty=lambda: False))
+    monkeypatch.setattr(observe.sys, "stdout", SimpleNamespace(isatty=lambda: True))
+
+    with pytest.raises(UsageError, match="interactive terminal"):
+        observe.status(app_ctx, SimpleNamespace())
 
 
 # -- diagnose -------------------------------------------------------------

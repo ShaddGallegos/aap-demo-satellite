@@ -38,6 +38,11 @@ def detect_ssh_key(machines_dir: Path) -> Optional[Path]:
     return None
 
 
+def crc_known_hosts_file(key: Path) -> Path:
+    """Keep the CRC host key beside CRC's private identity, not in ``~/.ssh``."""
+    return key.parent / "aap-demo-known_hosts"
+
+
 def ssh_options(key: Path, *, connect_timeout: int = 10) -> List[str]:
     """Ports ``CRC_SSH_OPTS`` (includes/infra-crc.sh:32) — *non-interactive* only.
 
@@ -51,9 +56,9 @@ def ssh_options(key: Path, *, connect_timeout: int = 10) -> List[str]:
         "-o",
         "IdentitiesOnly=yes",
         "-o",
-        "StrictHostKeyChecking=no",
+        "StrictHostKeyChecking=accept-new",
         "-o",
-        "UserKnownHostsFile=/dev/null",
+        f"UserKnownHostsFile={crc_known_hosts_file(key)}",
         "-o",
         "LogLevel=ERROR",
         "-o",
@@ -64,7 +69,7 @@ def ssh_options(key: Path, *, connect_timeout: int = 10) -> List[str]:
 
 
 def interactive_ssh_options(key: Path) -> List[str]:
-    """Exactly the options bash's ``cmd_ssh`` passes.
+    """Interactive CRC options with managed first-use trust.
 
     Deliberately *not* ``CRC_SSH_OPTS``: ``BatchMode=yes`` would disable
     password/passphrase prompting, so a passphrase-protected key could not be
@@ -75,9 +80,9 @@ def interactive_ssh_options(key: Path) -> List[str]:
         "-i",
         str(key),
         "-o",
-        "StrictHostKeyChecking=no",
+        "StrictHostKeyChecking=accept-new",
         "-o",
-        "UserKnownHostsFile=/dev/null",
+        f"UserKnownHostsFile={crc_known_hosts_file(key)}",
     ]
 
 

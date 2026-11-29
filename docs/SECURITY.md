@@ -49,6 +49,27 @@ Run `bash scripts/security-audit.sh` for a read-only review of repository
 guardrails. It does not read credential Vault values. The optional `--strict`
 mode makes unresolved findings fail the command.
 
+## Local-lab exceptions
+
+The local demo has deliberately bounded exceptions that are reported by the
+security audit and must not be copied to an end-user, shared, or remote
+environment:
+
+- The first CRC SSH connection uses a component-specific known-hosts file with
+  `accept-new`; later host-key changes are rejected. Use the fingerprint-pinned
+  `verify` mode or `strict` mode for every non-disposable peer.
+- Some AO integrations for private, self-signed local routes retain
+  `insecure_skip_tls_verify`. They are limited to the local lab's allow-listed
+  routes. They must be replaced by a trusted CA bundle before an integration is
+  exposed beyond that boundary.
+- The local CRC kubeconfig and local registry/catalog workarounds may not use
+  the same TLS/signature policy as a managed OpenShift environment. Do not
+  reuse them for a remote cluster or registry.
+
+`scripts/security-audit.sh --strict` intentionally fails while any such
+exception remains. A passing non-strict audit confirms the guardrails were
+found; it is not a production-security certification.
+
 ## Disclosure Policy
 
 Once a fix has been developed and tested, we will coordinate disclosure with the reporter. We aim to release

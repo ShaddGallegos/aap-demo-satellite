@@ -640,6 +640,13 @@ function Get-AapCrcSshKey {
   Join-Path $env:USERPROFILE '.crc\machines\crc\id_ed25519'
 }
 
+function Get-AapCrcKnownHostsFile {
+  if (-not (Test-Path -LiteralPath $Script:AapDemoConfigDir)) {
+    [IO.Directory]::CreateDirectory($Script:AapDemoConfigDir) | Out-Null
+  }
+  return (Join-Path $Script:AapDemoConfigDir 'crc-known_hosts')
+}
+
 function Invoke-AapCrcSsh {
   param(
     [Parameter(Mandatory)][string]$RemoteCommand,
@@ -651,11 +658,12 @@ function Invoke-AapCrcSsh {
   if (-not (Test-Path -LiteralPath $key)) {
     throw "CRC SSH key not found: $key"
   }
+  $knownHosts = Get-AapCrcKnownHostsFile
   $args = @(
     '-p', '2222',
     '-i', $key,
-    '-o', 'StrictHostKeyChecking=no',
-    '-o', 'UserKnownHostsFile=NUL',
+    '-o', 'StrictHostKeyChecking=accept-new',
+    '-o', "UserKnownHostsFile=$knownHosts",
     '-o', 'LogLevel=ERROR',
     'core@127.0.0.1',
     $RemoteCommand
@@ -674,11 +682,12 @@ function Test-AapCrcSsh {
   if (-not (Test-Path -LiteralPath $key)) {
     return $false
   }
+  $knownHosts = Get-AapCrcKnownHostsFile
   $args = @(
     '-p', '2222',
     '-i', $key,
-    '-o', 'StrictHostKeyChecking=no',
-    '-o', 'UserKnownHostsFile=NUL',
+    '-o', 'StrictHostKeyChecking=accept-new',
+    '-o', "UserKnownHostsFile=$knownHosts",
     '-o', 'LogLevel=ERROR',
     'core@127.0.0.1',
     $RemoteCommand

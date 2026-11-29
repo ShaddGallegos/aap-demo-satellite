@@ -213,7 +213,13 @@ def build_parser(
     add("redeploy", "Clean AAP and redeploy").set_defaults(func=lifecycle.redeploy)
 
     # -- observation --------------------------------------------------------
-    add("status", "Show cluster and AAP status").set_defaults(func=observe.status)
+    p = add("status", "Show cluster and AAP status")
+    p.add_argument(
+        "--show-secrets",
+        action="store_true",
+        help="Reveal credentials only to an interactive terminal",
+    )
+    p.set_defaults(func=observe.status)
     add("watch", "Watch AAP deployment status").set_defaults(func=observe.watch)
 
     add("diagnose", "Check environment health and identify common issues").set_defaults(
@@ -463,6 +469,7 @@ def build_context(
         force=bool(getattr(args, "force", False)),
         assume_yes=bool(getattr(args, "yes", False)),
         verbose=bool(getattr(args, "verbose", False)),
+        show_secrets=bool(getattr(args, "show_secrets", False)),
         kubeconfig_override=(
             Path(args.kubeconfig).expanduser() if getattr(args, "kubeconfig", None) else None
         ),

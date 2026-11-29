@@ -35,6 +35,7 @@ class AppContext:
     force: bool = False
     assume_yes: bool = False
     verbose: bool = False
+    show_secrets: bool = False
     kubeconfig_override: Optional[Path] = None
     kube_context: Optional[str] = None
 
