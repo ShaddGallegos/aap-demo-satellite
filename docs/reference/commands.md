@@ -43,7 +43,7 @@ still run with [the older command](../guides/older-command.md).
 | `redeploy-all` | Delete the cluster, create it again, and install AAP. |
 | `destroy` | Delete the cluster. `--reset` also clears saved settings. |
 | `update` | Upgrade the pipx install of the command. |
-| `version [--json]` | Print installed version/build metadata. `--json` emits schema version 1 with the version and commit metadata, excluding local checkout paths and remote URLs. |
+| `version [--json]` | Print installed version/build metadata. Both forms exclude checkout remote URLs; `--json` emits schema version 1 without local checkout paths. |
 | `enable fleet` | Add the practice machines. `--no-import` skips registering them in AAP. |
 | `disable fleet` | Turn those machines off. Leaves their AAP registration. |
 | `enable product-demos` | Install the Ansible product demos into AAP. Needs `bash`, `curl`, and `jq`. |

@@ -48,9 +48,6 @@ aap_demo_print_version() {
   printf '  commit:   %s\n' "$AAP_DEMO_GIT_SHA_FULL"
   printf '  branch:   %s\n' "$AAP_DEMO_GIT_BRANCH"
   printf '  source:   %s\n' "$AAP_DEMO_REPO_ROOT"
-  if [ -n "$AAP_DEMO_GIT_REMOTE" ]; then
-    printf '  repo:     %s\n' "$AAP_DEMO_GIT_REMOTE"
-  fi
 }
 
 # Machine-readable version metadata intentionally excludes the git remote and
