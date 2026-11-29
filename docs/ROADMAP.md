@@ -443,10 +443,11 @@ approved public state/consumer contract. All 26 public add-ons have validated
 scenario contracts. The bounded non-live harness currently produces 327
 dependency-closed singleton/pairwise cases, and its consumer guard verifies
 dashboard addon IDs and declared dependencies against the graph. This is planning
-coverage, not installation compatibility. Making declarations the single source for
-help, completion, dashboard catalog metadata, lifecycle behavior, and versioned
-state needs a named migration owner, prior-state support scope, and explicit
-rollback policy before public behavior changes.
+coverage, not installation compatibility. Strict contract planning now runs in
+`make verify` and the pull-request unit workflow. Making declarations the single
+source for help, completion, dashboard catalog metadata, lifecycle behavior, and
+versioned state needs a named migration owner, prior-state support scope, and
+explicit rollback policy before public behavior changes.
 
 **Goal:** Make extensions and upgrades predictable.
 

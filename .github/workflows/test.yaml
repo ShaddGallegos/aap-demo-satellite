@@ -95,6 +95,9 @@ jobs:
       - name: Run all non-live unit tests
         run: ./test/run-unit-tests.sh
 
+      - name: Validate strict non-live addon scenario contracts
+        run: python3 scripts/scenario-harness.py --strict --json --output /tmp/aap-demo-scenario-matrix.json
+
       - name: Test dashboard routes
         run: node test/test-dashboard-routes.js
 

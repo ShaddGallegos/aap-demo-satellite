@@ -14,6 +14,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 HARNESS = ROOT / "scripts" / "scenario-harness.py"
+LINT_MK = ROOT / "lint.mk"
+TEST_WORKFLOW = ROOT / ".github" / "workflows" / "test.yaml"
 
 
 def strict_mode_rejects_unresolved_dependencies() -> None:
@@ -29,6 +31,14 @@ def strict_mode_rejects_unresolved_dependencies() -> None:
 
 
 strict_mode_rejects_unresolved_dependencies()
+
+lint_mk = LINT_MK.read_text(encoding="utf-8")
+verify_rule = next((line for line in lint_mk.splitlines() if line.startswith("verify:")), "")
+if "scenario-contracts" not in verify_rule:
+    raise AssertionError("make verify must include strict addon scenario validation")
+workflow = TEST_WORKFLOW.read_text(encoding="utf-8")
+if "scenario-harness.py --strict --json" not in workflow:
+    raise AssertionError("the pull-request unit workflow must validate strict addon contracts")
 
 with tempfile.TemporaryDirectory() as directory:
     report = Path(directory) / "scenario-matrix.md"

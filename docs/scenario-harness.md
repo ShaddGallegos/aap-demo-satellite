@@ -46,7 +46,8 @@ integration evidence.
 Use `--strict` in CI or review tooling when invalid or incomplete contract
 coverage, or an unresolved declared dependency, must fail the command. The
 current public addon set is fully contracted; adding a new public addon without
-a contract makes strict mode fail.
+a contract makes strict mode fail. `make verify` and the pull-request unit-test
+workflow run this strict, non-live validation automatically.
 
 Live matrix execution is intentionally not available from this harness. It
 requires a disposable approved lab, supplied subscriptions and external

@@ -1,6 +1,6 @@
 # Makefile for aap-demo linting and quality checks
 
-.PHONY: lint-help install-hooks lint lint-shell lint-shell-format lint-yaml lint-markdown lint-ansible verify-prerequisites verify-ansible format test test-python test-dashboard validate-manifests check-secrets clean-lint pre-commit verify ci update-hooks
+.PHONY: lint-help install-hooks lint lint-shell lint-shell-format lint-yaml lint-markdown lint-ansible verify-prerequisites verify-ansible format test test-python test-dashboard scenario-contracts validate-manifests check-secrets clean-lint pre-commit verify ci update-hooks
 
 lint-help: ## Show linting help
 	@echo ""
@@ -79,6 +79,13 @@ test-dashboard: ## Run browser-free dashboard route tests
 	@node test/test-dashboard-routes.js
 	@echo "✓ Dashboard route tests passed"
 
+scenario-contracts: ## Verify all public addon contracts with non-live planning
+	@echo "Validating public addon scenario contracts..."
+	@report="$$(mktemp "$${TMPDIR:-/tmp}/aap-demo-scenarios.XXXXXX.json")"; \
+	trap 'rm -f "$$report"' EXIT; \
+	python3 scripts/scenario-harness.py --strict --json --output "$$report"
+	@echo "✓ Addon scenario contracts passed"
+
 validate-manifests: ## Validate Kubernetes manifests with kubeconform
 	@echo "Validating Kubernetes manifests..."
 	@git ls-files 'config/manifests/**.yaml' 'config/manifests/**.yml' 'config/crs/**.yaml' 'config/crs/**.yml' -z \
@@ -120,7 +127,7 @@ pre-commit: ## Run pre-commit on all files
 	@pre-commit run --all-files
 	@echo "✓ Pre-commit checks passed"
 
-verify: verify-prerequisites lint-shell lint-shell-format lint-yaml lint-markdown test test-python test-dashboard validate-manifests check-secrets ## Run the complete non-live validation suite
+verify: verify-prerequisites lint-shell lint-shell-format lint-yaml lint-markdown test test-python test-dashboard scenario-contracts validate-manifests check-secrets ## Run the complete non-live validation suite
 	@echo "✓ Complete non-live validation passed"
 
 ci: verify ## Backward-compatible alias for the complete local validation suite
