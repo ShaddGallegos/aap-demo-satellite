@@ -493,7 +493,6 @@ cmd_status() {
   # Show kubeconfig
   echo "Kubeconfig:  $KUBECONFIG"
   echo "Source:      $AAP_DEMO_REPO_ROOT (branch: $AAP_DEMO_GIT_BRANCH)"
-  [ -n "$AAP_DEMO_GIT_REMOTE" ] && echo "Repo:        $AAP_DEMO_GIT_REMOTE"
 
   echo ""
   echo "Host:"

@@ -9,6 +9,7 @@ fi
 
 # shellcheck source=aap-demo-version.sh
 source "$(dirname "$0")/aap-demo-version.sh"
+aap_demo_version_ensure_loaded
 
 echo ""
 echo ""

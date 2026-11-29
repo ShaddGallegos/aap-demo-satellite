@@ -565,6 +565,9 @@ aap_demo_collect_system_inventory() {
   local secret_mode="${1:-omit}"
   local cluster_state cluster_name generated_at addons addons_text host_os host_arch aap_subscription context kubernetes_version
   local namespaces services pods namespace_status routes credentials api_keys ingress vm storage fleet fleet_v2 crc_access v2_available
+  if declare -F aap_demo_version_ensure_loaded >/dev/null 2>&1; then
+    aap_demo_version_ensure_loaded
+  fi
   # shellcheck source=fleet-access.sh
   source "$(dirname "${BASH_SOURCE[0]}")/fleet-access.sh"
   fleet=$(fleet_access_inventory "$secret_mode") || return 1
@@ -642,7 +645,6 @@ aap_demo_collect_system_inventory() {
     --arg built "$AAP_DEMO_GIT_DATE" \
     --arg source "$AAP_DEMO_REPO_ROOT" \
     --arg branch "$AAP_DEMO_GIT_BRANCH" \
-    --arg repo "$AAP_DEMO_GIT_REMOTE" \
     --arg host_os "${host_os:-unknown}" \
     --arg host_arch "$host_arch" \
     --arg aap_subscription "$aap_subscription" \
@@ -674,7 +676,6 @@ aap_demo_collect_system_inventory() {
         built: $built,
         source: $source,
         branch: $branch,
-        repository: ($repo | select(length > 0) // null),
         v2_available: $v2_available
       },
       host: {

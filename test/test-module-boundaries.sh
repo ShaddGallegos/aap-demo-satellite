@@ -8,7 +8,7 @@ TEST_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TEST_ROOT"' EXIT
 
 mkdir -p "$TEST_ROOT/guard"
-for guarded_command in crc oc kubectl virsh ssh scp sftp curl wget aws az gcloud govc \
+for guarded_command in crc oc kubectl virsh ssh scp sftp curl wget git aws az gcloud govc \
   systemctl firewall-cmd semanage setenforce; do
   cat >"$TEST_ROOT/guard/$guarded_command" <<'EOF'
 #!/usr/bin/env bash

@@ -17,7 +17,6 @@ export CRC_DISK=160
 export AAP_DEMO_GIT_DATE=2026-01-01T00:00:00Z
 export AAP_DEMO_REPO_ROOT="$REPO_ROOT"
 export AAP_DEMO_GIT_BRANCH=test
-export AAP_DEMO_GIT_REMOTE=https://example.test/aap-demo.git
 export HOME="$TEST_DIR/home"
 
 mkdir -p "$AAP_DEMO_DIR/ao" "$HOME/.crc/machines/crc"
@@ -330,7 +329,7 @@ fi
 
 json_report="$TEST_DIR/docs/aap-demo-system-info.json"
 aap_demo_generate_system_info redact json "$json_report" >/dev/null
-jq -e '.schema_version == 1 and .secret_mode == "redact"' "$json_report" >/dev/null
+jq -e '.schema_version == 1 and .secret_mode == "redact" and (.tool | has("repository") | not)' "$json_report" >/dev/null
 [ "$(stat -c '%a' "$json_report")" = "600" ]
 
 deploy_function=$(sed -n '/^cmd_deploy()/,/^}$/p' "$REPO_ROOT/aap-demo.sh")
