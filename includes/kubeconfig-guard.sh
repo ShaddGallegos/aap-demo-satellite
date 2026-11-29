@@ -15,6 +15,25 @@ if [ -n "${_AAP_DEMO_KUBECONFIG_GUARD_LOADED:-}" ]; then
 fi
 _AAP_DEMO_KUBECONFIG_GUARD_LOADED=1
 
+# Set an existing local kubeconfig for inspection-only commands without refreshing
+# it from the cluster or changing the selected context.
+setup_kubeconfig_read_only() {
+  check_kubectl || exit 1
+  if [ -n "$KUBECTL_KUBECONFIG" ]; then
+    KUBECONFIG="$KUBECTL_KUBECONFIG"
+  else
+    KUBECONFIG="$(aap_demo_resolve_kubeconfig)"
+  fi
+  if [ ! -r "$KUBECONFIG" ]; then
+    echo "ERROR: A readable existing kubeconfig is required for read-only inspection: $KUBECONFIG" >&2
+    exit 1
+  fi
+  export KUBECONFIG
+  if ! aap_demo_reject_remote_kubeconfig; then
+    exit 1
+  fi
+}
+
 # Host portion of a kubeconfig server URL, lowercased and without port.
 aap_demo_server_host() {
   local server="$1"

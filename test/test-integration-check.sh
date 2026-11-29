@@ -17,7 +17,7 @@ if ! sed -n '/^  check-integrations)/,/^    ;;/p' "$SCRIPT_DIR/aap-demo.sh" \
   echo 'FAIL: integration inspection must use read-only kubeconfig setup' >&2
   exit 1
 fi
-readonly_setup=$(sed -n '/^setup_kubeconfig_read_only()/,/^}$/p' "$SCRIPT_DIR/aap-demo.sh")
+readonly_setup=$(sed -n '/^setup_kubeconfig_read_only()/,/^}$/p' "$SCRIPT_DIR/includes/kubeconfig-guard.sh")
 touch "$TEST_DIR/existing-kubeconfig"
 (
   check_kubectl() { :; }

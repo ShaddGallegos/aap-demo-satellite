@@ -643,25 +643,6 @@ setup_kubeconfig() {
   fi
 }
 
-# Set an existing local kubeconfig for inspection-only commands without refreshing
-# it from the cluster or changing the selected context.
-setup_kubeconfig_read_only() {
-  check_kubectl || exit 1
-  if [ -n "$KUBECTL_KUBECONFIG" ]; then
-    KUBECONFIG="$KUBECTL_KUBECONFIG"
-  else
-    KUBECONFIG="$(aap_demo_resolve_kubeconfig)"
-  fi
-  if [ ! -r "$KUBECONFIG" ]; then
-    echo "ERROR: A readable existing kubeconfig is required for read-only inspection: $KUBECONFIG" >&2
-    exit 1
-  fi
-  export KUBECONFIG
-  if ! aap_demo_reject_remote_kubeconfig; then
-    exit 1
-  fi
-}
-
 # Verify cluster state
 verify_cluster_type() {
   local state

@@ -381,7 +381,8 @@ failed actions surface equivalent explicit errors without changing unrelated sta
 **Status:** In progress. The compatible local `ADDONS=` selection helpers,
 host prerequisite checks (including `kubectl` fallback), and non-secret
 shared-config loading are inert shared modules with focused coverage. Help
-catalog rendering now lives with the help command; dispatch and configuration
+catalog rendering now lives with the help command, and inspection-only
+kubeconfig setup lives with the remote-context guard. Dispatch and configuration
 defaults remain in the CLI. Larger argument and lifecycle migrations remain
 separate slices.
 
@@ -407,6 +408,8 @@ validation remains pending. Moving the `kubectl` prerequisite and child-shell
 fallback reduced it to 4,065 lines with focused fallback, kubeconfig-guard, and
 source-inertness coverage. Moving help-catalog rendering with the help command
 reduced it to 3,970 lines with CLI/help/core-command and source-inertness
+coverage. Moving the inspection-only kubeconfig setup with the remote-context
+guard reduced it to 3,951 lines with integration, guard, and source-inertness
 coverage. These are supporting measurements only; the focused contract tests
 are the behavioral evidence. Any broader configuration migration must record
 the same measures before proceeding.
