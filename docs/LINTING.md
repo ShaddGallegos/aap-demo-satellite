@@ -67,7 +67,9 @@ are absent. They are downloaded over HTTPS, SHA-256 verified, and kept under
 `$XDG_DATA_HOME/aap-demo/validation-tools/bin` (or
 `~/.local/share/aap-demo/validation-tools/bin`); this never uses `sudo` or
 changes a system package manager. Set `AAP_DEMO_VALIDATION_TOOLS_DIR` to use an
-approved alternate user-writable location.
+approved alternate user-writable location. The `shfmt` pre-commit hook uses
+the same location and bootstraps the pinned binaries when a direct Git commit
+runs before any Make target.
 
 ## Linters in Detail
 

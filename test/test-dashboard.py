@@ -1050,6 +1050,13 @@ class DashboardBackgroundTests(unittest.TestCase):
                 dashboard.launch_background(REPO_ROOT, 8765, False)
             spawn.assert_not_called()
 
+    def test_background_reuse_does_not_open_another_browser_tab(self) -> None:
+        with patch.object(dashboard, "dashboard_health", return_value={
+            "service": "aap-demo-dashboard", "repo_root": str(REPO_ROOT), "pid": 1,
+        }), patch.object(dashboard.webbrowser, "open") as open_browser:
+            self.assertEqual(dashboard.launch_background(REPO_ROOT, 8765, True), 0)
+            open_browser.assert_not_called()
+
     def test_background_child_failure_is_not_reported_as_success(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir, \
                 patch.dict(os.environ, {"AAP_DEMO_DIR": temp_dir}), \

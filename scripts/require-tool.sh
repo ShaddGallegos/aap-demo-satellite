@@ -19,7 +19,10 @@ if ! command -v "$tool" >/dev/null 2>&1; then
   if [ -x "${VENV_BIN}/${tool}" ]; then
     export PATH="${VENV_BIN}:${PATH}"
   elif [ "$tool" = "shfmt" ] || [ "$tool" = "kubeconform" ]; then
-    "$(cd "$(dirname "$0")" && pwd)/install-validation-tools.sh"
+    if ! "$(cd "$(dirname "$0")" && pwd)/install-validation-tools.sh"; then
+      echo "$tool could not be installed in ${VALIDATION_TOOLS_BIN} ($hint)" >&2
+      exit 1
+    fi
     export PATH="${VALIDATION_TOOLS_BIN}:${PATH}"
   else
     echo "$tool not found ($hint)" >&2

@@ -1227,6 +1227,7 @@ def launch_background(repo_root: Path, port: int, open_browser: bool) -> int:
     url = f"http://{HOST}:{port}"
     health = dashboard_health(port)
     log_path = Path(os.environ.get("AAP_DEMO_DIR", Path.home() / ".aap-demo")) / "dashboard.log"
+    started = False
     if health is not None:
         if health.get("repo_root") != str(repo_root):
             raise RuntimeError(f"Another checkout's dashboard is already using {url}")
@@ -1264,8 +1265,11 @@ def launch_background(repo_root: Path, port: int, open_browser: bool) -> int:
                 process.wait(timeout=5)
             raise
         print(f"aap-demo dashboard running in background: {url} (PID {process.pid})")
+        started = True
     print(f"Dashboard log: {log_path}")
-    if open_browser:
+    # Lifecycle commands commonly call this helper.  Reusing the one local
+    # server must not open another browser tab/window for every command.
+    if open_browser and started:
         webbrowser.open(url)
     return 0
 

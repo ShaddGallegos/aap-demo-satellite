@@ -10,7 +10,10 @@ TOOLS_ROOT="${AAP_DEMO_VALIDATION_TOOLS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share
 TOOLS_BIN="$TOOLS_ROOT/bin"
 
 info() { printf 'validation-tools: %s\n' "$*"; }
-fail() { printf 'validation-tools: ERROR: %s\n' "$*" >&2; exit 1; }
+fail() {
+  printf 'validation-tools: ERROR: %s\n' "$*" >&2
+  exit 1
+}
 
 sha256() {
   if command -v sha256sum >/dev/null 2>&1; then
@@ -105,7 +108,10 @@ install_kubeconform() {
 }
 
 case "${1:-}" in
-  --path) printf '%s\n' "$TOOLS_BIN"; exit 0 ;;
+  --path)
+    printf '%s\n' "$TOOLS_BIN"
+    exit 0
+    ;;
   "") ;;
   *) fail "usage: $0 [--path]" ;;
 esac
