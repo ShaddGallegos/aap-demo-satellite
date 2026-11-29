@@ -426,12 +426,15 @@ comparisons, and extraction does not merely redistribute coupling into more file
 
 ### RM-02: Declarative addons and versioned state
 
-**Status:** In progress. All public add-ons now have validated scenario contracts,
-the scenario harness derives dependency-closed compatibility cases from them, and
-a contract-consumer guard verifies dashboard addon IDs and declared dependencies
-against the contract graph. The remaining work is to make these declarations the
-single source for help, completion, dashboard catalog metadata, lifecycle behavior,
-and state migrations.
+**Status:** Repository baseline complete; broader migration deferred pending an
+approved public state/consumer contract. All 26 public add-ons have validated
+scenario contracts. The bounded non-live harness currently produces 327
+dependency-closed singleton/pairwise cases, and its consumer guard verifies
+dashboard addon IDs and declared dependencies against the graph. This is planning
+coverage, not installation compatibility. Making declarations the single source for
+help, completion, dashboard catalog metadata, lifecycle behavior, and versioned
+state needs a named migration owner, prior-state support scope, and explicit
+rollback policy before public behavior changes.
 
 **Goal:** Make extensions and upgrades predictable.
 
@@ -451,11 +454,14 @@ explicitly without disclosing secrets.
 
 ### RM-03: Observable workflows and safe reconciliation
 
-**Status:** In progress. The dashboard now makes its operator-initiated Refresh a
-fresh `aap-demo status --json` observation, while automatic refreshes retain a
-bounded 30-second cache. The response identifies the collector, collection time,
-cache TTL, and whether a fresh probe was requested. Shared lifecycle phases,
-reconciliation, and cross-surface state evidence remain outstanding.
+**Status:** Repository baseline complete; lifecycle expansion deferred pending an
+approved cross-surface operation/state contract. The dashboard makes its
+operator-initiated Refresh a fresh `aap-demo status --json` observation, while
+automatic refreshes retain a bounded 30-second cache. The response identifies the
+collector, collection time, cache TTL, and whether a fresh probe was requested.
+Shared lifecycle phases, reconciliation, retry, cancellation, and state evidence
+must not be invented independently by the Bash CLI and dashboard; an owner must
+approve their canonical state model and destructive-retry policy first.
 
 **Goal:** Make interruption and health failures understandable and recoverable.
 
@@ -970,8 +976,9 @@ paths, kubeconfig, and socket-probe behavior, and installs deny-by-default
 guards for cluster, VM, remote-access, provider, firewall, and network tools.
 Tests may use a specifically scoped temporary wrapper only for offline parser
 operations. The current unit suite therefore does not use the caller's Vault or
-state directory. Remaining work includes broader failure-injection coverage for
-external tools and providers.
+state directory. Remaining failure-injection coverage is deferred until an owner
+selects the external tool/provider response matrix to support; broad generic mocks
+would otherwise freeze unapproved retry and error semantics.
 
 **Goal:** Prevent a supposedly non-live test from affecting a shared host.
 
