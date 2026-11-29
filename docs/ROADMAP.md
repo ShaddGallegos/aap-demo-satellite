@@ -455,6 +455,12 @@ secrets and identify the next safe action.
 
 ### RM-04: Live release qualification
 
+**Status:** Deferred. This is an approved-disposable-infrastructure lane, not a
+repository-only test. It needs a named owner, current entitlement and hardware
+scope, explicit authorization for each live operation, and private evidence
+retention. The non-live suite cannot qualify a release or substitute for these
+checks.
+
 **Goal:** Separate isolated CI confidence from verified environment behavior.
 
 **Work:**
@@ -485,6 +491,10 @@ authorize a commit, push, PR update, merge, or release.
 
 #### RM-04A: Reliable authenticated Lightspeed conversations
 
+**Status:** Deferred pending an authorized live AAP/Lightspeed environment with
+the supported gateway path, model capacity, and private diagnostic access. No
+repository-only test can measure or repair the reported 502/504 behavior.
+
 **Work:** Reproduce the intermittent HTTP 502/504 failures through the native AAP
 gateway, including cold- and warm-model requests. Trace application, proxy, and
 model timing and resource constraints before choosing a supported fix. Preserve
@@ -502,6 +512,10 @@ No automation jobs are launched merely to test chat.
 
 #### RM-04B: Portal chat and MCP runtime qualification
 
+**Status:** Deferred pending an authorized live Portal/AAP deployment, approved
+chart and plugin versions, and a scoped read-only MCP tool. Browser or backend
+runtime qualification must not be inferred from isolated tests.
+
 **Work:** Verify the exact supported Portal chart, RHDH image, Lightspeed plugins,
 and MCP backend package/configuration before enabling the approved profile.
 Validate authenticated Portal chat against the local model, MCP discovery, and an
@@ -516,6 +530,11 @@ live checks pass without exposing credentials. Record compatibility and resource
 requirements, and distinguish UI validation from backend-only checks.
 
 #### RM-04C: Safe completion of interrupted Satellite setup
+
+**Status:** Deferred pending owner approval to inspect the current Satellite
+server, its NFS/Pulp backups, entitlement, and AAP integration. Resuming this
+work changes external service content and must not be attempted from the
+repository alone.
 
 **Work:** Inspect the existing installation before resuming unfinished content,
 provisioning, and integration phases. The recorded installation has healthy
@@ -538,10 +557,12 @@ HTTPS, and persistent Pulp/backup mounts remain healthy after reconciliation.
 **Goal:** Show current hosted Red Hat Lightspeed/Insights information for the
 owned Fleet nodes in Satellite without confusing it with Ansible chat.
 
-**Status:** Native connector repair is complete; see the verified baseline above.
-Do not repeat enablement, RHSM registration, or manifest import. Content,
-Fleet registration, cloud inventory acceptance, recommendation synchronization,
-and connection persistence after restart remain incomplete.
+**Status:** Partial; remaining qualification is deferred pending owner-approved
+Satellite, Insights, and Fleet access. Native connector repair is complete; see
+the verified baseline above. Do not repeat enablement, RHSM registration, or
+manifest import. Content, Fleet registration, cloud inventory acceptance,
+recommendation synchronization, and connection persistence after restart remain
+incomplete.
 
 **Work:**
 
@@ -576,10 +597,10 @@ The previous travel shutdown was partial; do not assume all guests are off.
 #### RM-04E: Finish existing Lightwell CI/CD integration qualification
 
 **Status:** Service/application prerequisites repaired and baseline-qualified;
-end-to-end change delivery and promotion remain untested. As of 2026-11-18,
-strict read-only AO inspection and the latest Fleet ping passed; Satellite
-inventory sync was disabled because `product-demo-satellite` was not enabled.
-No runtime operation was launched.
+end-to-end change delivery and promotion are deferred pending deliberate runtime
+approval. As of 2026-11-18, strict read-only AO inspection and the latest Fleet
+ping passed; Satellite inventory sync was disabled because
+`product-demo-satellite` was not enabled. No runtime operation was launched.
 This is a patch simulation, not deployment of a real Lightwell backport service.
 
 **Work:**
@@ -610,9 +631,9 @@ approval and rollback. Mocked tests alone do not satisfy runtime acceptance.
 
 #### RM-04F: Qualify managed full uninstall and reinstall
 
-**Status:** Lightwell service/app prerequisites are available. Destructive
-reconstruction remains gated on current entitlement/recovery checks and explicit
-teardown approval. No uninstall/reinstall has run.
+**Status:** Deferred. Lightwell service/app prerequisites are available, but
+destructive reconstruction remains gated on current entitlement/recovery checks,
+approved backups, and explicit teardown approval. No uninstall/reinstall has run.
 
 **Work:**
 
@@ -949,7 +970,10 @@ evidence is reported as unavailable rather than replaced by misleading success.
 
 ### RM-11: Platform firewall, SELinux and access safeguards
 
-**Status:** Requested; assessment/plan first. No broad host changes authorized.
+**Status:** Deferred pending selection of an enabled live environment and its
+owner. A real flow matrix requires current host, VM, container, cluster, DNS,
+and firewall evidence; no broad host changes are authorized. Repository-only
+tests can protect helpers but cannot discover or certify those current paths.
 
 **Goal:** Enabled aap-demo environments and applications operate through explicit,
 least-privilege allowances without weakening shared-host security.
