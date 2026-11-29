@@ -42,14 +42,20 @@ configure_servicenow_credentials() {
   if [ -z "$username" ]; then
     printf '%s' 'ServiceNow service-account username: ' >"$AAP_DEMO_SECRET_PROMPT_OUTPUT"
     IFS= read -r username <"$AAP_DEMO_SECRET_PROMPT_DEVICE" || return 1
-    [ -n "$username" ] || { printf '%s\n' 'ERROR: ServiceNow username cannot be empty.' >&2; return 1; }
+    [ -n "$username" ] || {
+      printf '%s\n' 'ERROR: ServiceNow username cannot be empty.' >&2
+      return 1
+    }
     aap_demo_vault_set 'aap_demo.servicenow.username' "$username" || return 1
   fi
   if [ -z "$password" ]; then
     printf '%s' 'ServiceNow service-account password (hidden): ' >"$AAP_DEMO_SECRET_PROMPT_OUTPUT"
     IFS= read -r -s password <"$AAP_DEMO_SECRET_PROMPT_DEVICE" || return 1
     printf '\n' >"$AAP_DEMO_SECRET_PROMPT_OUTPUT"
-    [ -n "$password" ] || { printf '%s\n' 'ERROR: ServiceNow password cannot be empty.' >&2; return 1; }
+    [ -n "$password" ] || {
+      printf '%s\n' 'ERROR: ServiceNow password cannot be empty.' >&2
+      return 1
+    }
     aap_demo_vault_set 'aap_demo.servicenow.password' "$password" || return 1
   fi
   unset instance_url username password
@@ -68,7 +74,10 @@ case "$ACTION" in
     while [ "$#" -gt 0 ]; do
       case "$1" in
         --reconfigure) reconfigure=true ;;
-        *) printf 'ERROR: Unknown ServiceNow configuration option: %s\n' "$1" >&2; exit 2 ;;
+        *)
+          printf 'ERROR: Unknown ServiceNow configuration option: %s\n' "$1" >&2
+          exit 2
+          ;;
       esac
       shift
     done

@@ -178,7 +178,10 @@ _aap_demo_cloud_profile_safe() {
 
 _aap_demo_cloud_validate() {
   local file="$1" problems
-  [ -f "$file" ] || { _err "Cloud profile does not exist: $file"; return 1; }
+  [ -f "$file" ] || {
+    _err "Cloud profile does not exist: $file"
+    return 1
+  }
   if ! _aap_demo_cloud_profile_safe "$file"; then
     _err "Cloud profile has an invalid schema, a plaintext secret-like field, or an invalid identity reference"
     return 1
@@ -657,8 +660,8 @@ _aap_demo_cloud_vmware_preflight() {
   case "$endpoint_connect" in *:*) ;; *) endpoint_connect="${endpoint_connect}:443" ;; esac
 
   printf 'VMware read-only preflight: %s\n' "$file"
-  observed_fingerprint=$("$openssl_cli" s_client -connect "$endpoint_connect" -servername "$endpoint_host" </dev/null 2>/dev/null |
-    "$openssl_cli" x509 -noout -fingerprint -sha256 2>/dev/null | _aap_demo_cloud_vmware_fingerprint) || {
+  observed_fingerprint=$("$openssl_cli" s_client -connect "$endpoint_connect" -servername "$endpoint_host" </dev/null 2>/dev/null \
+    | "$openssl_cli" x509 -noout -fingerprint -sha256 2>/dev/null | _aap_demo_cloud_vmware_fingerprint) || {
     _err "Could not obtain the vCenter TLS certificate for the configured endpoint"
     return 1
   }
@@ -702,8 +705,8 @@ _aap_demo_cloud_vmware_preflight() {
     _err "VMware datastore lookup failed for $datastore"
     return 1
   }
-  if ! _aap_demo_cloud_vmware_json_nonempty <<<"$datastore_json" ||
-    ! jq -e '[.. | objects | (.summary? // .Summary? // empty) | select(type == "object") | (.accessible? // .Accessible?)] | any(. == true)' <<<"$datastore_json" >/dev/null; then
+  if ! _aap_demo_cloud_vmware_json_nonempty <<<"$datastore_json" \
+    || ! jq -e '[.. | objects | (.summary? // .Summary? // empty) | select(type == "object") | (.accessible? // .Accessible?)] | any(. == true)' <<<"$datastore_json" >/dev/null; then
     _err "Configured VMware datastore is missing or inaccessible"
     return 1
   fi
@@ -734,25 +737,40 @@ _aap_demo_cloud_vmware_preflight() {
 _aap_demo_cloud_preflight() {
   local file="${1:-}" aws_profile="${AWS_PROFILE:-}" gcloud_configuration="${CLOUDSDK_ACTIVE_CONFIG_NAME:-}" argument provider
   shift || true
-  [ -n "$file" ] || { _aap_demo_cloud_usage >&2; return 2; }
-  [ -f "$file" ] || { _err "Cloud profile does not exist: $file"; return 1; }
+  [ -n "$file" ] || {
+    _aap_demo_cloud_usage >&2
+    return 2
+  }
+  [ -f "$file" ] || {
+    _err "Cloud profile does not exist: $file"
+    return 1
+  }
   while [ "$#" -gt 0 ]; do
     argument="$1"
     shift
     case "$argument" in
       --aws-profile)
-        [ "$#" -gt 0 ] || { _err "--aws-profile requires a value"; return 2; }
+        [ "$#" -gt 0 ] || {
+          _err "--aws-profile requires a value"
+          return 2
+        }
         aws_profile="$1"
         shift
         ;;
       --aws-profile=*) aws_profile="${argument#*=}" ;;
       --gcloud-configuration)
-        [ "$#" -gt 0 ] || { _err "--gcloud-configuration requires a value"; return 2; }
+        [ "$#" -gt 0 ] || {
+          _err "--gcloud-configuration requires a value"
+          return 2
+        }
         gcloud_configuration="$1"
         shift
         ;;
       --gcloud-configuration=*) gcloud_configuration="${argument#*=}" ;;
-      *) _err "Unknown cloud preflight option: $argument"; return 2 ;;
+      *)
+        _err "Unknown cloud preflight option: $argument"
+        return 2
+        ;;
     esac
   done
   provider=$(jq -r '.provider // empty' "$file" 2>/dev/null) || {
@@ -764,7 +782,10 @@ _aap_demo_cloud_preflight() {
     gcp) _aap_demo_cloud_gcp_preflight "$file" "$gcloud_configuration" ;;
     azure) _aap_demo_cloud_azure_preflight "$file" ;;
     vmware) _aap_demo_cloud_vmware_preflight "$file" ;;
-    *) _err "Read-only preflight is currently implemented only for AWS, GCP, Azure, and VMware"; return 2 ;;
+    *)
+      _err "Read-only preflight is currently implemented only for AWS, GCP, Azure, and VMware"
+      return 2
+      ;;
   esac
 }
 
@@ -773,7 +794,10 @@ cmd_cloud() {
   case "$action" in
     help | --help | -h) _aap_demo_cloud_usage ;;
     requirements)
-      [ -n "$provider" ] || { _aap_demo_cloud_usage >&2; return 2; }
+      [ -n "$provider" ] || {
+        _aap_demo_cloud_usage >&2
+        return 2
+      }
       _aap_demo_cloud_requirements "$provider"
       ;;
     profile)
@@ -783,7 +807,8 @@ cmd_cloud() {
           file="${4:-}"
           force="${5:-}"
           _aap_demo_cloud_provider_valid "$provider" && [ -n "$file" ] || {
-            _aap_demo_cloud_usage >&2; return 2;
+            _aap_demo_cloud_usage >&2
+            return 2
           }
           if [ -e "$file" ] && [ "$force" != "--force" ]; then
             _err "Refusing to overwrite cloud profile: $file (use --force after review)"
@@ -798,15 +823,24 @@ cmd_cloud() {
           ;;
         validate)
           file="$file"
-          [ -n "$file" ] || { _aap_demo_cloud_usage >&2; return 2; }
+          [ -n "$file" ] || {
+            _aap_demo_cloud_usage >&2
+            return 2
+          }
           _aap_demo_cloud_validate "$file"
           ;;
-        *) _aap_demo_cloud_usage >&2; return 2 ;;
+        *)
+          _aap_demo_cloud_usage >&2
+          return 2
+          ;;
       esac
       ;;
     plan)
       file="$provider"
-      [ -n "$file" ] || { _aap_demo_cloud_usage >&2; return 2; }
+      [ -n "$file" ] || {
+        _aap_demo_cloud_usage >&2
+        return 2
+      }
       _aap_demo_cloud_validate "$file" || return 1
       printf 'PLAN ONLY: no provider API call, authentication, resource creation, or charge was performed.\n'
       printf 'A future adapter must still run provider discovery and require a separate apply approval.\n'
@@ -815,6 +849,9 @@ cmd_cloud() {
       shift
       _aap_demo_cloud_preflight "$@"
       ;;
-    *) _aap_demo_cloud_usage >&2; return 2 ;;
+    *)
+      _aap_demo_cloud_usage >&2
+      return 2
+      ;;
   esac
 }

@@ -48,8 +48,15 @@ aap_demo_olm_wait_subscription() {
     if [ -n "$csv" ]; then
       phase=$(kubectl get csv "$csv" -n "$namespace" -o jsonpath='{.status.phase}' 2>/dev/null || true)
       case "$phase" in
-        Succeeded) echo "  ✓ ${display_name} is ready (${csv})"; return 0 ;;
-        Failed) echo "ERROR: ${display_name} install CSV failed: ${csv}" >&2; kubectl describe csv "$csv" -n "$namespace" >&2 || true; return 1 ;;
+        Succeeded)
+          echo "  ✓ ${display_name} is ready (${csv})"
+          return 0
+          ;;
+        Failed)
+          echo "ERROR: ${display_name} install CSV failed: ${csv}" >&2
+          kubectl describe csv "$csv" -n "$namespace" >&2 || true
+          return 1
+          ;;
       esac
     fi
     sleep 5

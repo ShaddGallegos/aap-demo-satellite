@@ -40,12 +40,22 @@ grep -Fq 'get packagemanifest advanced-cluster-management' "$TEST_DIR/calls"
 grep -Fq 'apply -f -' "$TEST_DIR/calls"
 
 for guard in unowned catalog; do
-  if [ "$guard" = unowned ]; then extra_env=(AAP_DEMO_UNOWNED=true); expected='Refusing to change an unowned ACM Subscription'; else extra_env=(AAP_DEMO_WRONG_CATALOG=true); expected='is not available from redhat-operators'; fi
+  if [ "$guard" = unowned ]; then
+    extra_env=(AAP_DEMO_UNOWNED=true)
+    expected='Refusing to change an unowned ACM Subscription'
+  else
+    extra_env=(AAP_DEMO_WRONG_CATALOG=true)
+    expected='is not available from redhat-operators'
+  fi
   if env "${extra_env[@]}" PATH="$TEST_DIR/bin:$PATH" AAP_DEMO_TEST_LOG="$TEST_DIR/${guard}-calls" ACM_WAIT_SECONDS=5 "$ADDON/deploy.sh" >"$TEST_DIR/${guard}-output" 2>&1; then
-    echo "FAIL: ${guard} guard was accepted" >&2; exit 1
+    echo "FAIL: ${guard} guard was accepted" >&2
+    exit 1
   fi
   grep -Fq "$expected" "$TEST_DIR/${guard}-output"
-  if grep -Fq 'apply -f -' "$TEST_DIR/${guard}-calls"; then echo "FAIL: resources were applied after ${guard} guard failure" >&2; exit 1; fi
+  if grep -Fq 'apply -f -' "$TEST_DIR/${guard}-calls"; then
+    echo "FAIL: resources were applied after ${guard} guard failure" >&2
+    exit 1
+  fi
 done
 
 echo "PASS: OpenShift ACM addon validates ownership, verifies its catalog source, and waits for ACM"

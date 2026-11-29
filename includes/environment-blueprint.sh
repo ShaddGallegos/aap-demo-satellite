@@ -139,7 +139,10 @@ _aap_demo_environment_safe() {
 
 _aap_demo_environment_validate() {
   local file="$1" problems addon
-  [ -f "$file" ] || { _err "Environment blueprint does not exist: $file"; return 1; }
+  [ -f "$file" ] || {
+    _err "Environment blueprint does not exist: $file"
+    return 1
+  }
   if ! _aap_demo_environment_safe "$file"; then
     _err "Environment blueprint has an invalid schema, unsafe provider/action setting, plaintext secret-like field, or invalid credential reference"
     return 1
@@ -194,7 +197,10 @@ cmd_environment() {
       profile="${2:-}"
       file="${3:-}"
       force="${4:-}"
-      [ -n "$profile" ] && [ -n "$file" ] || { _aap_demo_environment_usage >&2; return 2; }
+      [ -n "$profile" ] && [ -n "$file" ] || {
+        _aap_demo_environment_usage >&2
+        return 2
+      }
       if [ -e "$file" ] && [ "$force" != "--force" ]; then
         _err "Refusing to overwrite environment blueprint: $file (use --force after review)"
         return 1
@@ -207,17 +213,29 @@ cmd_environment() {
       printf 'Fill only non-secret ownership values, then run: aap-demo environment validate %s\n' "$file"
       ;;
     validate)
-      [ -n "${2:-}" ] || { _aap_demo_environment_usage >&2; return 2; }
+      [ -n "${2:-}" ] || {
+        _aap_demo_environment_usage >&2
+        return 2
+      }
       _aap_demo_environment_validate "$2"
       ;;
     plan)
-      [ -n "${2:-}" ] || { _aap_demo_environment_usage >&2; return 2; }
+      [ -n "${2:-}" ] || {
+        _aap_demo_environment_usage >&2
+        return 2
+      }
       _aap_demo_environment_plan "$2"
       ;;
     verify)
-      [ -n "${2:-}" ] || { _aap_demo_environment_usage >&2; return 2; }
+      [ -n "${2:-}" ] || {
+        _aap_demo_environment_usage >&2
+        return 2
+      }
       _aap_demo_environment_verify "$2"
       ;;
-    *) _aap_demo_environment_usage >&2; return 2 ;;
+    *)
+      _aap_demo_environment_usage >&2
+      return 2
+      ;;
   esac
 }
