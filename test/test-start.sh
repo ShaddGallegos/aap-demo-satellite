@@ -41,7 +41,7 @@ _recover_aap_catalog_after_start() { echo catalog >>"$START_LOG"; }
 install_ingress_ca_trust() { echo trust >>"$START_LOG"; }
 cmd_status() { echo status >>"$START_LOG"; }
 _aap_demo_run_addon_wire() {
-  echo "wire $1" >>"$START_LOG"
+  echo "wire $1 guard=${AAP_DEMO_FLEET_REGISTER_IN_PROGRESS:-false}" >>"$START_LOG"
   test "$SCENARIO" != wire-failure
 }
 sleep() { SECONDS=$((SECONDS + 1)); }
@@ -150,8 +150,8 @@ if grep -q 'patch aap' "$START_LOG"; then
   echo "FAIL: healthy AAP was patched" >&2
   exit 1
 fi
-actual=$(grep -E '^(cluster|kubeconfig|storage|coredns|catalog|trust|fleet|wire true|status)$' "$START_LOG")
-expected=$(printf '%s\n' cluster kubeconfig storage coredns catalog trust fleet 'wire true' status)
+actual=$(grep -E '^(cluster|kubeconfig|storage|coredns|catalog|trust|fleet|wire true guard=true|status)$' "$START_LOG")
+expected=$(printf '%s\n' cluster kubeconfig storage coredns catalog trust fleet 'wire true guard=true' status)
 [ "$actual" = "$expected" ] || {
   echo "FAIL: incorrect startup order: $actual" >&2
   exit 1
