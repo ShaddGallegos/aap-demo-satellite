@@ -239,6 +239,15 @@ p {
   border-radius: 15px;
 }
 
+.howto-panel { margin-top: 32px; padding: 0 24px 24px; }
+.workbook-content { max-width: 980px; padding: 8px 2px; color: #c5cad3; line-height: 1.6; }
+.workbook-content h3 { margin: 12px 0 20px; color: var(--text); font-size: 24px; }
+.workbook-content h4 { margin: 0 0 8px; color: var(--text); font-size: 14px; }
+.workbook-content section { margin: 18px 0; padding: 18px; border-left: 3px solid var(--red); background: rgb(255 255 255 / 3%); }
+.workbook-content p { margin-bottom: 0; }
+.workbook-content ol, .workbook-content ul { margin: 0; padding-left: 24px; }
+.workbook-content li + li { margin-top: 9px; }
+
 .mail-layout {
   display: grid;
   grid-template-columns: minmax(220px, 0.8fr) minmax(0, 2fr);

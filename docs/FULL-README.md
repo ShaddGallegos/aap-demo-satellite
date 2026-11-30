@@ -439,6 +439,13 @@ page; it is blocked during dashboard add-on operations and does not restart
 CRC, AAP or Fleet. For foreground debugging, use
 `python3 dashboard/server.py --no-open` from the repository root.
 
+The dashboard's **How To** tab is a local, read-only learning aid. Its workbooks
+cover lab readiness, Product Demos, Lightwell, Event-Driven Ansible, Satellite,
+and Infrastructure. Each gives a synopsis, ordered walkthrough, caveats, and
+expected observations. It never launches a job, approves an action, or displays
+credentials; use the native AAP, AO, Gitea, Satellite, or cloud controls for
+those explicit actions.
+
 The dashboard's **Enable guarded EDA demo** action asks you to confirm that the
 external event-source prerequisites are ready. Confirmation supplies
 `PRODUCT_DEMOS_ENABLE_EDA=true` only to that one dashboard operation; it does

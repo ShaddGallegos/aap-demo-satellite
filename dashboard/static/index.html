@@ -30,6 +30,8 @@
             aria-controls="overview-view" aria-pressed="true">Overview</button>
           <button class="filter-button" type="button" data-view="demos"
             aria-controls="demos-view" aria-pressed="false">Demos</button>
+          <button class="filter-button" type="button" data-view="howto"
+            aria-controls="howto-view" aria-pressed="false">How To</button>
           <button class="filter-button" type="button" data-view="readiness"
             aria-controls="readiness-view" aria-pressed="false">Demo readiness</button>
           <button class="filter-button" type="button" data-view="addons"
@@ -121,6 +123,18 @@
           </div>
           <nav id="demo-menu" class="category-filter" aria-label="Demo selection"></nav>
           <article id="demo-content" class="panel" aria-live="polite"></article>
+        </section>
+
+        <section id="howto-view" data-view-panel="howto" class="howto-panel panel" hidden aria-labelledby="howto-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">GUIDED LEARNING WORKBOOKS</p>
+              <h2 id="howto-heading">How To</h2>
+              <p class="muted">Read the synopsis, prerequisites, and caveats before launching anything. Workbooks explain the demo; they never run a job.</p>
+            </div>
+          </div>
+          <nav id="workbook-menu" class="category-filter" aria-label="Workbook selection"></nav>
+          <article id="workbook-content" class="workbook-content" aria-live="polite"></article>
         </section>
 
         <section id="readiness-view" data-view-panel="readiness" class="panel" hidden aria-labelledby="readiness-heading">
