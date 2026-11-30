@@ -89,6 +89,7 @@ context.selectView("howto");
 assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, false, true, true, true, true]);
 context.renderWorkbooks();
 const workbookHtml = elements.get("#workbook-content").innerHTML;
+assert.match(elements.get("#workbook-menu").innerHTML, /1\. Demo system maps.*2\. Start here: verify the learning lab.*7\. Infrastructure template/s);
 assert.match(workbookHtml, /Line-by-line how to/);
 assert.match(workbookHtml, /Caveats and notes/);
 assert.match(workbookHtml, /encrypted Vault/);

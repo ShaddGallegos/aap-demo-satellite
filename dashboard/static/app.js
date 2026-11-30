@@ -287,42 +287,42 @@ function selectView(view) {
 
 const workbooks = [
   {
-    id: "getting-started", title: "1. Start here: verify the learning lab",
+    id: "getting-started", title: "2. Start here: verify the learning lab",
     synopsis: "Confirm the local platform is ready before using a demo. This separates installed configuration from live integration evidence.",
     caveats: ["Readiness is local and non-destructive; it does not prove external credentials or a complete scenario.", "Never paste a password, token, pull secret, or private key into a workbook or job extra vars."],
     steps: ["Open Overview and confirm the cluster is running and the latest workflow has no failed phase.", "Open Demo readiness to see configured add-ons and missing dependencies.", "Use Check integrations from a demo or run aap-demo check-integrations for authenticated, read-only evidence.", "Open Services and Fleet; confirm the AAP route and required Fleet nodes are running.", "Only then open AAP and launch the selected template with the operator-approved inventory and credential."],
     lookFor: ["AAP Controller, Private Automation Hub, and Fleet-ping show PASS in integration evidence.", "The dashboard displays no secret values; credentials stay in the encrypted Vault."],
   },
   {
-    id: "product-demos", title: "2. Product Demos: Linux, Windows, Network, Cloud, OpenShift",
+    id: "product-demos", title: "3. Product Demos: Linux, Windows, Network, Cloud, OpenShift",
     synopsis: "Product Demos imports repeatable AAP templates and supporting records. Each domain is a separate learning scenario launched from AAP.",
     caveats: ["Installation does not run the domain templates for you.", "Cloud, Windows, and OpenShift examples can require external resources, approvals, or specialized infrastructure. Review template survey inputs first."],
     steps: ["Open Demos and select the Product Demos entry; confirm it is configured.", "Open AAP from Services and Fleet, then select Templates.", "Choose an APD Install or domain template appropriate for your lab.", "Read the template description, inventory, credential, execution environment, and survey before Launch.", "Launch one domain at a time and watch its Job output; use the job ID and event stream to learn the execution flow.", "Record changes and outcomes in your own lab notes before trying another domain."],
     lookFor: ["Successful AAP job status and the expected APD organization/project records.", "A scheduled execution pod; capacity problems should be reported before job launch."],
   },
   {
-    id: "lightwell", title: "3. Lightwell CI/CD and approval flow",
+    id: "lightwell", title: "4. Lightwell CI/CD and approval flow",
     synopsis: "A safe simulation of a pull-request, CI, remediation, and approval workflow across Gitea, AAP, and Automation Orchestrator.",
     caveats: ["This is a simulation, not a real Lightwell backport service.", "A dedicated Fleet application host, owned Gitea repository/runner, and OpenFlake configuration are required."],
     steps: ["Open Demos and select Lightwell CI/CD; use its read-only integration check first.", "Open Gitea and inspect the owned repository, branch, and CI pipeline configuration.", "In AAP, launch the simulation template deliberately; review the generated job output and PR link.", "Review the change in Gitea. Do not merge an unexpected or unreviewed PR.", "Open Automation Orchestrator to inspect the approval and promotion workflow.", "Approve only after validating scope, target host, and expected rollback path."],
     lookFor: ["Verified TLS endpoints and a repository-scoped, unprivileged runner.", "A human approval boundary before a production-like promotion."],
   },
   {
-    id: "event-driven", title: "4. Event-Driven Ansible and AI-assisted remediation",
+    id: "event-driven", title: "5. Event-Driven Ansible and AI-assisted remediation",
     synopsis: "Learn the pattern: observe an event, enrich it, request approval, automate a bounded remediation, and report the result.",
     caveats: ["The guarded EDA demo does not create Kafka, cloud resources, credentials, event sources, or rulebook activations.", "AI output is advisory. Keep approval gates and validate generated playbooks before execution."],
     steps: ["Select the guarded EDA demo in Demos and read its prerequisite notice.", "Prepare an approved external event source outside the dashboard.", "In AAP/EDA, inspect the rulebook, decision environment, and target inventory.", "Send a harmless test event and observe the activation event log.", "Review the proposed action and its playbook in source control before approval.", "Run remediation only against an explicitly approved non-production target, then verify and report the outcome."],
     lookFor: ["Events matched by a rulebook and an audit trail linking event, approval, job, and result.", "No automatic privileged or external action without an operator decision."],
   },
   {
-    id: "satellite", title: "5. Satellite lifecycle and content demo",
+    id: "satellite", title: "6. Satellite lifecycle and content demo",
     synopsis: "Use Satellite for managed-host content, inventory, reporting, and controlled remediation after its separate lab prerequisites are ready.",
     caveats: ["Satellite is opt-in and disabled until its server, subscription content, credentials, and network are prepared.", "A configured demo does not prove current content sync, reporting, or remote execution."],
     steps: ["Enable the Satellite scenario only after the Satellite server is healthy and its credentials are in the encrypted Vault.", "Run the dashboard read-only check and inspect the Satellite Inventory source in AAP.", "Open Satellite and verify content/sync state before registering hosts.", "In AAP, review the Satellite inventory, credential, and project before launching a demo template.", "Use a disposable managed host for the first remediation run.", "Review job output and Satellite reporting before expanding scope."],
     lookFor: ["Successful inventory-source synchronization and managed host check-in.", "Certificate validation stays enabled; no insecure TLS bypass."],
   },
   {
-    id: "infrastructure", title: "6. Infrastructure template: deliberate external provisioning",
+    id: "infrastructure", title: "7. Infrastructure template: deliberate external provisioning",
     synopsis: "The Infrastructure demo imports an upstream setup template, leaving cloud, broker, and managed-host decisions under operator control.",
     caveats: ["It never launches automatically.", "Cloud spend, network reachability, quotas, and credentials are external prerequisites."],
     steps: ["Select Infrastructure Demo in Demos and confirm its status.", "Open AAP Templates and locate the imported Infrastructure setup template.", "Read every survey field and credential attachment before Launch.", "Use a sandbox account, explicit tags, budget limits, and a scoped network.", "Launch once, observe the job output, and validate created resources through the provider console.", "Destroy or retain resources only through the approved lifecycle workflow."],
@@ -361,8 +361,10 @@ const demoMaps = [
   {title: "Infrastructure demo", synopsis: "Imports an upstream setup template only; the operator supplies and approves cloud, broker, network, and managed-host inputs before a separate launch.", diagram: "Learner → imported AAP Infrastructure template\nAAP ⇢ explicit launch and scoped credential → customer cloud or virtualization provider\nAAP ⇢ operator-supplied → broker or event dependency\nProvider ⇢ approved network → managed hosts\nAAP → only after review → managed hosts", note: "This scenario never launches automatically. Use sandbox accounts, ownership tags, budgets, and a cleanup plan."},
 ];
 
+workbooks.unshift(
+  {id: "demo-maps", type: "maps", title: "1. Demo system maps", synopsis: "How the learning scenarios connect, where external boundaries are, and where an operator approval is required.", maps: demoMaps},
+);
 workbooks.push(
-  {id: "demo-maps", type: "maps", title: "0. Demo system maps", synopsis: "How the learning scenarios connect, where external boundaries are, and where an operator approval is required.", maps: demoMaps},
   {id: "glossary", type: "glossary", title: "Glossary: products and services", synopsis: "Plain-language terms used throughout the learning lab. Definitions describe possible components, not live installation state.", terms: glossaryTerms},
 );
 
