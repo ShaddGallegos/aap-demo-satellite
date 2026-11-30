@@ -411,7 +411,7 @@ def workflow_summary() -> dict[str, Any] | None:
                 return None
             safe_phases.append({"name": name, "status": phase_status})
         active = next((phase for phase in reversed(safe_phases) if phase["status"] == "running"), None)
-        return {
+        result = {
             "workflow": workflow,
             "status": status,
             "started": document.get("started") if isinstance(document.get("started"), str) else None,
@@ -420,6 +420,36 @@ def workflow_summary() -> dict[str, Any] | None:
             "completed_phases": sum(phase["status"] == "succeeded" for phase in safe_phases),
             "total_phases": len(safe_phases),
         }
+        # The journal appends a phase only when it begins.  For a long-running
+        # guided profile, showing only recorded phases makes an active run look
+        # as if it ends at its current phase.  Derive a small, non-secret plan
+        # from the local profile marker without returning the environment text
+        # (which can contain operator-specific details).
+        environment = document.get("environment")
+        if workflow == "full-demo" and isinstance(environment, str) and environment.startswith("aap-demo create "):
+            plan = [
+                "deploy", "setup-pah", "credential-keepalive", "product-demos",
+                "ollama", "eda", "orchestrator",
+            ]
+            if "--lightspeed" in environment or "--lightwell" in environment:
+                plan.append("lightspeed")
+            plan.extend(["fleet-start", "fleet-register"])
+            if "--satellite" in environment or "--lightwell" in environment:
+                plan.extend(["satellite", "satellite-demo"])
+            plan.append("wiring")
+            if "--lightwell" in environment:
+                plan.append("lightwell")
+            plan.extend(["system-info", "boot-recovery", "dashboard"])
+            if "--lightwell" in environment:
+                plan.insert(0, "gitea")
+            if active and active["name"] in plan:
+                next_phases = plan[plan.index(active["name"]) + 1:]
+            else:
+                recorded = {phase["name"] for phase in safe_phases}
+                next_phases = [phase for phase in plan if phase not in recorded]
+            result["planned_total"] = len(plan)
+            result["next_phases"] = next_phases
+        return result
     except (OSError, ValueError, TypeError, json.JSONDecodeError):
         return None
 

@@ -528,6 +528,28 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertNotIn("environment", result)
         self.assertNotIn("warnings", result)
 
+    def test_workflow_summary_exposes_sanitized_lightwell_plan(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, {"AAP_DEMO_DIR": directory}
+        ):
+            root = Path(directory) / "workflow-journals"
+            root.mkdir()
+            (root / "full-demo.abcdef").write_text(json.dumps({
+                "workflow": "full-demo",
+                "environment": "aap-demo create --lightwell; cluster=openshift; customer=private",
+                "status": "running",
+                "started": "2026-11-30T08:00:00Z",
+                "phases": [{"name": "product-demos", "status": "running"}],
+            }), encoding="utf-8")
+
+            result = dashboard.workflow_summary()
+
+        self.assertEqual(result["next_phases"][:4], ["ollama", "eda", "orchestrator", "lightspeed"])
+        self.assertIn("satellite", result["next_phases"])
+        self.assertIn("satellite-demo", result["next_phases"])
+        self.assertIn("lightwell", result["next_phases"])
+        self.assertNotIn("environment", result)
+
     def test_completed_job_pods_do_not_mark_namespace_degraded(self) -> None:
         # A namespace with running services plus Completed migration/job pods is
         # healthy — Completed pods are finished work, not failed workloads.

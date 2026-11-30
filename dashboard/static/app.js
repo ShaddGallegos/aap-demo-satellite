@@ -226,16 +226,24 @@ function renderWorkflow(workflow) {
   }
   const tone = workflow.status === "failed" ? "degraded" : workflow.status === "running" ? "running" : "enabled";
   const current = workflow.current_phase?.name || (workflow.status === "succeeded" ? "Complete" : "No active phase");
+  const nextPhases = Array.isArray(workflow.next_phases) ? workflow.next_phases : [];
+  const phaseLabel = (phase) => String(phase)
+    .split("-")
+    .map((word) => word ? `${word[0].toUpperCase()}${word.slice(1)}` : word)
+    .join(" ");
+  const milestones = nextPhases.filter((phase) => ["satellite", "satellite-demo", "lightwell"].includes(phase));
   elements.workflowPanel.classList.toggle("warning", workflow.status === "failed");
   elements.workflowStatus.className = `pill ${tone}`;
   elements.workflowStatus.textContent = workflow.status;
   elements.workflowGrid.innerHTML = [
     summaryCard("Workflow", workflow.workflow),
     summaryCard("Current phase", current, workflow.status === "failed" ? "critical" : ""),
-    summaryCard("Completed phases", `${workflow.completed_phases}/${workflow.total_phases}`),
+    summaryCard("Completed phases", `${workflow.completed_phases}/${workflow.planned_total || workflow.total_phases}`),
+    ...(nextPhases.length ? [summaryCard("Next planned phase", phaseLabel(nextPhases[0]))] : []),
+    ...(milestones.length ? [summaryCard("Upcoming milestones", milestones.map(phaseLabel).join(" → "))] : []),
   ].join("");
   elements.workflowMessage.textContent = workflow.status === "running"
-    ? "This is a local progress observation. It does not start, cancel, or alter the workflow."
+    ? `This is a local progress observation. ${nextPhases.length ? `Planned remaining phases: ${nextPhases.map(phaseLabel).join(" → ")}. ` : ""}It does not start, cancel, or alter the workflow.`
     : workflow.status === "failed"
     ? "The workflow stopped. Review its terminal output and the retained local journal before retrying a targeted phase."
     : "The latest local workflow completed. This status does not independently prove every external integration is currently healthy.";
