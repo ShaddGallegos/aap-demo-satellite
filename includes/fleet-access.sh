@@ -418,7 +418,15 @@ fleet_reconcile_existing_inventory() {
   local nodes
   nodes=$(fleet_access_inventory omit) || return 1
   if jq -e 'any(.[]; .state == "running")' <<<"$nodes" >/dev/null; then
-    bash "${FLEET_ACCESS_DIR}/../aap-demo.sh" fleet register
+    # A normal Fleet registration re-applies addon wiring. Wiring checks the
+    # Fleet inventory again, so invoking another registration from that child
+    # would recurse indefinitely after `aap-demo start` restores Fleet VMs.
+    # Keep the outer registration authoritative and make nested checks no-ops.
+    if [ "${AAP_DEMO_FLEET_REGISTER_IN_PROGRESS:-false}" = true ]; then
+      return 0
+    fi
+    AAP_DEMO_FLEET_REGISTER_IN_PROGRESS=true \
+      bash "${FLEET_ACCESS_DIR}/../aap-demo.sh" fleet register
   elif [ "$nodes" != '[]' ]; then
     printf 'Fleet nodes are stopped; start them before reconciling the AAP inventory.\n'
   fi

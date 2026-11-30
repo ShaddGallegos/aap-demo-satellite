@@ -129,7 +129,30 @@ fleet_reconcile_access() { printf '%s\n' "$1" >>"$TEST_DIR/reconciled"; }
 fleet_reconcile_running_access
 test ! -f "$TEST_DIR/reconciled"
 mkdir -p "$AAP_DEMO_DIR/fleet/node-2"
-printf 'INDEX=2\nPID=%s\n' "$$" >"$AAP_DEMO_DIR/fleet/node-2/meta"
+printf 'INDEX=2\nPORT=2202\nHOSTNAME=aap-fleet-node-2\nPID=%s\n' "$$" >"$AAP_DEMO_DIR/fleet/node-2/meta"
 fleet_reconcile_running_access
 test "$(cat "$TEST_DIR/reconciled")" = 2
+
+# Registration invokes addon wiring, which inspects Fleet again. That nested
+# inspection must not start another registration process.
+fleet_register_calls=0
+bash() {
+  if [ "${1:-}" = "${FLEET_ACCESS_DIR}/../aap-demo.sh" ] && [ "${2:-}" = fleet ] \
+    && [ "${3:-}" = register ]; then
+    fleet_register_calls=$((fleet_register_calls + 1))
+    return 0
+  fi
+  command bash "$@"
+}
+AAP_DEMO_FLEET_REGISTER_IN_PROGRESS=true fleet_reconcile_existing_inventory
+test "$fleet_register_calls" -eq 0 || {
+  echo "FAIL: nested Fleet registration was not skipped" >&2
+  exit 1
+}
+fleet_reconcile_existing_inventory
+test "$fleet_register_calls" -eq 1 || {
+  echo "FAIL: top-level Fleet registration was not launched" >&2
+  exit 1
+}
+unset -f bash
 echo "PASS: Fleet admin access is Vault-backed, repeatable, and redacted by default"
