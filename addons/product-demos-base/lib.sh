@@ -16,7 +16,7 @@ PRODUCT_DEMOS_EE="${PRODUCT_DEMOS_EE:-quay.io/ansible-product-demos/apd-ee-27:la
 # The calculation uses declared CPU requests, the scheduler's admission input.
 apd_execution_capacity_preflight() {
   local required="${APD_EXECUTION_CPU_REQUEST_MILLICORES:-250}"
-  local nodes pods capacity best_node best_free
+  local nodes_file pods_file capacity best_node best_free jq_rc
 
   if ! [[ "$required" =~ ^[1-9][0-9]*$ ]] || [ "$required" -gt 16000 ]; then
     echo "ERROR: APD_EXECUTION_CPU_REQUEST_MILLICORES must be an integer from 1 to 16000." >&2
@@ -28,39 +28,50 @@ apd_execution_capacity_preflight() {
     return 0
   fi
 
-  nodes=$(kubectl get nodes -o json 2>/dev/null) || {
-    echo "⚠ Skipping APD execution-capacity preflight: unable to inspect cluster nodes." >&2
-    return 0
-  }
-  pods=$(kubectl get pods --all-namespaces -o json 2>/dev/null) || {
-    echo "⚠ Skipping APD execution-capacity preflight: unable to inspect scheduled pods." >&2
-    return 0
+  nodes_file=$(mktemp "${TMPDIR:-/tmp}/aap-demo-apd-nodes.XXXXXX") || return 1
+  pods_file=$(mktemp "${TMPDIR:-/tmp}/aap-demo-apd-pods.XXXXXX") || {
+    rm -f -- "$nodes_file"
+    return 1
   }
 
-  capacity=$(jq -cn --argjson nodes "$nodes" --argjson pods "$pods" '
+  if ! kubectl get nodes -o json >"$nodes_file" 2>/dev/null; then
+    rm -f -- "$nodes_file" "$pods_file"
+    echo "⚠ Skipping APD execution-capacity preflight: unable to inspect cluster nodes." >&2
+    return 0
+  fi
+  if ! kubectl get pods --all-namespaces -o json >"$pods_file" 2>/dev/null; then
+    rm -f -- "$nodes_file" "$pods_file"
+    echo "⚠ Skipping APD execution-capacity preflight: unable to inspect scheduled pods." >&2
+    return 0
+  fi
+
+  capacity=$(jq -cn --slurpfile nodes "$nodes_file" --slurpfile pods "$pods_file" '
     def millicpu:
       if . == null or . == "" then 0
       elif test("m$") then .[0:-1] | tonumber
       else (tonumber * 1000 | floor)
       end;
-    ($pods.items
+    ($pods[0].items
       | map(select((.spec.nodeName // "") != ""
                    and (.status.phase != "Succeeded")
                    and (.status.phase != "Failed"))
             | {node: .spec.nodeName,
                requested: (([.spec.containers[]?.resources.requests.cpu? | millicpu] | add // 0)
                            + (.spec.overhead.cpu? | millicpu))})) as $scheduled
-    | ($nodes.items
+    | ($nodes[0].items
       | map(. as $cluster_node
         | {node: $cluster_node.metadata.name,
            allocatable: ($cluster_node.status.allocatable.cpu | millicpu)}
         | . + {requested: ([$scheduled[] | select(.node == $cluster_node.metadata.name) | .requested] | add // 0)}
         | . + {free: (.allocatable - .requested)}))
     | if length == 0 then empty else max_by(.free) end
-  ' 2>/dev/null) || {
+  ' 2>/dev/null)
+  jq_rc=$?
+  rm -f -- "$nodes_file" "$pods_file"
+  if [ "$jq_rc" -ne 0 ]; then
     echo "⚠ Skipping APD execution-capacity preflight: cluster capacity response was invalid." >&2
     return 0
-  }
+  fi
 
   best_node=$(jq -r '.node // empty' <<<"$capacity")
   best_free=$(jq -r '.free // empty' <<<"$capacity")
