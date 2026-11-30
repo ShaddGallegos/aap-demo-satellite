@@ -330,11 +330,63 @@ const workbooks = [
   },
 ];
 
+const glossaryTerms = [
+  {term: "Ansible Automation Platform (AAP)", synopsis: "Red Hat's automation platform.", definition: "A product family for automation control, content, and event-driven automation.", role: "It is the central automation experience used by these scenarios."},
+  {term: "Automation Controller", synopsis: "AAP's job-control service.", definition: "The service that stores inventories, projects, credentials, templates, and job history.", role: "It launches approved automation and records job output."},
+  {term: "Private Automation Hub (PAH)", synopsis: "Managed Ansible content service.", definition: "AAP content services for collections, execution environments, and repositories.", role: "It supplies curated automation content after configured remotes have synchronized."},
+  {term: "Event-Driven Ansible (EDA)", synopsis: "Event-to-automation capability.", definition: "AAP component that evaluates rulebooks and can start defined actions on approved event matches.", role: "It supports guarded event scenarios; it does not create an event source or activation by itself."},
+  {term: "Execution / decision environment", synopsis: "Reproducible automation runtime.", definition: "A container image holding the Ansible or event-decision dependencies needed by a job or rulebook.", role: "It makes runtime dependencies explicit; it does not bypass review or approvals."},
+  {term: "Automation Orchestrator (AO)", synopsis: "Approval-aware orchestration layer.", definition: "A separately deployed service that can coordinate tools, workflows, and approval steps.", role: "It provides the workflow boundary for Lightwell and AI-advisory demonstrations when enabled."},
+  {term: "Model Context Protocol (MCP)", synopsis: "Tool-integration protocol for AI clients.", definition: "A protocol through which compatible clients discover constrained tools and resources.", role: "The AAP MCP service can expose selected AAP capabilities to an authenticated client."},
+  {term: "Ollama", synopsis: "Local model runtime.", definition: "A service that serves supported language models through a local API.", role: "It can provide the local model endpoint used by AO and the Lightspeed demo configuration."},
+  {term: "Ansible Lightspeed", synopsis: "AI assistance for automation work.", definition: "Red Hat's AI-assisted experience for Ansible-related tasks.", role: "The optional local deployment uses its configured model endpoint and must be qualified separately."},
+  {term: "Gitea", synopsis: "Self-hosted Git service.", definition: "A Git repository and collaboration web application.", role: "It holds owned demo repositories and reviewed playbook or pull-request changes."},
+  {term: "AAP Fleet", synopsis: "aap-demo's local managed-host pool.", definition: "The project name for local RHEL QEMU virtual machines, not a separate Red Hat product named Fleet.", role: "It supplies disposable demonstration targets registered in AAP."},
+  {term: "Red Hat Satellite", synopsis: "Lifecycle and content management service.", definition: "A Red Hat product for managing registered systems, content, subscriptions, and selected lifecycle tasks.", role: "The optional lab can provide Satellite-backed inventory, content, and managed-host demonstrations."},
+  {term: "Ansible Product Demos (APD)", synopsis: "Curated AAP learning content.", definition: "Demo projects, templates, and support records for distinct automation domains.", role: "It imports scenarios that the operator reviews and launches deliberately."},
+  {term: "Lightwell CI/CD simulation", synopsis: "Safe CI/CD learning scenario.", definition: "Project-owned simulation content; it is not a Lightwell product or backport service.", role: "It demonstrates a reviewed pull request, CI, automation, and approval pattern."},
+  {term: "OpenFlake", synopsis: "Change-request simulation endpoint.", definition: "An external service used by the Lightwell scenario to simulate a change API.", role: "It is verified separately and never implies production access."},
+  {term: "ServiceNow", synopsis: "External service-management platform.", definition: "A third-party system for incidents, requests, approvals, and records.", role: "The optional recovery demo can prepare an approval-gated integration without contacting ServiceNow during preparation."},
+  {term: "Credential Vault", synopsis: "Encrypted local secret store.", definition: "The project-managed Ansible Vault file at ~/.ansible/conf/env.yml.", role: "It stores secret values outside the repository; this dashboard never returns them."},
+  {term: "Cloud or VMware profile", synopsis: "Non-secret deployment plan.", definition: "A mode-0600 JSON plan containing ownership, network, identity-reference, and node-plan information.", role: "It supports read-only provider preflight only and never creates provider resources."},
+];
+
+const demoMaps = [
+  {title: "Shared learning foundation", synopsis: "AAP runs on the local OpenShift environment and can automate only explicitly prepared inventories and credentials.", diagram: "Learner browser → Local dashboard → AAP (Controller / Hub / EDA)\nAAP → Private Automation Hub\nAAP → approved SSH credential → Fleet RHEL nodes\nOpenShift Local / CRC → AAP\nEncrypted local Vault ⇢ secret material stays local", note: "The dashboard observes local status and opens native services. It never launches a job or reads a secret during refresh."},
+  {title: "Ansible Product Demos", synopsis: "Imports repeatable learning content for Linux, Windows, network, cloud, and OpenShift domains; each domain is separately launched from AAP.", diagram: "Learner → AAP Controller template → APD project / inventories / execution environment\nAPD → Linux targets or Fleet\nAPD ⇢ operator-supplied Windows targets\nAPD ⇢ operator-supplied network devices\nAPD ⇢ approved cloud account or OpenShift API", note: "Importing content is not a launch. Review each inventory, credential, execution environment, and survey first."},
+  {title: "Lightwell CI/CD simulation", synopsis: "A bounded simulation of a code change, CI, automation, and explicit promotion approval; it is not a production backport service.", diagram: "Operator → owned Gitea repository → repository-scoped CI runner → AAP template\nAAP → dedicated Fleet application host\nAAP → Automation Orchestrator ← OpenFlake change simulation\nAutomation Orchestrator → human approval → controlled promotion or revise / stop", note: "A pull request and promotion remain human-reviewed. No diagrammed path authorizes an unreviewed merge."},
+  {title: "Satellite lifecycle and content demo", synopsis: "Satellite can provide content, managed-host lifecycle data, and an AAP inventory source after its independent subscription and health prerequisites are met.", diagram: "Red Hat CDN / entitled content ⇢ Red Hat Satellite → content and lifecycle data\nSatellite → registered managed hosts\nAAP Controller ↔ credentialed inventory and templates ↔ Satellite\nAAP → approved job → managed hosts", note: "Content synchronization, host check-in, and remote execution are separate checks. A configured record or open console does not prove them."},
+  {title: "Guarded Event-Driven Ansible demo", synopsis: "Shows the pattern of matching an approved event to a defined automation action; external event infrastructure remains operator supplied.", diagram: "Operator-supplied event source ⇢ event → EDA rulebook activation → rulebook match\nRulebook match → approved AAP job template → explicit non-production target\nAAP → event and job audit trail", note: "The guarded import creates no broker, cloud resource, event source, credential, or activation."},
+  {title: "ServiceNow-approved AI recovery demo", synopsis: "An optional, approval-gated proof of concept for a bounded HTTP-service outage. AI prepares advice, never approval.", diagram: "HTTP service on Fleet host → operator-provided log / event agent ⇢ EDA → Automation Orchestrator\nAO → MCP tools and local model → advisory and candidate remediation\nCandidate → reviewed Gitea playbook + external ServiceNow ticket\nCustomer approval → AAP executes approved playbook → service and ServiceNow update\nRejected or failed → revised candidate remediation", note: "Preparation does not contact ServiceNow or change a host. A development instance, signed environments, private project, and reviewed credentials are required for a live exercise."},
+  {title: "Infrastructure demo", synopsis: "Imports an upstream setup template only; the operator supplies and approves cloud, broker, network, and managed-host inputs before a separate launch.", diagram: "Learner → imported AAP Infrastructure template\nAAP ⇢ explicit launch and scoped credential → customer cloud or virtualization provider\nAAP ⇢ operator-supplied → broker or event dependency\nProvider ⇢ approved network → managed hosts\nAAP → only after review → managed hosts", note: "This scenario never launches automatically. Use sandbox accounts, ownership tags, budgets, and a cleanup plan."},
+];
+
+workbooks.push(
+  {id: "demo-maps", type: "maps", title: "0. Demo system maps", synopsis: "How the learning scenarios connect, where external boundaries are, and where an operator approval is required.", maps: demoMaps},
+  {id: "glossary", type: "glossary", title: "Glossary: products and services", synopsis: "Plain-language terms used throughout the learning lab. Definitions describe possible components, not live installation state.", terms: glossaryTerms},
+);
+
+function renderGlossary(workbook) {
+  return `<h3>${escapeHtml(workbook.title)}</h3><p>${escapeHtml(workbook.synopsis)}</p><div class="glossary-grid">${workbook.terms.map((item) => `<section class="glossary-entry"><h4>${escapeHtml(item.term)}</h4><dl><dt>Synopsis</dt><dd>${escapeHtml(item.synopsis)}</dd><dt>Definition</dt><dd>${escapeHtml(item.definition)}</dd><dt>What it does here</dt><dd>${escapeHtml(item.role)}</dd></dl></section>`).join("")}</div><p class="muted">Terms describe supported options; use Demo readiness and Check integrations for current evidence.</p>`;
+}
+
+function renderDemoMaps(workbook) {
+  return `<h3>${escapeHtml(workbook.title)}</h3><p>${escapeHtml(workbook.synopsis)}</p><p class="muted">→ is an intended controlled connection. ⇢ marks an optional or external dependency. Human approval always means an operator decision.</p><div class="demo-map-grid">${workbook.maps.map((map) => `<section class="demo-map"><h4>${escapeHtml(map.title)}</h4><p>${escapeHtml(map.synopsis)}</p><pre class="connection-diagram" role="img" aria-label="${escapeHtml(`${map.title} connection diagram`)}">${escapeHtml(map.diagram)}</pre><p class="demo-map-note">${escapeHtml(map.note)}</p></section>`).join("")}</div><p class="muted">Maps are architectural learning aids. They do not certify that a service is installed, healthy, subscribed, or authorized.</p>`;
+}
+
 function renderWorkbooks() {
   if (!workbooks.some((workbook) => workbook.id === state.activeWorkbook)) state.activeWorkbook = workbooks[0].id;
   elements.workbookMenu.innerHTML = workbooks.map((workbook) => `<button class="filter-button ${workbook.id === state.activeWorkbook ? "active" : ""}" type="button" data-workbook="${escapeHtml(workbook.id)}" aria-pressed="${workbook.id === state.activeWorkbook}">${escapeHtml(workbook.title)}</button>`).join("");
   elements.workbookMenu.querySelectorAll("button[data-workbook]").forEach((button) => button.addEventListener("click", () => { state.activeWorkbook = button.dataset.workbook; renderWorkbooks(); }));
   const workbook = workbooks.find((item) => item.id === state.activeWorkbook);
+  if (workbook.type === "glossary") {
+    elements.workbookContent.innerHTML = renderGlossary(workbook);
+    return;
+  }
+  if (workbook.type === "maps") {
+    elements.workbookContent.innerHTML = renderDemoMaps(workbook);
+    return;
+  }
   elements.workbookContent.innerHTML = `<h3>${escapeHtml(workbook.title)}</h3><section><h4>Synopsis</h4><p>${escapeHtml(workbook.synopsis)}</p></section><section><h4>Line-by-line how to</h4><ol>${workbook.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol></section><section><h4>Caveats and notes</h4><ul>${workbook.caveats.map((note) => `<li>${escapeHtml(note)}</li>`).join("")}</ul></section><section><h4>What to look for</h4><ul>${workbook.lookFor.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></section><p class="muted">Workbook guidance is informational. Use native AAP, AO, Gitea, Satellite, or cloud controls for any launch or approval.</p>`;
 }
 

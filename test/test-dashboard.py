@@ -701,10 +701,14 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertIn("Projected recommendation", script)
         self.assertIn('id="environment-os"', markup)
         self.assertIn('id="restart-button"', markup)
+        self.assertIn("workbooks, glossary, and connection maps", markup)
         self.assertIn("Host OS:", script)
         self.assertIn("CRC guest OS:", script)
         self.assertIn("AAP subscription:", script)
         self.assertIn('api("/api/restart"', script)
+        self.assertIn("const glossaryTerms", script)
+        self.assertIn("const demoMaps", script)
+        self.assertIn("Maps are architectural learning aids", script)
 
     def test_host_os_falls_back_for_non_linux_inventory(self) -> None:
         app = dashboard.DashboardApp(REPO_ROOT, 0)

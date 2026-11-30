@@ -247,6 +247,14 @@ p {
 .workbook-content p { margin-bottom: 0; }
 .workbook-content ol, .workbook-content ul { margin: 0; padding-left: 24px; }
 .workbook-content li + li { margin-top: 9px; }
+.glossary-grid, .demo-map-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin: 20px 0; }
+.glossary-entry, .demo-map { padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: rgb(255 255 255 / 3%); }
+.glossary-entry h4, .demo-map h4 { margin: 0 0 8px; color: var(--text); }
+.glossary-entry dl { margin: 0; }
+.glossary-entry dt { margin-top: 12px; color: #f7a8a8; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.glossary-entry dd { margin: 3px 0 0; }
+.connection-diagram { margin: 14px 0; padding: 14px; overflow-x: auto; border: 1px solid rgb(228 0 43 / 45%); border-radius: 7px; background: #090c11; color: #e8edf5; font-family: ui-monospace, "Cascadia Code", "Source Code Pro", monospace; font-size: 12px; line-height: 1.6; white-space: pre-wrap; }
+.demo-map-note { margin: 0; color: var(--muted); font-size: 13px; }
 
 .mail-layout {
   display: grid;

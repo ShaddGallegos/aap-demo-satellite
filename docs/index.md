@@ -51,6 +51,8 @@ The [project home page](../README.md) is the short start. These pages are the re
   readiness profiles for AWS, Azure, GCP, and vSphere; no provider actions.
 - [Environment blueprints](environment-blueprints.md) - Reviewable local platform
   plans that compose create profiles, optional add-ons, ownership, and safeguards.
+- [Demo system map](demo-systems.md) - Synopses and connection diagrams for the
+  learning scenarios.
 - [Lightwell CI/CD simulation](../addons/lightwell/README.md) -
   Prepared-service integration, human approvals, and dashboard links.
 - [Local Gitea VM](../addons/gitea/README.md) -
@@ -67,6 +69,8 @@ The [project home page](../README.md) is the short start. These pages are the re
 
 - [Commands](reference/commands.md) - What each command does.
 - [Settings](reference/settings.md) - Memory, disk, channels, and file locations.
+- [Glossary](glossary.md) - Plain-language product, service, and lab-component
+  terminology.
 - [Security policy and local trust controls](SECURITY.md) - Report issues and pin
   first-use SSH trust when the default local-lab model is not appropriate.
 - [Remaining roadmap](ROADMAP.md) - Deferred work, unblock conditions, and required evidence.
