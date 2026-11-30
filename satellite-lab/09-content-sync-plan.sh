@@ -316,16 +316,20 @@ reconcile_ansible_collections() {
 
 reconcile_ansible_collections
 
-products=$(hammer --output json product list --organization "$ORG")
-mapfile -t product_names < <(jq -r '.[] | (.Name // .name // empty)' <<<"$products" | sort -u)
+# A manifest exposes every entitled product, including disabled products with
+# no repositories. Satellite rejects attaching a sync plan to those entries.
+# Derive the product set from actual repositories so the plan is applied to
+# every usable product without failing on unrelated entitlement metadata.
+repositories=$(hammer --output json repository list --organization "$ORG" --full-result true)
+mapfile -t product_names < <(jq -r '.[] | (.Product // .product // empty)' <<<"$repositories" | sort -u)
 [ "${#product_names[@]}" -gt 0 ] || {
-  echo "ERROR: No content products found in organization: ${ORG}" >&2
+  echo "ERROR: No usable content repositories found in organization: ${ORG}" >&2
   exit 1
 }
 
 for product in "${product_names[@]}"; do
   # Applying the same plan again is idempotent. Do not filter to a hard-coded
-  # product list: the plan must keep covering all content added to this lab.
+  # product list: every product with an actual repository stays covered.
   hammer product set-sync-plan --organization "$ORG" --name "$product" \
     --sync-plan "$PLAN_NAME"
 done

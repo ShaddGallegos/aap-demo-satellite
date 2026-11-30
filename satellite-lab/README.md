@@ -180,9 +180,11 @@ the self-signed cert; skip with `AAP_DEMO_TRUST_CA=false`.
 
 Every normal Satellite reconciliation creates or reuses the daily
 `aap-demo-all-content` sync plan and attaches it to every content product in
-the selected organization. Satellite sync plans are product-scoped, so this
-covers every repository in each managed product. Existing plans retain their
-scheduled time on a repeat run. Set `SATELLITE_SYNC_PLAN_NAME` or
+the selected organization that has at least one repository. This deliberately
+excludes disabled entitlement products, because Satellite rejects a sync-plan
+assignment to those entries. Satellite sync plans are product-scoped, so this
+covers every repository in each usable managed product. Existing plans retain
+their scheduled time on a repeat run. Set `SATELLITE_SYNC_PLAN_NAME` or
 `SATELLITE_SYNC_PLAN_INTERVAL` (`daily`, `weekly`, or `monthly`) before first
 creation to choose a different retained plan.
 

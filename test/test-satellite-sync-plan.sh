@@ -14,8 +14,8 @@ set -euo pipefail
 printf '%s\n' "$*" >>"$HAMMER_LOG"
 case "$*" in
   "sync-plan info "*) [ "${PLAN_EXISTS:-false}" = true ] ;;
-  "--output json product list "*)
-    printf '%s\n' '[{"Name":"RHEL 9"},{"Name":"RHEL 10"},{"Name":"Satellite Client"}]' ;;
+  "--output json repository list --organization Default Organization --full-result true")
+    printf '%s\n' '[{"Product":"RHEL 9"},{"Product":"RHEL 10"},{"Product":"Satellite Client"}]' ;;
   "sync-plan create "*|"product set-sync-plan "*) ;;
   *) echo "Unexpected hammer invocation: $*" >&2; exit 1 ;;
 esac
@@ -65,6 +65,8 @@ case "$*" in
       printf '%s\n' '[]'
     fi
     ;;
+  "--output json repository list --organization Default Organization --full-result true")
+    printf '%s\n' '[{"Product":"aap-demo-flatpak"}]' ;;
   "repository update --id 3 --upstream-username test-user --upstream-password test-token") ;;
   "repository synchronize --id 3") ;;
   "product set-sync-plan "*) ;;
@@ -90,6 +92,7 @@ grep -Fq -- '--ansible-collection-requirements "$COLLECTIONS_REQUIREMENTS"' "$SC
 grep -Fq 'SATELLITE_COLLECTIONS_FULL_CATALOG=%q' "$BUILDER"
 grep -Fq 'SATELLITE_COLLECTIONS_REQUIREMENTS=%q' "$BUILDER"
 grep -Fq -- '--sync-plan-only' "$BUILDER"
+grep -Fq 'repository list --organization "$ORG" --full-result true' "$SCRIPT"
 grep -Fq 'timeout "$CONTENT_SYNC_TIMEOUT_SECONDS" hammer repository synchronize' "$SCRIPT"
 grep -Fq 'recover_stalled_collection_worker' "$SCRIPT"
 SATELLITE_COLLECTIONS_DOWNLOAD_CONCURRENCY=20 SATELLITE_FLATPAK_ENABLED=false \
