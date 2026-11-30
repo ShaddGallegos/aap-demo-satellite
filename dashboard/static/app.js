@@ -21,6 +21,10 @@ const elements = {
   blueprintMessage: document.querySelector("#blueprint-message"),
   blueprintPanel: document.querySelector("#blueprint-panel"),
   blueprintStatus: document.querySelector("#blueprint-status"),
+  workflowGrid: document.querySelector("#workflow-grid"),
+  workflowMessage: document.querySelector("#workflow-message"),
+  workflowPanel: document.querySelector("#workflow-panel"),
+  workflowStatus: document.querySelector("#workflow-status"),
   addonGrid: document.querySelector("#addon-grid"),
   categoryFilter: document.querySelector("#category-filter"),
   demoMenu: document.querySelector("#demo-menu"),
@@ -205,6 +209,33 @@ function renderBlueprints(blueprints) {
   ).join("");
   elements.blueprintMessage.textContent =
     "Blueprints are local plans only. Review `aap-demo environment plan FILE` with the named approver before running any separate lifecycle command.";
+}
+
+function renderWorkflow(workflow) {
+  if (!workflow) {
+    elements.workflowPanel.classList.remove("hidden", "warning");
+    elements.workflowStatus.className = "pill disabled";
+    elements.workflowStatus.textContent = "None";
+    elements.workflowGrid.innerHTML = "";
+    elements.workflowMessage.textContent =
+      "No local aap-demo workflow journal has been recorded yet. Workflow progress appears here after a tracked create or recovery operation starts.";
+    return;
+  }
+  const tone = workflow.status === "failed" ? "degraded" : workflow.status === "running" ? "running" : "enabled";
+  const current = workflow.current_phase?.name || (workflow.status === "succeeded" ? "Complete" : "No active phase");
+  elements.workflowPanel.classList.toggle("warning", workflow.status === "failed");
+  elements.workflowStatus.className = `pill ${tone}`;
+  elements.workflowStatus.textContent = workflow.status;
+  elements.workflowGrid.innerHTML = [
+    summaryCard("Workflow", workflow.workflow),
+    summaryCard("Current phase", current, workflow.status === "failed" ? "critical" : ""),
+    summaryCard("Completed phases", `${workflow.completed_phases}/${workflow.total_phases}`),
+  ].join("");
+  elements.workflowMessage.textContent = workflow.status === "running"
+    ? "This is a local progress observation. It does not start, cancel, or alter the workflow."
+    : workflow.status === "failed"
+    ? "The workflow stopped. Review its terminal output and the retained local journal before retrying a targeted phase."
+    : "The latest local workflow completed. This status does not independently prove every external integration is currently healthy.";
 }
 
 function renderCategories(addons) {
@@ -590,6 +621,7 @@ function render(payload) {
   renderSummary(payload.inventory);
   renderCapacity(payload.inventory);
   renderBlueprints(payload.environment_blueprints);
+  renderWorkflow(payload.workflow);
   renderCategories(payload.addons);
   renderAddons(payload.addons);
   renderDemos(payload);

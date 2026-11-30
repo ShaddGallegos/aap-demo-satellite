@@ -37,6 +37,7 @@ MAX_BODY_BYTES = 4096
 MAX_MAIL_BYTES = 1024 * 1024
 MAX_MAIL_TEXT_BYTES = 12000
 MAX_BLUEPRINT_BYTES = 128 * 1024
+MAX_WORKFLOW_JOURNAL_BYTES = 128 * 1024
 OPERATION_TIMEOUT_SECONDS = 3600
 TERMINAL_IDLE_SECONDS = 300
 # aap-demo status --json takes ~30s against a settling MicroShift cluster. A
@@ -368,6 +369,59 @@ def environment_blueprints() -> list[dict[str, Any]]:
         except (OSError, ValueError, TypeError, json.JSONDecodeError):
             continue
     return blueprints
+
+
+def workflow_summary() -> dict[str, Any] | None:
+    """Return a minimal, non-secret view of the newest local workflow journal.
+
+    Journals are written by the CLI.  Their environment, warnings, and any
+    future diagnostic fields stay local; the browser receives only validated
+    workflow/phase names, state, and timestamps needed for progress display.
+    """
+    root = Path(os.environ.get("AAP_DEMO_DIR", Path.home() / ".aap-demo")) / "workflow-journals"
+    if not root.is_dir() or root.is_symlink():
+        return None
+    try:
+        candidates = [
+            path for path in root.glob("*.??????")
+            if path.is_file() and not path.is_symlink() and path.stat().st_size <= MAX_WORKFLOW_JOURNAL_BYTES
+        ]
+        if not candidates:
+            return None
+        path = max(candidates, key=lambda item: item.stat().st_mtime)
+        document = json.loads(path.read_text(encoding="utf-8"))
+        workflow = document.get("workflow")
+        status = document.get("status")
+        phases = document.get("phases")
+        if (
+            not isinstance(workflow, str) or not re.fullmatch(r"[a-z0-9-]{1,64}", workflow)
+            or status not in {"running", "succeeded", "failed"}
+            or not isinstance(phases, list) or len(phases) > 100
+        ):
+            return None
+        safe_phases = []
+        for phase in phases:
+            if not isinstance(phase, dict):
+                return None
+            name = phase.get("name")
+            phase_status = phase.get("status")
+            if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9-]{1,64}", name):
+                return None
+            if phase_status not in {"running", "succeeded", "failed"}:
+                return None
+            safe_phases.append({"name": name, "status": phase_status})
+        active = next((phase for phase in reversed(safe_phases) if phase["status"] == "running"), None)
+        return {
+            "workflow": workflow,
+            "status": status,
+            "started": document.get("started") if isinstance(document.get("started"), str) else None,
+            "finished": document.get("finished") if isinstance(document.get("finished"), str) else None,
+            "current_phase": active,
+            "completed_phases": sum(phase["status"] == "succeeded" for phase in safe_phases),
+            "total_phases": len(safe_phases),
+        }
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return None
 
 
 def active_dependencies(addon: dict[str, Any], inventory: dict[str, Any]) -> list[str]:
@@ -764,6 +818,7 @@ class DashboardApp:
             "lightwell_services": lightwell_services() if "lightwell" in enabled else [],
             "gitea_services": gitea_services() if "gitea" in enabled else [],
             "environment_blueprints": environment_blueprints(),
+            "workflow": workflow_summary(),
         }
 
     def dependent_addons(self, addon_id: str, inventory: dict[str, Any]) -> list[str]:

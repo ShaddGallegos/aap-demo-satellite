@@ -93,6 +93,11 @@ context.selectView("access");
 assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, false, true]);
 context.selectView("mail");
 assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, true, false]);
+context.renderWorkflow({workflow: "full-demo", status: "running", current_phase: {name: "setup-pah"}, completed_phases: 3, total_phases: 9});
+assert.match(elements.get("#workflow-grid").innerHTML, /setup-pah/);
+assert.equal(elements.get("#workflow-status").textContent, "running");
+context.renderWorkflow(null);
+assert.equal(elements.get("#workflow-status").textContent, "None");
 context.renderReadiness({
   inventory: {cluster: {state: "running"}, addons: ["configured", "missing-dependency", "degraded"]},
   observation: {collector: "fixture status", collected_at: "2026-11-28T00:00:00Z", fresh: true},

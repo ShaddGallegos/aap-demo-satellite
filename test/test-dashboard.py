@@ -495,6 +495,39 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertNotIn("ownership", result[0])
         self.assertNotIn("credential_refs", result[0])
 
+    def test_workflow_summary_exposes_only_validated_progress(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, {"AAP_DEMO_DIR": directory}
+        ):
+            root = Path(directory) / "workflow-journals"
+            root.mkdir()
+            (root / "full-demo.abcdef").write_text(json.dumps({
+                "workflow": "full-demo",
+                "environment": "private customer configuration",
+                "status": "running",
+                "started": "2026-11-29T23:58:12Z",
+                "phases": [
+                    {"name": "deploy", "status": "succeeded"},
+                    {"name": "setup-pah", "status": "running"},
+                ],
+                "warnings": ["private diagnostic"],
+            }), encoding="utf-8")
+            (root / "unsafe.123456").symlink_to(root / "full-demo.abcdef")
+
+            result = dashboard.workflow_summary()
+
+        self.assertEqual(result, {
+            "workflow": "full-demo",
+            "status": "running",
+            "started": "2026-11-29T23:58:12Z",
+            "finished": None,
+            "current_phase": {"name": "setup-pah", "status": "running"},
+            "completed_phases": 1,
+            "total_phases": 2,
+        })
+        self.assertNotIn("environment", result)
+        self.assertNotIn("warnings", result)
+
     def test_completed_job_pods_do_not_mark_namespace_degraded(self) -> None:
         # A namespace with running services plus Completed migration/job pods is
         # healthy — Completed pods are finished work, not failed workloads.
