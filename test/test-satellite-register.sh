@@ -74,6 +74,7 @@ _vault_val() {
 export SSH_REGISTERED=false
 export SSH_SAT_VISIBLE=false
 export SSH_REGISTER_OK=false
+export SSH_SAT_REPOS=$'rhel-9-for-x86_64-baseos-rpms\nrhel-9-for-x86_64-appstream-rpms\nsatellite-6.17-for-rhel-9-x86_64-rpms\nsatellite-maintenance-6.17-for-rhel-9-x86_64-rpms'
 
 mkdir -p "$TEST_DIR/bin"
 cat >"$TEST_DIR/bin/sat-ssh-mock" <<'MOCK'
@@ -87,6 +88,11 @@ case "$remote" in
     [ "$SSH_SAT_VISIBLE" = true ] ;;
   *subscription-manager\ register*)
     [ "$SSH_REGISTER_OK" = true ] ;;
+  "subscription-manager repos --list 2>/dev/null")
+    while IFS= read -r repo; do
+      [ -n "$repo" ] && printf 'Repo ID:   %s\n' "$repo"
+    done <<<"${SSH_SAT_REPOS:-}"
+    ;;
   subscription-manager\ repos*)
     [ "$SSH_REGISTER_OK" = true ] || [ "$SSH_SAT_VISIBLE" = true ] || [ "$SSH_REGISTERED" = true ] ;;
   *"dnf clean all"*"dnf list satellite"*)
@@ -155,6 +161,22 @@ echo "PASS: registration propagates repository reconciliation failures"
 eval "$functions"
 SSH_REGISTERED=false
 SSH_REGISTER_OK=true
+
+# --- Test 3c: unavailable Satellite content fails before disabling RHEL repos -
+: >"$LOG"
+SSH_SAT_REPOS=$'rhel-9-for-x86_64-baseos-rpms\nrhel-9-for-x86_64-appstream-rpms'
+if _stage_repos; then
+  fail "missing Satellite entitlement must fail before changing enabled repos"
+fi
+grep -q 'satellite-6.17-for-rhel-9-x86_64-rpms' "$LOG" \
+  || fail "fallback release keeps major.minor repository identifier"
+grep -q 'Required Satellite repository is unavailable' "$LOG" \
+  || fail "missing entitlement is actionable"
+if grep -q "repos --disable='\\*'" "$LOG"; then
+  fail "missing entitlement must not disable existing repositories"
+fi
+echo "PASS: unavailable Satellite content fails before repository changes"
+SSH_SAT_REPOS=$'rhel-9-for-x86_64-baseos-rpms\nrhel-9-for-x86_64-appstream-rpms\nsatellite-6.17-for-rhel-9-x86_64-rpms\nsatellite-maintenance-6.17-for-rhel-9-x86_64-rpms'
 
 # --- Test 4: username/password falls back to host certs on failure ------------
 : >"$LOG"

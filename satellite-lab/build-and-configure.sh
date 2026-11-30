@@ -558,16 +558,35 @@ _stage_register() {
 # --enable=... can silently drop a repo when the entitlement content list has
 # not refreshed yet.
 _stage_repos() {
-  local repo satellite_version os_major arch
+  local repo satellite_version os_major arch available_repos
   satellite_version=$($SAT_SSH "rpm -q --qf '%{VERSION}' satellite 2>/dev/null || true" | tail -n 1)
-  if [[ ! "$satellite_version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+  if [[ "$satellite_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    # Installed RPM versions include a patch component (for example 6.17.0),
+    # while the CDN repository identifier uses the major.minor release.
+    satellite_version="${satellite_version%.*}"
+  elif [[ ! "$satellite_version" =~ ^[0-9]+\.[0-9]+$ ]]; then
     satellite_version="${SATELLITE_INITIAL_VERSION:-6.17}"
   fi
-  satellite_version="${satellite_version%.*}"
   os_major=$($SAT_SSH '. /etc/os-release && printf %s "${VERSION_ID%%.*}"' 2>/dev/null || true)
   arch=$($SAT_SSH "rpm --eval '%{_arch}'" 2>/dev/null || true)
   os_major="${os_major:-9}"
   arch="${arch:-x86_64}"
+  # Verify entitlement visibility before changing the enabled repository set.
+  # A developer/RHEL-only account cannot expose Satellite content, and the
+  # resulting error must identify that prerequisite instead of leaving the VM
+  # with all repositories disabled.
+  available_repos=$($SAT_SSH 'subscription-manager repos --list 2>/dev/null' || true)
+  for repo in \
+    "rhel-${os_major}-for-${arch}-baseos-rpms" \
+    "rhel-${os_major}-for-${arch}-appstream-rpms" \
+    "satellite-${satellite_version}-for-rhel-${os_major}-${arch}-rpms" \
+    "satellite-maintenance-${satellite_version}-for-rhel-${os_major}-${arch}-rpms"; do
+    if ! grep -Fqx "Repo ID:   $repo" <<<"$available_repos"; then
+      _err "Required Satellite repository is unavailable to the registered account: $repo"
+      _err "  Attach an entitlement that includes Red Hat Satellite ${satellite_version} for RHEL ${os_major}, then rerun the same create profile."
+      return 1
+    fi
+  done
   $SAT_SSH "subscription-manager repos --disable='*' >/dev/null" || return 1
   for repo in \
     "rhel-${os_major}-for-${arch}-baseos-rpms" \
