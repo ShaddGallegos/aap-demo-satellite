@@ -184,6 +184,14 @@ for arg in "$@"; do
     V2_ARGS+=("$arg")
     continue
   fi
+  # Fleet owns all positional subcommands (register, add, list, auth, and
+  # node actions). Without this guard `fleet register` is parsed as a new
+  # top-level command, which can fall through into an unrelated lifecycle
+  # action when invoked by addon wiring.
+  if [ "$COMMAND" = fleet ] && [ "$arg" != --backend ] && [[ "$arg" != --backend=* ]]; then
+    EXTRA_ARGS+=("$arg")
+    continue
+  fi
   if [ "$COMMAND" = service ]; then
     EXTRA_ARGS+=("$arg")
     continue
