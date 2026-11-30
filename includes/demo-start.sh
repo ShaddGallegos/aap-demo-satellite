@@ -175,7 +175,10 @@ aap_demo_resume_demo() {
   # Fleet hosts retain their AAP inventory records across a CRC restart. The
   # recovery path has already restored their SSH access above; registering
   # again from addon wiring would spawn a nested `fleet register` command.
-  if ! AAP_DEMO_FLEET_REGISTER_IN_PROGRESS=true _aap_demo_run_addon_wire true; then
+  if ! (
+    export AAP_DEMO_FLEET_REGISTER_IN_PROGRESS=true
+    _aap_demo_run_addon_wire true
+  ); then
     _err "Addon integrations could not be restored; check the errors above and retry 'aap-demo wire'"
     return 1
   fi
