@@ -39,6 +39,18 @@ _integration_aap_get() {
     "https://${_integration_aap_route}/api/controller/v2/$1"
 }
 
+_integration_pah_get() {
+  local path="$1" ca_file
+  local -a ca_args=()
+  ca_file="${AAP_DEMO_AAP_CA_FILE:-${AAP_DEMO_CONFIG_DIR:-${AAP_DEMO_DIR:-$HOME/.aap-demo}}/crc-ingress-ca.crt}"
+  if [ -s "$ca_file" ]; then
+    ca_args=(--cacert "$ca_file")
+  fi
+  curl --proto '=https' --tlsv1.2 -fsS --connect-timeout 10 --max-time 20 \
+    "${ca_args[@]}" -H "${_integration_pah_authorization}" \
+    "https://${_integration_aap_route}/api/galaxy/pulp/api/v3/$path"
+}
+
 _integration_item() {
   jq -ce --arg name "$1" --arg type "$2" '
     if (.resources | type) != "array" or (has("next") | not) or .next != null or
@@ -52,8 +64,8 @@ _integration_item() {
 
 cmd_check_integrations() {
   local _integration_failed=0 _integration_token="" _integration_ao_base="" _integration_results='[]'
-  local _integration_aap_password="" _integration_aap_route=""
-  local generated_at integrations item models id credential_id inventories sources jobs fleet_id
+  local _integration_aap_password="" _integration_aap_route="" _integration_pah_authorization=""
+  local generated_at integrations item models id credential_id inventories sources jobs fleet_id tasks task_state task_time
 
   if [ ! -f "$AAP_DEMO_CONFIG" ]; then
     if [ "${OUTPUT_JSON:-false}" = true ]; then
@@ -132,7 +144,7 @@ cmd_check_integrations() {
     fi
   fi
 
-  if _integration_enabled product-demo-satellite || _integration_enabled fleet; then
+  if _integration_enabled product-demo-satellite || _integration_enabled fleet || _integration_enabled setup-pah; then
     _integration_aap_route=$(wire_aap_route_host)
     _integration_aap_password=$(wire_aap_admin_password)
   fi
@@ -159,6 +171,31 @@ cmd_check_integrations() {
   else
     _integration_result PASS Fleet-ping "last ping succeeded at $(jq -r '.results[0].finished' <<<"$jobs")"
   fi
+  if ! _integration_enabled setup-pah; then
+    _integration_result DISABLED PAH-sync "setup-pah not listed as enabled"
+  elif [ -z "$_integration_aap_route" ] || [ -z "$_integration_aap_password" ]; then
+    _integration_result FAIL PAH-sync "AAP route or authentication is unavailable"
+  else
+    _integration_pah_authorization="Authorization: Basic $(printf 'admin:%s' "${_integration_aap_password}" | base64)"
+    if ! tasks=$(_integration_pah_get 'tasks/?limit=1&ordering=-pulp_created') \
+      || ! jq -e '(.results | type) == "array" and (.results | length) == 1 and
+        (.results[0].state | type) == "string" and
+        (.results[0].pulp_created | type) == "string"' <<<"$tasks" >/dev/null; then
+      _integration_result FAIL PAH-sync "authenticated Pulp task inspection failed"
+    else
+      task_state=$(jq -r '.results[0].state' <<<"$tasks")
+      task_time=$(jq -r '.results[0].finished_at // .pulp_created' <<<"$tasks")
+      case "$task_state" in
+        completed) _integration_result PASS PAH-sync "latest Pulp task completed at $task_time" ;;
+        running | waiting)
+          _integration_result NOT_TESTED PAH-sync "Pulp is reachable; latest task is $task_state since $task_time"
+          ;;
+        failed | canceled) _integration_result FAIL PAH-sync "latest Pulp task is $task_state at $task_time" ;;
+        *) _integration_result FAIL PAH-sync "latest Pulp task has unexpected state: $task_state" ;;
+      esac
+    fi
+    unset _integration_pah_authorization
+  fi
   generated_at=$(date -u '+%Y-%m-%dT%H:%M:%SZ') || return 1
   if [ "${OUTPUT_JSON:-false}" = true ]; then
     jq -n \
@@ -182,12 +219,12 @@ cmd_check_integrations() {
           not_tested: ($results | map(select(.state == "NOT_TESTED")) | length)
         },
         limitations: [
-          "Current Fleet registration, tool execution, LLM responses, and external demo integrations are not tested.",
+          "Current Fleet registration, Pulp synchronization, tool execution, LLM responses, and external demo integrations are not tested.",
           "Recorded validations and past jobs do not establish current end-to-end health."
         ]
       }'
   else
-    echo "NOT TESTED: current Fleet registration, tool execution, LLM responses, and external demo integrations."
+    echo "NOT TESTED: current Fleet registration, Pulp synchronization, tool execution, LLM responses, and external demo integrations."
     echo "Recorded validations and past jobs do not establish current end-to-end health."
   fi
   [ "$_integration_failed" -eq 0 ]

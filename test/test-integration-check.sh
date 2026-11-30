@@ -38,7 +38,7 @@ touch "$TEST_DIR/existing-kubeconfig"
 WIRE_AAP_INTEGRATION_NAME='aap-demo AAP'
 WIRE_MCP_INTEGRATION_NAME='aap-demo MCP Server'
 _addons_list() {
-  if [ "$SCENARIO" = disabled ]; then echo ""; else echo 'ao mcp-server ollama fleet product-demo-satellite'; fi
+  if [ "$SCENARIO" = disabled ]; then echo ""; else echo 'ao mcp-server ollama fleet product-demo-satellite setup-pah'; fi
 }
 wire_ao_api_base() { echo https://example.invalid/api/v1; }
 _integration_ao_login_token() { [ "$SCENARIO" != auth_failure ] && printf 'private-token'; }
@@ -83,18 +83,27 @@ _integration_aap_get() {
     *) return 1 ;;
   esac
 }
-for SCENARIO in ready disabled auth_failure paginated proxy_failure missing_credential sync_failure; do
+_integration_pah_get() {
+  [ "$SCENARIO" != pah_failure ] || return 1
+  echo '{"results":[{"state":"completed","pulp_created":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:01:00Z"}]}'
+}
+for SCENARIO in ready disabled auth_failure paginated proxy_failure missing_credential sync_failure pah_failure; do
   rc=0
   cmd_check_integrations >"$TEST_DIR/output" 2>"$TEST_DIR/error" || rc=$?
   ! grep -qE 'private-token|private-password' "$TEST_DIR/output" "$TEST_DIR/error"
   case "$SCENARIO" in
     ready)
-      [ "$rc" -eq 0 ]
+      if [ "$rc" -ne 0 ]; then
+        echo 'FAIL: ready integration inspection returned nonzero' >&2
+        cat "$TEST_DIR/output" "$TEST_DIR/error" >&2
+        exit 1
+      fi
       grep -Eq '^PASS +AO-to-AAP' "$TEST_DIR/output"
       grep -Eq '^PASS +AO-to-MCP' "$TEST_DIR/output"
       grep -Eq '^PASS +AO-to-Ollama' "$TEST_DIR/output"
       grep -Eq '^PASS +Satellite-sync' "$TEST_DIR/output"
       grep -Eq '^PASS +Fleet-ping' "$TEST_DIR/output"
+      grep -Eq '^PASS +PAH-sync' "$TEST_DIR/output"
       ;;
     disabled)
       [ "$rc" -eq 0 ]
@@ -116,6 +125,10 @@ for SCENARIO in ready disabled auth_failure paginated proxy_failure missing_cred
       [ "$rc" -ne 0 ]
       grep -Eq '^FAIL +Satellite-sync' "$TEST_DIR/output"
       ;;
+    pah_failure)
+      [ "$rc" -ne 0 ]
+      grep -Eq '^FAIL +PAH-sync +authenticated Pulp task inspection failed$' "$TEST_DIR/output"
+      ;;
   esac
 done
 
@@ -133,7 +146,7 @@ if ! jq -e '
   .observation.jobs_executed == false and
   .observation.tools_executed == false and
   (.results | type == "array") and
-  (.summary.pass == 6) and
+  (.summary.pass == 7) and
   (.summary.fail == 0) and
   (.limitations | length == 2)
 ' <<<"$json_output" >/dev/null; then
