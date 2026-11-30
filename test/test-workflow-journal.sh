@@ -8,13 +8,14 @@ source "$ROOT/includes/workflow-journal.sh"
 
 workflow_begin full-demo >"$TEST_DIR/output"
 successful="$_WORKFLOW_JOURNAL"
+workflow_set_plan prepare configure
 workflow_phase prepare true >"$TEST_DIR/phase-output" 2>&1
 grep -Fq 'prepare in progress' "$TEST_DIR/phase-output"
 grep -Fq 'prepare completed in' "$TEST_DIR/phase-output"
 workflow_phase configure printf '%s' 'private-argument' >/dev/null
 workflow_warning improvement 'A reusable image cache would reduce future setup time'
 summary=$(AAP_DEMO_COLOR=always workflow_finish)
-jq -e '.status == "succeeded" and (.phases | length == 2) and
+jq -e '.schema_version == 2 and .process.pid > 0 and .planned_phases == ["prepare", "configure"] and .status == "succeeded" and (.phases | length == 2) and
   all(.phases[]; .status == "succeeded" and .finished != null)' "$successful" >/dev/null
 ! grep -q 'private-argument' "$successful"
 grep -Fq '=== aap-demo deployment summary ===' <<<"$summary"
@@ -26,6 +27,11 @@ file_mode=$(stat -c '%a' "$successful" 2>/dev/null || stat -f '%Lp' "$successful
 dir_mode=$(stat -c '%a' "$AAP_DEMO_DIR/workflow-journals" 2>/dev/null || stat -f '%Lp' "$AAP_DEMO_DIR/workflow-journals")
 [ "$file_mode" = 600 ]
 [ "$dir_mode" = 700 ]
+
+workflow_begin satellite >"$TEST_DIR/output"
+workflow_set_plan installer maintenance
+workflow_remove_planned_phase maintenance
+jq -e '.planned_phases == ["installer"]' "$_WORKFLOW_JOURNAL" >/dev/null
 
 workflow_begin satellite >"$TEST_DIR/output"
 failed="$_WORKFLOW_JOURNAL"

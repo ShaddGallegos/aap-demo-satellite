@@ -243,8 +243,11 @@ fixed phase names, timestamps, and outcomes, not arguments, command output,
 credentials, or detailed errors. Files are retained until you remove them.
 Full-demo credential setup occurs before journaling.
 
-A `running` result may mean the process is still active or was interrupted.
-For a failed or interrupted phase, inspect the command output and current
+A `running` result is paired with a process identity in new journals. The
+dashboard marks it **interrupted** only when that recorded process is no
+longer present; it never stops or resumes a process from the journal. New
+full-demo journals also retain a fixed list of safe phase names so progress
+does not appear to end at the current phase. For a failed or interrupted phase, inspect the command output and current
 cluster, VM, Satellite, and backup state before deciding whether to rerun.
 The journal never resumes or skips a phase automatically; a normal rerun uses
 the existing state checks, and some external operations can still have effects.

@@ -39,12 +39,33 @@ workflow_begin() {
   }
   environment="${AAP_DEMO_WORKFLOW_ENVIRONMENT:-local}"
   if ! jq -n --arg name "$name" --arg time "$(date -u +%FT%TZ)" \
-    --arg environment "$environment" \
-    '{workflow:$name, environment:$environment, started:$time, status:"running", phases:[], warnings:[]}' >"$_WORKFLOW_JOURNAL"; then
+    --arg environment "$environment" --arg pid "$$" \
+    '{schema_version:2, workflow:$name, environment:$environment, started:$time,
+      process:{pid:($pid | tonumber), started:$time}, status:"running", phases:[], warnings:[]}' >"$_WORKFLOW_JOURNAL"; then
     echo "ERROR: Cannot initialize workflow journal: $_WORKFLOW_JOURNAL" >&2
     return 1
   fi
   echo "Progress journal: $_WORKFLOW_JOURNAL"
+}
+
+# A workflow declares its safe, non-secret phase names before it starts work.
+# This provides an honest progress denominator without recording arguments,
+# commands, output, or credentials.  Dynamic branches may remove a phase that
+# becomes unnecessary before it starts.
+workflow_set_plan() {
+  local phase planned
+  [ "$#" -gt 0 ] || return 2
+  for phase in "$@"; do
+    [[ "$phase" =~ ^[a-z0-9-]{1,64}$ ]] || return 2
+  done
+  planned=$(printf '%s\n' "$@" | jq -R . | jq -sc .) || return 1
+  _workflow_write --argjson planned "$planned" '.planned_phases = $planned'
+}
+
+workflow_remove_planned_phase() {
+  local phase="${1:-}"
+  [[ "$phase" =~ ^[a-z0-9-]{1,64}$ ]] || return 2
+  _workflow_write --arg phase "$phase" '.planned_phases = [(.planned_phases // [])[] | select(. != $phase)]'
 }
 
 _workflow_color_enabled() {

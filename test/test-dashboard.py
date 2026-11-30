@@ -550,6 +550,26 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertIn("lightwell", result["next_phases"])
         self.assertNotIn("environment", result)
 
+    def test_workflow_summary_uses_persisted_plan_and_marks_dead_owner_interrupted(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, {"AAP_DEMO_DIR": directory}
+        ):
+            root = Path(directory) / "workflow-journals"
+            root.mkdir()
+            (root / "full-demo.abcdef").write_text(json.dumps({
+                "workflow": "full-demo", "status": "running", "started": "2026-11-30T08:00:00Z",
+                "process": {"pid": 999999999, "started": "2026-11-30T08:00:00Z"},
+                "planned_phases": ["product-demos", "satellite", "satellite-demo", "lightwell"],
+                "phases": [{"name": "product-demos", "status": "running"}],
+            }), encoding="utf-8")
+
+            result = dashboard.workflow_summary()
+
+        self.assertTrue(result["stale"])
+        self.assertEqual(result["planned_total"], 4)
+        self.assertEqual(result["next_phases"], ["satellite", "satellite-demo", "lightwell"])
+        self.assertNotIn("process", result)
+
     def test_completed_job_pods_do_not_mark_namespace_degraded(self) -> None:
         # A namespace with running services plus Completed migration/job pods is
         # healthy — Completed pods are finished work, not failed workloads.

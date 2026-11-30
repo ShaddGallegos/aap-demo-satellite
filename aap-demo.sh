@@ -2322,15 +2322,54 @@ cmd_full_demo() {
   fi
   echo "✓ Automation Hub authentication: valid"
 
+  # Determine non-mutating branches before recording the workflow plan.  The
+  # plan is intentionally phase names only: it gives the dashboard an honest
+  # denominator without retaining command arguments or secrets.
+  local fleet_nodes missing_nodes
+  cluster_state=$(infra_get_state 2>/dev/null || echo "not_created")
+  fleet_nodes=$(fleet_count 2>/dev/null || echo 0)
+  local -a workflow_plan=(deploy setup-pah credential-keepalive product-demos ollama eda orchestrator)
+  if [ "${FULL_DEMO_GITEA:-false}" = true ]; then
+    workflow_plan=(gitea "${workflow_plan[@]}")
+  fi
+  case "$cluster_state" in
+    running) ;;
+    *)
+      if aap_demo_service_managed; then
+        workflow_plan=(cluster-start "${workflow_plan[@]}")
+      else
+        workflow_plan=(cluster-create "${workflow_plan[@]}")
+      fi
+      ;;
+  esac
+  if [ "${FULL_DEMO_LIGHTSPEED:-false}" = true ]; then
+    workflow_plan+=(lightspeed)
+  fi
+  if [ "$fleet_nodes" -lt 3 ]; then
+    workflow_plan+=(fleet-enable fleet-add)
+  fi
+  workflow_plan+=(fleet-start fleet-register)
+  if [ "$FULL_DEMO_SATELLITE" = true ]; then
+    workflow_plan+=(satellite satellite-demo)
+  fi
+  workflow_plan+=(wiring)
+  if [ "${FULL_DEMO_LIGHTWELL:-false}" = true ]; then
+    workflow_plan+=(lightwell)
+  fi
+  workflow_plan+=(system-info boot-recovery dashboard)
+
   AAP_DEMO_WORKFLOW_ENVIRONMENT="${profile}; cluster=${CRC_PRESET:-auto}" \
     workflow_begin full-demo || return 1
+  workflow_set_plan "${workflow_plan[@]}" || {
+    echo "ERROR: Cannot record the full-demo workflow plan." >&2
+    return 1
+  }
   local QUIET=true
   export QUIET ADDONS
 
   if [ "${FULL_DEMO_GITEA:-false}" = true ]; then
     workflow_phase gitea cmd_enable gitea || return 1
   fi
-  cluster_state=$(infra_get_state 2>/dev/null || echo "not_created")
   if [ "$cluster_state" = running ]; then
     echo "✓ OpenShift Local cluster is already running; reusing it"
   elif aap_demo_service_managed; then
@@ -2361,14 +2400,14 @@ cmd_full_demo() {
   # downloadable rhel9 image and the target count so quiet mode does not
   # prompt. When the fleet already has the nodes, it is already enabled too —
   # re-enabling would create duplicate nodes, so skip straight to start.
-  local fleet_nodes missing_nodes
-  fleet_nodes=$(fleet_count 2>/dev/null || echo 0)
   if [ "$fleet_nodes" -lt 3 ]; then
     FLEET_IMAGE=rhel9 FLEET_NODE_COUNT=3 workflow_phase fleet-enable cmd_enable fleet || return 1
     fleet_nodes=$(fleet_count 2>/dev/null || echo 0)
     if [ "$fleet_nodes" -lt 3 ]; then
       missing_nodes=$((3 - fleet_nodes))
       workflow_phase fleet-add cmd_fleet add "$missing_nodes" --image rhel9 || return 1
+    else
+      workflow_remove_planned_phase fleet-add || return 1
     fi
   else
     echo "✓ Fleet already has ${fleet_nodes} node(s); reusing them"

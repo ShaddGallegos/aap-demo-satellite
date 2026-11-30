@@ -108,6 +108,9 @@ assert.match(elements.get("#workflow-message").textContent, /Planned remaining p
 assert.equal(elements.get("#workflow-status").textContent, "running");
 context.renderWorkflow(null);
 assert.equal(elements.get("#workflow-status").textContent, "None");
+context.renderWorkflow({workflow: "full-demo", status: "running", stale: true, current_phase: {name: "satellite"}, completed_phases: 8, total_phases: 9});
+assert.equal(elements.get("#workflow-status").textContent, "interrupted");
+assert.match(elements.get("#workflow-message").textContent, /No process was stopped or resumed/);
 context.renderReadiness({
   inventory: {cluster: {state: "running"}, addons: ["configured", "missing-dependency", "degraded"]},
   observation: {collector: "fixture status", collected_at: "2026-11-28T00:00:00Z", fresh: true},

@@ -224,7 +224,8 @@ function renderWorkflow(workflow) {
       "No local aap-demo workflow journal has been recorded yet. Workflow progress appears here after a tracked create or recovery operation starts.";
     return;
   }
-  const tone = workflow.status === "failed" ? "degraded" : workflow.status === "running" ? "running" : "enabled";
+  const interrupted = workflow.stale === true;
+  const tone = workflow.status === "failed" || interrupted ? "degraded" : workflow.status === "running" ? "running" : "enabled";
   const current = workflow.current_phase?.name || (workflow.status === "succeeded" ? "Complete" : "No active phase");
   const nextPhases = Array.isArray(workflow.next_phases) ? workflow.next_phases : [];
   const phaseLabel = (phase) => String(phase)
@@ -234,7 +235,7 @@ function renderWorkflow(workflow) {
   const milestones = nextPhases.filter((phase) => ["satellite", "satellite-demo", "lightwell"].includes(phase));
   elements.workflowPanel.classList.toggle("warning", workflow.status === "failed");
   elements.workflowStatus.className = `pill ${tone}`;
-  elements.workflowStatus.textContent = workflow.status;
+  elements.workflowStatus.textContent = interrupted ? "interrupted" : workflow.status;
   elements.workflowGrid.innerHTML = [
     summaryCard("Workflow", workflow.workflow),
     summaryCard("Current phase", current, workflow.status === "failed" ? "critical" : ""),
@@ -242,7 +243,9 @@ function renderWorkflow(workflow) {
     ...(nextPhases.length ? [summaryCard("Next planned phase", phaseLabel(nextPhases[0]))] : []),
     ...(milestones.length ? [summaryCard("Upcoming milestones", milestones.map(phaseLabel).join(" → "))] : []),
   ].join("");
-  elements.workflowMessage.textContent = workflow.status === "running"
+  elements.workflowMessage.textContent = interrupted
+    ? "The journal owner process is no longer running. No process was stopped or resumed; inspect the retained state, then explicitly rerun the approved profile."
+    : workflow.status === "running"
     ? `This is a local progress observation. ${nextPhases.length ? `Planned remaining phases: ${nextPhases.map(phaseLabel).join(" → ")}. ` : ""}It does not start, cancel, or alter the workflow.`
     : workflow.status === "failed"
     ? "The workflow stopped. Review its terminal output and the retained local journal before retrying a targeted phase."

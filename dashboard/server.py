@@ -420,6 +420,30 @@ def workflow_summary() -> dict[str, Any] | None:
             "completed_phases": sum(phase["status"] == "succeeded" for phase in safe_phases),
             "total_phases": len(safe_phases),
         }
+        process = document.get("process")
+        if status == "running" and isinstance(process, dict) and isinstance(process.get("pid"), int):
+            try:
+                os.kill(process["pid"], 0)
+            except ProcessLookupError:
+                result["stale"] = True
+            except PermissionError:
+                # Another account owns it.  It may still be active, so do not
+                # present an interruption based on an unverifiable PID.
+                pass
+        stored_plan = document.get("planned_phases")
+        if (
+            isinstance(stored_plan, list)
+            and 0 < len(stored_plan) <= 100
+            and all(isinstance(phase, str) and re.fullmatch(r"[a-z0-9-]{1,64}", phase) for phase in stored_plan)
+        ):
+            if active and active["name"] in stored_plan:
+                next_phases = stored_plan[stored_plan.index(active["name"]) + 1:]
+            else:
+                recorded = {phase["name"] for phase in safe_phases}
+                next_phases = [phase for phase in stored_plan if phase not in recorded]
+            result["planned_total"] = len(stored_plan)
+            result["next_phases"] = next_phases
+            return result
         # The journal appends a phase only when it begins.  For a long-running
         # guided profile, showing only recorded phases makes an active run look
         # as if it ends at its current phase.  Derive a small, non-secret plan
