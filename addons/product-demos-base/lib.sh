@@ -10,6 +10,76 @@ source "${APD_LIB_DIR}/../../includes/credential-vault.sh"
 APD_AAP_VERSION="${APD_AAP_VERSION:-2.7}"
 PRODUCT_DEMOS_EE="${PRODUCT_DEMOS_EE:-quay.io/ansible-product-demos/apd-ee-27:latest}"
 
+# An APD install launches an AAP execution pod. Make an obvious lack of
+# single-node scheduling capacity actionable before creating a job that would
+# remain Pending until the controller's much longer worker timeout expires.
+# The calculation uses declared CPU requests, the scheduler's admission input.
+apd_execution_capacity_preflight() {
+  local required="${APD_EXECUTION_CPU_REQUEST_MILLICORES:-250}"
+  local nodes pods capacity best_node best_free
+
+  if ! [[ "$required" =~ ^[1-9][0-9]*$ ]] || [ "$required" -gt 16000 ]; then
+    echo "ERROR: APD_EXECUTION_CPU_REQUEST_MILLICORES must be an integer from 1 to 16000." >&2
+    return 1
+  fi
+
+  if ! command -v kubectl >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+    echo "⚠ Skipping APD execution-capacity preflight: kubectl or jq is unavailable." >&2
+    return 0
+  fi
+
+  nodes=$(kubectl get nodes -o json 2>/dev/null) || {
+    echo "⚠ Skipping APD execution-capacity preflight: unable to inspect cluster nodes." >&2
+    return 0
+  }
+  pods=$(kubectl get pods --all-namespaces -o json 2>/dev/null) || {
+    echo "⚠ Skipping APD execution-capacity preflight: unable to inspect scheduled pods." >&2
+    return 0
+  }
+
+  capacity=$(jq -cn --argjson nodes "$nodes" --argjson pods "$pods" '
+    def millicpu:
+      if . == null or . == "" then 0
+      elif test("m$") then .[0:-1] | tonumber
+      else (tonumber * 1000 | floor)
+      end;
+    ($pods.items
+      | map(select((.spec.nodeName // "") != ""
+                   and (.status.phase != "Succeeded")
+                   and (.status.phase != "Failed"))
+            | {node: .spec.nodeName,
+               requested: (([.spec.containers[]?.resources.requests.cpu? | millicpu] | add // 0)
+                           + (.spec.overhead.cpu? | millicpu))})) as $scheduled
+    | ($nodes.items
+      | map(. as $cluster_node
+        | {node: $cluster_node.metadata.name,
+           allocatable: ($cluster_node.status.allocatable.cpu | millicpu)}
+        | . + {requested: ([$scheduled[] | select(.node == $cluster_node.metadata.name) | .requested] | add // 0)}
+        | . + {free: (.allocatable - .requested)}))
+    | if length == 0 then empty else max_by(.free) end
+  ' 2>/dev/null) || {
+    echo "⚠ Skipping APD execution-capacity preflight: cluster capacity response was invalid." >&2
+    return 0
+  }
+
+  best_node=$(jq -r '.node // empty' <<<"$capacity")
+  best_free=$(jq -r '.free // empty' <<<"$capacity")
+  if ! [[ "$best_free" =~ ^-?[0-9]+$ ]] || [ -z "$best_node" ]; then
+    echo "⚠ Skipping APD execution-capacity preflight: no schedulable cluster node was found." >&2
+    return 0
+  fi
+
+  if [ "$best_free" -lt "$required" ]; then
+    echo "ERROR: Insufficient schedulable CPU for the Product Demos AAP execution job." >&2
+    echo "  Best requested CPU capacity: ${best_free}m on node ${best_node}; APD needs ${required}m." >&2
+    echo "  Run Product Demos before optional AI workloads, or increase the OpenShift Local CPU allocation, then retry." >&2
+    echo "  This check uses declared pod CPU requests; it does not expose credentials or inspect workload data." >&2
+    return 1
+  fi
+
+  echo "✓ APD execution-capacity preflight: ${best_free}m requested CPU available on ${best_node}"
+}
+
 # The new command records enabled addons in config.yaml and passes the names
 # here. The bash command still records them in ~/.aap-demo/config.
 apd_addon_enabled() {

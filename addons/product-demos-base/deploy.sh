@@ -685,6 +685,8 @@ echo "✓ Credential attached"
 echo ""
 echo "Launching APD installation job..."
 
+apd_execution_capacity_preflight || exit 1
+
 if ! apd_apply_bootstrap_playbook_overlays "$PROJECT_ID" "$SCRIPT_DIR" "$APD_INSTALL_PLAYBOOK"; then
   echo "❌ ERROR: Could not apply bootstrap playbook overlays (required to skip version ping)"
   exit 1
@@ -726,7 +728,7 @@ echo ""
 echo "Monitoring job progress..."
 echo "View in UI: ${AAP_UI_URL}/#/jobs/playbook/${JOB_ID}/output"
 
-if apd_monitor_job "$JOB_ID" "APD base install" 60; then
+if apd_monitor_job "$JOB_ID" "APD base install" "${APD_INSTALL_JOB_MAX_WAIT_ATTEMPTS:-600}"; then
   echo ""
   echo "Resources created:"
   echo "  - Organization: Ansible Product Demos (APD)"

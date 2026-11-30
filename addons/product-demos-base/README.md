@@ -144,6 +144,22 @@ It does not grant `cluster-admin`. Each domain job refreshes this credential bec
 configuration import can replace its stored inputs. Supply `OPENSHIFT_BEARER_TOKEN` only when
 an intentionally broader, externally managed OpenShift credential is required.
 
+### Execution capacity preflight
+
+Before it launches the base installer, the addon reads Kubernetes node allocatable CPU and the
+CPU requests of non-terminal, scheduled pods. It needs at least `250m` of requested CPU capacity
+on one node for the AAP execution pod. This prevents an install job from waiting for the
+controller worker timeout when a small single-node lab is already full.
+
+For a fresh full demo, Product Demos is installed before optional Ollama, Automation Orchestrator,
+and Fleet workloads. For an existing cluster that is already full, increase its CPU allocation or
+reduce optional workloads, then retry. The check is read-only and does not print credentials or
+workload data.
+
+`APD_EXECUTION_CPU_REQUEST_MILLICORES` changes the required request only when the AAP execution
+pod has been customized. `APD_INSTALL_JOB_MAX_WAIT_ATTEMPTS` changes the 3-second polling count
+for a launched job; it defaults to 600 (30 minutes).
+
 ## Troubleshooting
 
 If the APD base installer fails, the command prints the failed AAP task and the

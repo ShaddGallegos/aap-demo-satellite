@@ -158,6 +158,7 @@ create quiet=true addons=mcp-server,setup-pah,product-demos,ollama,eda,ao,fleet
 deploy skip_ao=true
 enable setup-pah provider=unset
 credentials keepalive enable
+enable product-demos provider=unset
 enable ollama provider=unset
 enable eda provider=unset
 enable ao provider=ollama
@@ -165,7 +166,6 @@ enable fleet provider=unset
 fleet add 3 --image rhel9
 fleet start
 fleet register
-enable product-demos provider=unset
 wire
 system-info
 release-lock
@@ -193,6 +193,7 @@ create quiet=true addons=mcp-server,setup-pah,product-demos,ollama,eda,ao,fleet
 deploy skip_ao=true
 enable setup-pah provider=unset
 credentials keepalive enable
+enable product-demos provider=unset
 enable ollama provider=unset
 enable eda provider=unset
 enable ao provider=ollama
@@ -200,7 +201,6 @@ enable fleet provider=unset
 fleet add 3 --image rhel9
 fleet start
 fleet register
-enable product-demos provider=unset
 satellite build-and-configure
 enable product-demo-satellite provider=unset
 wire

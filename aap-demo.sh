@@ -2176,12 +2176,12 @@ cmd_full_demo() {
   echo "  2. Create OpenShift Local cluster"
   echo "  3. Deploy AAP 2.7"
   echo "  4. Configure Automation Hub and enable offline-token keepalive"
-  echo "  5. Enable Ollama and Automation Orchestrator"
+  echo "  5. Enable Product Demos while execution capacity is available"
+  echo "  6. Enable Ollama and Automation Orchestrator"
   if [ "$FULL_DEMO_LIGHTSPEED" = true ]; then
-    echo "  5a. Enable Ansible Lightspeed with the local Ollama model"
+    echo "  6a. Enable Ansible Lightspeed with the local Ollama model"
   fi
-  echo "  6. Enable Fleet, attach the AAP subscription, and register three RHEL 9 nodes"
-  echo "  7. Enable Product Demos"
+  echo "  7. Enable Fleet, attach the AAP subscription, and register three RHEL 9 nodes"
   if [ "$FULL_DEMO_SATELLITE" = true ]; then
     echo "  7a. Reuse/install Satellite, maintain it, import subscriptions, then Satellite Demo"
   fi
@@ -2334,6 +2334,14 @@ cmd_full_demo() {
   AAP_DEMO_SKIP_STANDARD_AO=true workflow_phase deploy cmd_deploy || return 1
   workflow_phase setup-pah cmd_enable setup-pah || return 1
   workflow_phase credential-keepalive cmd_credentials keepalive enable || return 1
+
+  # The base APD install is an AAP execution job. On a single-node lab, the
+  # optional AI services can consume enough requested CPU that its 250m job
+  # pod remains Pending. It only needs AAP and Private Automation Hub, so
+  # install it before those optional workloads.
+  PRODUCT_DEMOS_DOMAINS="${PRODUCT_DEMOS_DOMAINS:-linux windows network cloud}" \
+    workflow_phase product-demos cmd_enable product-demos || return 1
+
   workflow_phase ollama cmd_enable ollama || return 1
   workflow_phase eda cmd_enable eda || return 1
   AO_LLM_PROVIDER=ollama workflow_phase orchestrator cmd_enable ao || return 1
@@ -2359,13 +2367,6 @@ cmd_full_demo() {
   fi
   workflow_phase fleet-start cmd_fleet start || return 1
   workflow_phase fleet-register cmd_fleet register || return 1
-
-  # The OpenShift demo domain provisions Windows/CNV VMs (BSOD Recovery,
-  # WinPE, CNV) that cannot run on the all-Linux Fleet nodes, and its
-  # upstream workflow content fails on this environment. Skip it by default;
-  # override with PRODUCT_DEMOS_DOMAINS to include it.
-  PRODUCT_DEMOS_DOMAINS="${PRODUCT_DEMOS_DOMAINS:-linux windows network cloud}" \
-    workflow_phase product-demos cmd_enable product-demos || return 1
 
   # The builder distinguishes installed Satellite from a VM awaiting installation.
   if [ "$FULL_DEMO_SATELLITE" = true ]; then
