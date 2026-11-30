@@ -305,9 +305,22 @@ configure_pah_remotes() {
 
   local api_base="https://${aap_route}/api/galaxy/pulp/api/v3"
   local aap_base="https://${aap_route}"
+  local pah_ca_file="${AAP_DEMO_AAP_CA_FILE:-${AAP_DEMO_CONFIG_DIR:-${AAP_DEMO_DIR:-$HOME/.aap-demo}}/crc-ingress-ca.crt}"
   # Build Basic auth header to avoid curl misparse when password contains ':'
   local auth_header
   auth_header="Authorization: Basic $(printf 'admin:%s' "${admin_pass}" | base64)"
+
+  # The local AAP route is signed by the ingress CA managed during cluster
+  # creation.  Keep certificate verification enabled for every authenticated
+  # Pulp call; a standard trusted certificate remains valid when this local CA
+  # file is not present (for example, in a separately managed environment).
+  pah_api_curl() {
+    local -a ca_args=()
+    if [ -s "$pah_ca_file" ]; then
+      ca_args=(--cacert "$pah_ca_file")
+    fi
+    curl --proto '=https' --tlsv1.2 "${ca_args[@]}" "$@"
+  }
 
   # Pulp returns resource references as absolute paths rooted at the AAP
   # route (for example, /api/galaxy/pulp/api/v3/remotes/...).  Do not append
@@ -334,7 +347,7 @@ configure_pah_remotes() {
   # later in the UI with an opaque SSO 400 response.
   pah_wait_sync_task() {
     local task_href="$1" label="$2" task state error attempt elapsed
-    local timeout_seconds="${PAH_SYNC_TIMEOUT_SECONDS:-1800}"
+    local timeout_seconds="${PAH_SYNC_TIMEOUT_SECONDS:-3600}"
     local poll_seconds="${PAH_SYNC_POLL_SECONDS:-5}"
     local max_attempts next_report=0
     case "$timeout_seconds" in
@@ -356,14 +369,14 @@ configure_pah_remotes() {
     max_attempts=$(((timeout_seconds + poll_seconds - 1) / poll_seconds))
     case "$task_href" in
       /api/galaxy/*) task_href="${aap_base}${task_href}" ;;
-      https://* | http://*) ;;
+      https://*) ;;
       *)
         _err "${label} sync did not return a usable Pulp task URL"
         return 1
         ;;
     esac
     for attempt in $(seq 1 "$max_attempts"); do
-      task=$(curl -sk --fail --connect-timeout 10 --max-time 30 -H "${auth_header}" "$task_href" 2>/dev/null) || {
+      task=$(pah_api_curl --fail --connect-timeout 10 --max-time 30 -H "${auth_header}" "$task_href" 2>/dev/null) || {
         _err "Could not read ${label} sync task status"
         return 1
       }
@@ -430,7 +443,7 @@ configure_pah_remotes() {
     retry_delay_seconds=$(pah_transient_retry_delay) || return 1
     repo_url=$(pah_resource_url "$repo_href") || return 1
     for sync_attempt in 1 2; do
-      response=$(curl -sk --fail --connect-timeout 10 --max-time 30 -H "${auth_header}" \
+      response=$(pah_api_curl --fail --connect-timeout 10 --max-time 30 -H "${auth_header}" \
         -X POST -H "Content-Type: application/json" -d '{"mirror": false}' \
         "${repo_url}sync/" 2>/dev/null) || {
         _err "Could not start ${label} sync"
@@ -460,7 +473,7 @@ configure_pah_remotes() {
     local remote_url="$1" label="$2" response task_href detail update_attempt update_rc retry_delay_seconds
     retry_delay_seconds=$(pah_transient_retry_delay) || return 1
     for update_attempt in 1 2; do
-      response=$(curl -sk --fail --connect-timeout 10 --max-time 30 -H "${auth_header}" \
+      response=$(pah_api_curl --fail --connect-timeout 10 --max-time 30 -H "${auth_header}" \
         -X PATCH \
         -H "Content-Type: application/json" \
         -d "$(jq -n --arg token "${GALAXY_TOKEN}" '{token: $token}')" \
@@ -504,7 +517,7 @@ configure_pah_remotes() {
     printf "  Configuring rh-certified remote... "
 
     local remote_href
-    remote_href=$(curl -sk --max-time 10 -H "${auth_header}" \
+    remote_href=$(pah_api_curl --max-time 10 -H "${auth_header}" \
       "${api_base}/remotes/ansible/collection/?name=rh-certified" 2>/dev/null \
       | python3 -c "import sys, json; data=json.loads(sys.stdin.read() or '{}'); print(data['results'][0]['pulp_href'] if data.get('results') else '')" 2>/dev/null)
 
@@ -517,7 +530,7 @@ configure_pah_remotes() {
     else
       # Create rh-certified remote
       local create_result
-      create_result=$(curl -sk --max-time 10 -H "${auth_header}" \
+      create_result=$(pah_api_curl --max-time 10 -H "${auth_header}" \
         -X POST \
         -H "Content-Type: application/json" \
         -d "$(jq -n --arg token "${GALAXY_TOKEN}" '{name:"rh-certified", url:"https://console.redhat.com/api/automation-hub/content/published/", token:$token, tls_validation:true}')" \
@@ -530,7 +543,7 @@ configure_pah_remotes() {
 
         # Link to rh-certified repository
         local repo_href
-        repo_href=$(curl -sk --max-time 10 -H "${auth_header}" \
+        repo_href=$(pah_api_curl --max-time 10 -H "${auth_header}" \
           "${api_base}/repositories/ansible/ansible/?name=rh-certified" 2>/dev/null \
           | python3 -c "import sys, json; data=json.loads(sys.stdin.read() or '{}'); print(data['results'][0]['pulp_href'] if data.get('results') else '')" 2>/dev/null)
 
@@ -540,7 +553,7 @@ configure_pah_remotes() {
         }
         local repo_url
         repo_url=$(pah_resource_url "$repo_href") || return 1
-        curl -sk --fail --connect-timeout 10 --max-time 30 -H "${auth_header}" \
+        pah_api_curl --fail --connect-timeout 10 --max-time 30 -H "${auth_header}" \
           -X PATCH \
           -H "Content-Type: application/json" \
           -d "{\"remote\": \"${remote_href}\"}" \
@@ -554,7 +567,7 @@ configure_pah_remotes() {
     # Trigger sync
     printf "  Syncing rh-certified... "
     local repo_href
-    repo_href=$(curl -sk --max-time 10 -H "${auth_header}" \
+    repo_href=$(pah_api_curl --max-time 10 -H "${auth_header}" \
       "${api_base}/repositories/ansible/ansible/?name=rh-certified" 2>/dev/null \
       | python3 -c "import sys, json; data=json.loads(sys.stdin.read() or '{}'); print(data['results'][0]['pulp_href'] if data.get('results') else '')" 2>/dev/null)
 
@@ -581,13 +594,13 @@ configure_pah_remotes() {
     printf "  Configuring rh-validated remote... "
 
     local validated_remote
-    validated_remote=$(curl -sk --max-time 10 -H "${auth_header}" \
+    validated_remote=$(pah_api_curl --max-time 10 -H "${auth_header}" \
       "${api_base}/remotes/ansible/collection/?name=rh-validated" 2>/dev/null \
       | python3 -c "import sys, json; data=json.loads(sys.stdin.read() or '{}'); print(data['results'][0]['pulp_href'] if data.get('results') else '')" 2>/dev/null)
 
     if [ -z "$validated_remote" ]; then
       local create_result
-      create_result=$(curl -sk --max-time 10 -H "${auth_header}" \
+      create_result=$(pah_api_curl --max-time 10 -H "${auth_header}" \
         -X POST \
         -H "Content-Type: application/json" \
         -d "$(jq -n --arg token "${GALAXY_TOKEN}" '{name:"rh-validated", url:"https://console.redhat.com/api/automation-hub/content/validated/", token:$token, tls_validation:true}')" \
@@ -608,7 +621,7 @@ configure_pah_remotes() {
 
     printf "  Linking validated remote to repository... "
     local validated_repo
-    validated_repo=$(curl -sk --max-time 10 -H "${auth_header}" \
+    validated_repo=$(pah_api_curl --max-time 10 -H "${auth_header}" \
       "${api_base}/repositories/ansible/ansible/?name=validated" 2>/dev/null \
       | python3 -c "import sys, json; data=json.loads(sys.stdin.read() or '{}'); print(data['results'][0]['pulp_href'] if data.get('results') else '')" 2>/dev/null)
     [ -n "$validated_repo" ] || {
@@ -617,7 +630,7 @@ configure_pah_remotes() {
     }
     local validated_repo_url
     validated_repo_url=$(pah_resource_url "$validated_repo") || return 1
-    curl -sk --fail --connect-timeout 10 --max-time 30 -H "${auth_header}" \
+    pah_api_curl --fail --connect-timeout 10 --max-time 30 -H "${auth_header}" \
       -X PATCH \
       -H "Content-Type: application/json" \
       -d "{\"remote\": \"${validated_remote}\"}" \
@@ -663,7 +676,7 @@ configure_pah_remotes() {
     printf "  Configuring Private Automation Hub remote... "
 
     local create_result
-    create_result=$(curl -sk --max-time 10 -H "${auth_header}" \
+    create_result=$(pah_api_curl --max-time 10 -H "${auth_header}" \
       -X POST \
       -H "Content-Type: application/json" \
       -d "{

@@ -10,6 +10,13 @@ _err() { printf 'ERROR: %s\n' "$*" >&2; }
 # shellcheck source=../includes/galaxy-auth.sh
 source "$REPO_ROOT/includes/galaxy-auth.sh"
 
+grep -Fq 'PAH_SYNC_TIMEOUT_SECONDS:-3600' "$REPO_ROOT/includes/galaxy-auth.sh"
+if rg -n -- '-sk' "$REPO_ROOT/includes/galaxy-auth.sh" >/dev/null; then
+  echo 'FAIL: PAH API calls must not disable TLS verification' >&2
+  exit 1
+fi
+grep -Fq "curl --proto '=https' --tlsv1.2" "$REPO_ROOT/includes/galaxy-auth.sh"
+
 NAMESPACE=test-aap
 PAH_REFRESH_CALLS=0
 

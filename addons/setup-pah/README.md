@@ -26,7 +26,7 @@ phases never open another secret prompt: if a previously valid token is later
 rejected, the workflow stops with an actionable error and preserves the Vault.
 
 Initial Certified Content synchronization can take several minutes. The
-installer reports the active Pulp task every 30 seconds and waits up to 30
+installer reports the active Pulp task every 30 seconds and waits up to 60
 minutes by default. For an unusually constrained connection, set
 `PAH_SYNC_TIMEOUT_SECONDS` (minimum `60`) before running the command; set
 `PAH_SYNC_POLL_SECONDS` (`1`–`30`, default `5`) only when a different status
