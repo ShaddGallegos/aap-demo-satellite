@@ -66,12 +66,33 @@ else
 fi
 unset -f apd_apd_org_id apd_overlay_project_playbook apd_register_project_playbooks
 
+resolver_response=''
+curl() {
+  case "${*: -1}" in
+    *'project=29'*) printf '%s\n' '{"count":0,"results":[]}' ;;
+    *'project=27'*) printf '%s\n' '{"count":1,"results":[{"id":160}]}' ;;
+    *) printf '%s\n' "$resolver_response" ;;
+  esac
+}
+resolved=$(apd_satellite_template 'SETUP | Satellite' 29 27)
+if [ "$(jq -r '.id' <<<"$resolved")" = 160 ]; then
+  echo "PASS: Satellite templates fall back only to their known overlay project"
+else
+  echo "FAIL: Satellite template resolver did not use the known overlay fallback" >&2
+  exit 1
+fi
+resolver_response='{"count":2,"results":[]}'
+if apd_satellite_template 'SETUP | Satellite' >/dev/null 2>&1; then
+  echo "FAIL: ambiguous Satellite template resolution was accepted" >&2
+  exit 1
+fi
+echo "PASS: Satellite template resolver rejects ambiguous matches"
+
 configure_block=$(sed -n '/^apd_configure_satellite_lab_templates()/,/^apd_sync_satellite_lab_inventory()/p' "$satellite_lib")
 if grep -Fq -- '--argjson bootstrap "$APD_PROJECT_ID"' <<<"$configure_block" \
   && grep -Fq '{project: $bootstrap, execution_environment: $ee, playbook: "setup-satellite-lab.yml"' <<<"$configure_block" \
   && grep -Fq '{project: $bootstrap, execution_environment: $ee, playbook: "register-satellite-lab.yml"' <<<"$configure_block" \
-  && grep -Fq 'apd_satellite_template "$name" "$APD_PROJECT_ID"' <<<"$configure_block" \
-  && grep -Fq 'apd_satellite_template "$name" "$APD_SATELLITE_PROJECT_ID"' <<<"$configure_block"; then
+  && grep -Fq 'apd_satellite_template "$name" "$APD_SATELLITE_PROJECT_ID" "$APD_PROJECT_ID"' <<<"$configure_block"; then
   echo "PASS: local Satellite templates use the retained bootstrap project"
 else
   echo "FAIL: local Satellite templates must use the retained bootstrap project" >&2

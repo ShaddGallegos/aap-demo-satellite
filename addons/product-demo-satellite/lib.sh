@@ -45,7 +45,7 @@ apd_discover_satellite_lab() {
 }
 
 apd_satellite_template() {
-  local encoded org_id project_id="${2:-}" endpoint
+  local encoded org_id project_id="${2:-}" fallback_project_id="${3:-}" endpoint response count
   encoded=$(jq -rn --arg name "$1" '$name | @uri')
   if [ -n "$project_id" ]; then
     endpoint="${AAP_API}/job_templates/?name=${encoded}&project=${project_id}"
@@ -53,9 +53,27 @@ apd_satellite_template() {
     org_id=$(apd_apd_org_id) || return 1
     endpoint="${AAP_API}/job_templates/?name=${encoded}&organization=${org_id}"
   fi
-  curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
-    "$endpoint" \
-    | jq -ce 'if .count == 1 then .results[0] else error("Expected one APD Satellite template") end'
+  response=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" "$endpoint") || return 1
+  count=$(jq -er 'if (.count | type) == "number" and .count >= 0 then .count
+    else error("AAP returned an invalid template count") end' <<<"$response") || return 1
+
+  # The APD import owns these templates in its SCM project.  Two templates
+  # are deliberately redirected to the retained bootstrap project below so
+  # their local overlay playbooks remain available after project sync.  On a
+  # repeat run, look in the canonical project first and then that known local
+  # home; never select an arbitrary template by name.
+  if [ "$count" -eq 0 ] && [ -n "$project_id" ] \
+    && [ -n "$fallback_project_id" ] && [ "$fallback_project_id" != "$project_id" ]; then
+    project_id="$fallback_project_id"
+    endpoint="${AAP_API}/job_templates/?name=${encoded}&project=${project_id}"
+    response=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" "$endpoint") || return 1
+  fi
+
+  jq -ce --arg name "$1" --arg project "${project_id:-organization}" '
+    if .count == 1 then .results[0]
+    else error("Expected exactly one APD Satellite template: " + $name + " in " + $project)
+    end
+  ' <<<"$response"
 }
 
 apd_stage_satellite_lab_playbooks() {
@@ -107,14 +125,7 @@ apd_configure_satellite_lab_templates() {
     "https://${SATELLITE_LAB_HOST:-satellite.demo.lab}/pub/katello-server-ca.crt") || return 1
   for name in "SETUP | Satellite" "SATELLITE | Publish Content View Version" \
     "SATELLITE | Promote Content View Version" "LINUX | Register with Satellite"; do
-    case "$name" in
-      "SETUP | Satellite" | "LINUX | Register with Satellite")
-        template=$(apd_satellite_template "$name" "$APD_PROJECT_ID") || return 1
-        ;;
-      *)
-        template=$(apd_satellite_template "$name" "$APD_SATELLITE_PROJECT_ID") || return 1
-        ;;
-    esac
+    template=$(apd_satellite_template "$name" "$APD_SATELLITE_PROJECT_ID" "$APD_PROJECT_ID") || return 1
     payload=$(jq -cn --argjson template "$template" --argjson profile "$APD_SATELLITE_LAB" \
       --argjson project "$APD_SATELLITE_PROJECT_ID" --argjson bootstrap "$APD_PROJECT_ID" \
       --argjson ee "$APD_EE_ID" --arg ca "$ca" '
