@@ -3,6 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT="$ROOT/satellite-lab/09-content-sync-plan.sh"
+BUILDER="$ROOT/satellite-lab/build-and-configure.sh"
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 mkdir -p "$TMPDIR/bin"
@@ -82,6 +83,14 @@ grep -q '^repository synchronize --id 3$' "$HAMMER_LOG"
 echo "PASS: uppercase Flatpak identifiers are reconciled"
 
 grep -Fq -- '--download-concurrency "$COLLECTIONS_DOWNLOAD_CONCURRENCY"' "$SCRIPT"
+grep -Fq 'SATELLITE_COLLECTIONS_FULL_CATALOG' "$SCRIPT"
+grep -Fq 'redhat.satellite' "$SCRIPT"
+grep -Fq 'theforeman.foreman' "$SCRIPT"
+grep -Fq 'community.general' "$SCRIPT"
+grep -Fq -- '--ansible-collection-requirements "$COLLECTIONS_REQUIREMENTS"' "$SCRIPT"
+grep -Fq 'SATELLITE_COLLECTIONS_FULL_CATALOG=%q' "$BUILDER"
+grep -Fq 'SATELLITE_COLLECTIONS_REQUIREMENTS=%q' "$BUILDER"
+grep -Fq -- '--sync-plan-only' "$BUILDER"
 grep -Fq 'timeout "$CONTENT_SYNC_TIMEOUT_SECONDS" hammer repository synchronize' "$SCRIPT"
 grep -Fq 'recover_stalled_collection_worker' "$SCRIPT"
 SATELLITE_COLLECTIONS_DOWNLOAD_CONCURRENCY=20 SATELLITE_FLATPAK_ENABLED=false \
@@ -90,6 +99,13 @@ SATELLITE_COLLECTIONS_DOWNLOAD_CONCURRENCY=20 SATELLITE_FLATPAK_ENABLED=false \
   exit 1
 }
 grep -q 'must be an integer from 1 to 19' "$TMPDIR/output"
+
+SATELLITE_COLLECTIONS_FULL_CATALOG=invalid SATELLITE_FLATPAK_ENABLED=false \
+  SATELLITE_COLLECTIONS_ENABLED=false bash "$SCRIPT" >"$TMPDIR/output" 2>&1 && {
+  echo "FAIL: invalid full-catalog setting was accepted" >&2
+  exit 1
+}
+grep -q 'SATELLITE_COLLECTIONS_FULL_CATALOG must be true or false' "$TMPDIR/output"
 
 if SATELLITE_SYNC_PLAN_INTERVAL=hourly bash "$SCRIPT" >/dev/null 2>&1; then
   echo "FAIL: invalid sync plan interval was accepted" >&2

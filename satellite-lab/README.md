@@ -186,6 +186,18 @@ scheduled time on a repeat run. Set `SATELLITE_SYNC_PLAN_NAME` or
 `SATELLITE_SYNC_PLAN_INTERVAL` (`daily`, `weekly`, or `monthly`) before first
 creation to choose a different retained plan.
 
+If a collection synchronization is stopped after a confirmed Pulp worker
+failure, reconcile only this safe, idempotent stage instead of repeating
+installation or maintenance:
+
+```bash
+bash satellite-lab/build-and-configure.sh --sync-plan-only
+```
+
+The command verifies Satellite SSH trust, transfers only the temporary
+Vault-backed credentials needed by the sync stage, and preserves existing
+Satellite configuration and content.
+
 ### Capsule, compute, Ansible, and settings reconciliation
 
 Each normal reconciliation owns the local `KVM-Host` compute resource and the
@@ -222,14 +234,22 @@ The same stage creates a `RHEL_Flatpak` remote for
 `https://flatpaks.redhat.io/rhel/`, scans it, mirrors every discovered remote
 repository into the dedicated `aap-demo-flatpak` product, and synchronizes it.
 It also creates the `Red Hat Ansible Collections` repository in the
-`aap-demo-ansible-collections` product and syncs all collections from
-`console.redhat.com`. Satellite needs the Automation Hub offline token for the
-collection remote; aap-demo transfers the Vault-backed `ah_offline_token` only
-to configure the guest and removes the temporary guest file immediately.
-Its first collection catalog import is serialized by default
-(`SATELLITE_COLLECTIONS_DOWNLOAD_CONCURRENCY=1`) to avoid concurrent
-offline-token exchanges starving a Pulp worker. Increase it only after a
-successful initial sync; Satellite accepts values from `1` through `19`.
+`aap-demo-ansible-collections` product. By default it mirrors only the
+collections used by this demo: `redhat.satellite`, `theforeman.foreman`, and
+`community.general`. This avoids a multi-hour, multi-gigabyte complete
+Automation Hub catalog transfer on the constrained local Satellite VM.
+Satellite needs the Automation Hub offline token for the collection remote;
+aap-demo transfers the Vault-backed `ah_offline_token` only to configure the
+guest and removes the temporary guest file immediately.
+
+Set `SATELLITE_COLLECTIONS_FULL_CATALOG=true` only after sizing Satellite
+storage and accepting the full catalog transfer. To mirror a different bounded
+set, pass a YAML `collections:` document in
+`SATELLITE_COLLECTIONS_REQUIREMENTS`. The first bounded collection sync is
+serialized by default (`SATELLITE_COLLECTIONS_DOWNLOAD_CONCURRENCY=1`) to avoid
+concurrent offline-token exchanges starving a Pulp worker. Increase it only
+after a successful initial sync; Satellite accepts values from `1` through
+`19`.
 Red Hat Flatpak mirroring first reuses the Vault-backed CDN/Customer Portal
 pair (`aap_demo.redhat.cdn_username` and `aap_demo.redhat.cdn_password`) that
 the installer already collects. If Red Hat rejects that pair for the Flatpak
@@ -241,7 +261,8 @@ transfers it only in the temporary guest file. Create that fallback pair from th
 then provide the displayed service-account username and token/password when
 the installer asks.
 Set `SATELLITE_FLATPAK_ENABLED=false` or `SATELLITE_COLLECTIONS_ENABLED=false`
-only when deliberately excluding those content types.
+only when deliberately excluding those content types. These non-secret settings
+are forwarded from the build host to the Satellite VM.
 
 The installer also creates two owned Installation Media entries from the local
 published Kickstart trees: `aap-demo RHEL 9.5 Kickstart` and `aap-demo RHEL

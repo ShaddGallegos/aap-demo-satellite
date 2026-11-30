@@ -19,6 +19,14 @@ COLLECTIONS_PRODUCT="${SATELLITE_COLLECTIONS_PRODUCT:-aap-demo-ansible-collectio
 COLLECTIONS_REPOSITORY="${SATELLITE_COLLECTIONS_REPOSITORY:-Red Hat Ansible Collections}"
 COLLECTIONS_URL="${SATELLITE_COLLECTIONS_URL:-https://console.redhat.com/api/automation-hub/}"
 COLLECTIONS_AUTH_URL="${SATELLITE_COLLECTIONS_AUTH_URL:-https://sso.redhat.com/auth/realms/redhat-external/protocol/openid-connect/token}"
+# A complete Automation Hub catalog contains thousands of collection versions
+# and is not a safe default for the constrained local Satellite VM. Mirror the
+# collections used by the Satellite demo instead. An operator who has sized
+# storage and accepted the long transfer can explicitly opt in to the complete
+# catalog with SATELLITE_COLLECTIONS_FULL_CATALOG=true.
+COLLECTIONS_FULL_CATALOG="${SATELLITE_COLLECTIONS_FULL_CATALOG:-false}"
+COLLECTIONS_DEFAULT_REQUIREMENTS=$'---\ncollections:\n  - name: redhat.satellite\n  - name: theforeman.foreman\n  - name: community.general'
+COLLECTIONS_REQUIREMENTS="${SATELLITE_COLLECTIONS_REQUIREMENTS:-$COLLECTIONS_DEFAULT_REQUIREMENTS}"
 CONTENT_SYNC_TIMEOUT_SECONDS="${SATELLITE_CONTENT_SYNC_TIMEOUT_SECONDS:-5400}"
 # The Automation Hub offline-token exchange is reliable when the first catalog
 # import is serialized.  Higher Pulp concurrency can stampede the exchange and
@@ -54,6 +62,19 @@ esac
   echo "ERROR: SATELLITE_COLLECTIONS_DOWNLOAD_CONCURRENCY must be an integer from 1 to 19" >&2
   exit 2
 }
+
+case "$COLLECTIONS_FULL_CATALOG" in
+  true | false) ;;
+  *)
+    echo "ERROR: SATELLITE_COLLECTIONS_FULL_CATALOG must be true or false" >&2
+    exit 2
+    ;;
+esac
+
+if [ "$COLLECTIONS_FULL_CATALOG" = false ] && [ -z "$COLLECTIONS_REQUIREMENTS" ]; then
+  echo "ERROR: SATELLITE_COLLECTIONS_REQUIREMENTS must not be empty unless SATELLITE_COLLECTIONS_FULL_CATALOG=true" >&2
+  exit 2
+fi
 
 if [ -z "$SYNC_DATE" ]; then
   # Only used when creating the plan. Existing plans retain their established
@@ -225,6 +246,16 @@ reconcile_ansible_collections() {
   }
 
   local products product_id repositories repository_id create_args
+  local -a collection_filter_args
+  if [ "$COLLECTIONS_FULL_CATALOG" = true ]; then
+    # An empty requirements value removes a prior bounded filter on repeat
+    # runs, making the expansion to a complete catalog an explicit decision.
+    collection_filter_args=(--ansible-collection-requirements "")
+    echo "⚠ Full Ansible collection catalog explicitly requested; this can require substantial time and storage."
+  else
+    collection_filter_args=(--ansible-collection-requirements "$COLLECTIONS_REQUIREMENTS")
+    echo "▸ Mirroring the bounded Satellite-demo collection set"
+  fi
   products=$(hammer --output json product list --organization "$ORG") || return 1
   product_id=$(jq -er --arg name "$COLLECTIONS_PRODUCT" \
     '.[] | select((.Name // .name) == $name) | (.Id // .id)' <<<"$products" | head -n1) || true
@@ -245,7 +276,8 @@ reconcile_ansible_collections() {
       --name "$COLLECTIONS_REPOSITORY" --content-type ansible_collection --url "$COLLECTIONS_URL"
       --ansible-collection-auth-token "$SATELLITE_COLLECTIONS_AUTH_TOKEN"
       --ansible-collection-auth-url "$COLLECTIONS_AUTH_URL"
-      --download-concurrency "$COLLECTIONS_DOWNLOAD_CONCURRENCY")
+      --download-concurrency "$COLLECTIONS_DOWNLOAD_CONCURRENCY"
+      "${collection_filter_args[@]}")
     hammer "${create_args[@]}" || return 1
     repositories=$(hammer --output json repository list --product-id "$product_id") || return 1
     repository_id=$(jq -er --arg name "$COLLECTIONS_REPOSITORY" \
@@ -255,7 +287,8 @@ reconcile_ansible_collections() {
     hammer repository update --id "$repository_id" --url "$COLLECTIONS_URL" \
       --ansible-collection-auth-token "$SATELLITE_COLLECTIONS_AUTH_TOKEN" \
       --ansible-collection-auth-url "$COLLECTIONS_AUTH_URL" \
-      --download-concurrency "$COLLECTIONS_DOWNLOAD_CONCURRENCY" || return 1
+      --download-concurrency "$COLLECTIONS_DOWNLOAD_CONCURRENCY" \
+      "${collection_filter_args[@]}" || return 1
   fi
   # A prior full-demo run can still be transferring the initial collection
   # catalog. Reuse that authoritative Pulp task rather than launching a

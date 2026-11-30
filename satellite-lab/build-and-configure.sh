@@ -814,9 +814,16 @@ _stage_sync_plan() {
     rm -f -- "$credentials_file"
   fi
   unset flatpak_username flatpak_token
-  printf -v remote_env 'SAT_ORG=%q SATELLITE_SYNC_PLAN_NAME=%q SATELLITE_SYNC_PLAN_INTERVAL=%q SATELLITE_SYNC_PLAN_SYNC_DATE=%q' \
+  # Forward non-secret sync policy settings explicitly. SSH does not inherit
+  # arbitrary caller environment variables, so a host-side opt-out or bounded
+  # requirements policy must be carried to the guest rather than silently
+  # falling back to the guest defaults.
+  printf -v remote_env 'SAT_ORG=%q SATELLITE_SYNC_PLAN_NAME=%q SATELLITE_SYNC_PLAN_INTERVAL=%q SATELLITE_SYNC_PLAN_SYNC_DATE=%q SATELLITE_FLATPAK_ENABLED=%q SATELLITE_COLLECTIONS_ENABLED=%q SATELLITE_COLLECTIONS_FULL_CATALOG=%q SATELLITE_COLLECTIONS_REQUIREMENTS=%q SATELLITE_COLLECTIONS_DOWNLOAD_CONCURRENCY=%q SATELLITE_CONTENT_SYNC_TIMEOUT_SECONDS=%q' \
     "${SAT_ORG:-}" "${SATELLITE_SYNC_PLAN_NAME:-}" \
-    "${SATELLITE_SYNC_PLAN_INTERVAL:-}" "${SATELLITE_SYNC_PLAN_SYNC_DATE:-}"
+    "${SATELLITE_SYNC_PLAN_INTERVAL:-}" "${SATELLITE_SYNC_PLAN_SYNC_DATE:-}" \
+    "${SATELLITE_FLATPAK_ENABLED:-}" "${SATELLITE_COLLECTIONS_ENABLED:-}" \
+    "${SATELLITE_COLLECTIONS_FULL_CATALOG:-}" "${SATELLITE_COLLECTIONS_REQUIREMENTS:-}" \
+    "${SATELLITE_COLLECTIONS_DOWNLOAD_CONCURRENCY:-}" "${SATELLITE_CONTENT_SYNC_TIMEOUT_SECONDS:-}"
   $SAT_SSH "if [ -f /root/.aap-demo-sync-plan.env ]; then source /root/.aap-demo-sync-plan.env; rm -f /root/.aap-demo-sync-plan.env; fi; $remote_env bash /root/09-content-sync-plan.sh"
 }
 
@@ -939,6 +946,21 @@ _stage_cloud_connector() {
 
 main() {
   local install_state=unreachable ssh_rc=0 registration_reconciled=false
+  if [ "${1:-}" = --sync-plan-only ] && [ "$#" -eq 1 ]; then
+    _sat_ssh_ready || ssh_rc=$?
+    if [ "$ssh_rc" -eq 2 ]; then
+      _sat_ssh_trust_error
+      return 1
+    fi
+    if [ "$ssh_rc" -ne 0 ]; then
+      _err "Satellite SSH is not ready; refusing sync-plan-only recovery"
+      return 1
+    fi
+    workflow_begin satellite || return 1
+    workflow_phase sync-plan _stage_sync_plan || return 1
+    workflow_finish
+    return $?
+  fi
   if [ "${1:-}" = --cloud-connector-only ] && [ "$#" -eq 1 ]; then
     workflow_begin satellite-cloud-connector || return 1
     workflow_phase cloud-connector _stage_cloud_connector || return 1
@@ -953,7 +975,7 @@ main() {
     return $?
   fi
   if [ "$#" -ne 0 ]; then
-    _err "Usage: build-and-configure.sh [--manifest-only|--cloud-connector-only]"
+    _err "Usage: build-and-configure.sh [--sync-plan-only|--manifest-only|--cloud-connector-only]"
     return 1
   fi
   workflow_begin satellite || return 1
