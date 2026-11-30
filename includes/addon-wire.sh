@@ -834,13 +834,17 @@ wire_apd_satellite() {
   # shellcheck source=../addons/product-demo-satellite/lib.sh
   source "${REPO_ROOT}/addons/product-demo-satellite/lib.sh"
   apd_satellite_is_lab || return 0
+  # Resolve both project homes before inspecting the template.  The APD import
+  # owns the original template, while the completed lab deliberately moves its
+  # setup template to the bootstrap project so the local overlay remains
+  # available after an SCM sync.
+  apd_resolve_domain_install_ids || return 1
+  apd_stage_satellite_lab_playbooks || return 1
   local template
-  template=$(apd_satellite_template "SETUP | Satellite") || return 1
+  template=$(apd_satellite_template "SETUP | Satellite" "$APD_SATELLITE_PROJECT_ID" "$APD_PROJECT_ID") || return 1
   [ "$(jq -r '.playbook' <<<"$template")" = setup-satellite-lab.yml ] || return 0
   wire_log "Reconciling Satellite lab credentials, Fleet registration and inventory..."
-  apd_resolve_domain_install_ids || return 1
   apd_discover_satellite_lab || return 1
-  apd_stage_satellite_lab_playbooks || return 1
   apd_wire_satellite_credentials || return 1
   apd_configure_satellite_lab_templates || return 1
   apd_register_satellite_lab_fleet || return 1

@@ -88,6 +88,16 @@ if apd_satellite_template 'SETUP | Satellite' >/dev/null 2>&1; then
 fi
 echo "PASS: Satellite template resolver rejects ambiguous matches"
 
+wire_block=$(sed -n '/^wire_apd_satellite()/,/^wire_apd_openshift()/p' "$REPO_ROOT/includes/addon-wire.sh")
+if grep -Fq 'apd_resolve_domain_install_ids || return 1' <<<"$wire_block" \
+  && grep -Fq 'apd_stage_satellite_lab_playbooks || return 1' <<<"$wire_block" \
+  && grep -Fq 'apd_satellite_template "SETUP | Satellite" "$APD_SATELLITE_PROJECT_ID" "$APD_PROJECT_ID"' <<<"$wire_block"; then
+  echo "PASS: post-install Satellite wiring resolves its canonical and overlay projects"
+else
+  echo "FAIL: post-install Satellite wiring must not use an unscoped template lookup" >&2
+  exit 1
+fi
+
 configure_block=$(sed -n '/^apd_configure_satellite_lab_templates()/,/^apd_sync_satellite_lab_inventory()/p' "$satellite_lib")
 if grep -Fq -- '--argjson bootstrap "$APD_PROJECT_ID"' <<<"$configure_block" \
   && grep -Fq '{project: $bootstrap, execution_environment: $ee, playbook: "setup-satellite-lab.yml"' <<<"$configure_block" \
