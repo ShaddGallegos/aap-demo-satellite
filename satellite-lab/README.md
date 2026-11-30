@@ -235,8 +235,8 @@ The same stage creates a `RHEL_Flatpak` remote for
 repository into the dedicated `aap-demo-flatpak` product, and synchronizes it.
 It also creates the `Red Hat Ansible Collections` repository in the
 `aap-demo-ansible-collections` product. By default it mirrors only the
-collections used by this demo: `redhat.satellite`, `theforeman.foreman`, and
-`community.general`. This avoids a multi-hour, multi-gigabyte complete
+collection used by this demo: `redhat.satellite`. This avoids a multi-hour,
+multi-gigabyte complete
 Automation Hub catalog transfer on the constrained local Satellite VM.
 Satellite needs the Automation Hub offline token for the collection remote;
 aap-demo transfers the Vault-backed `ah_offline_token` only to configure the
@@ -250,6 +250,11 @@ serialized by default (`SATELLITE_COLLECTIONS_DOWNLOAD_CONCURRENCY=1`) to avoid
 concurrent offline-token exchanges starving a Pulp worker. Increase it only
 after a successful initial sync; Satellite accepts values from `1` through
 `19`.
+
+The optional `theforeman.foreman` dynamic-inventory plugin is not available
+from this Red Hat Automation Hub endpoint. Supply it through the separately
+configured content source for the AAP execution environment that uses it; do
+not add it to the Satellite mirror requirements.
 Red Hat Flatpak mirroring first reuses the Vault-backed CDN/Customer Portal
 pair (`aap_demo.redhat.cdn_username` and `aap_demo.redhat.cdn_password`) that
 the installer already collects. If Red Hat rejects that pair for the Flatpak

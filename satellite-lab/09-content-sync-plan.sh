@@ -21,11 +21,14 @@ COLLECTIONS_URL="${SATELLITE_COLLECTIONS_URL:-https://console.redhat.com/api/aut
 COLLECTIONS_AUTH_URL="${SATELLITE_COLLECTIONS_AUTH_URL:-https://sso.redhat.com/auth/realms/redhat-external/protocol/openid-connect/token}"
 # A complete Automation Hub catalog contains thousands of collection versions
 # and is not a safe default for the constrained local Satellite VM. Mirror the
-# collections used by the Satellite demo instead. An operator who has sized
-# storage and accepted the long transfer can explicitly opt in to the complete
-# catalog with SATELLITE_COLLECTIONS_FULL_CATALOG=true.
+# collection used by the Satellite demo instead. The optional
+# theforeman.foreman inventory plugin is not published by this Automation Hub
+# endpoint; install it in the appropriate AAP execution environment through
+# its separately configured content source. An operator who has sized storage
+# and accepted the long transfer can explicitly opt in to the complete catalog
+# with SATELLITE_COLLECTIONS_FULL_CATALOG=true.
 COLLECTIONS_FULL_CATALOG="${SATELLITE_COLLECTIONS_FULL_CATALOG:-false}"
-COLLECTIONS_DEFAULT_REQUIREMENTS=$'---\ncollections:\n  - name: redhat.satellite\n  - name: theforeman.foreman\n  - name: community.general'
+COLLECTIONS_DEFAULT_REQUIREMENTS=$'---\ncollections:\n  - name: redhat.satellite'
 COLLECTIONS_REQUIREMENTS="${SATELLITE_COLLECTIONS_REQUIREMENTS:-$COLLECTIONS_DEFAULT_REQUIREMENTS}"
 CONTENT_SYNC_TIMEOUT_SECONDS="${SATELLITE_CONTENT_SYNC_TIMEOUT_SECONDS:-5400}"
 # The Automation Hub offline-token exchange is reliable when the first catalog
