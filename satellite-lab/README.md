@@ -287,6 +287,21 @@ for the target host version. Fleet registration refreshes package and enabled
 repository facts so Errata reporting can populate after the Satellite receives
 the update.
 
+### Enabled Satellite capabilities
+
+The lab reconciles the following owned capabilities on each normal Satellite
+run: RHEL content views and lifecycle environments, activation keys, a bounded
+sync plan, the local Libvirt compute resource, DNS/DHCP/TFTP/HTTPBoot,
+Discovery, remote execution, Ansible role import, Cloud Connector/Insights,
+installation media, and the OpenSCAP baseline above.
+
+These capabilities have different effects. Content and inventory reconciliation
+are safe to repeat; provisioning, Discovery auto-provisioning, remote jobs,
+and compliance-policy assignment are deliberately not launched automatically.
+The optional Platform Patch Labs integration can additionally create an owned
+custom file/RPM catalog only after its profile explicitly enables Satellite and
+the operator runs `aap-demo patch-lab prepare FILE --apply`.
+
 The manifest is an exception to stage skipping: unless you supply `MANIFEST`,
 it is refreshed and imported even when a cached file or configured content
 already exists. For an installed server, `aap-demo create --full-demo --satellite`

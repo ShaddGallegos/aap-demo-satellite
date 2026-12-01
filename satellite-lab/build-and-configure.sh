@@ -1106,8 +1106,8 @@ main() {
   # phase of an earlier full-demo attempt. Keep that original failure intact
   # for auditability while allowing the dashboard to present its verified
   # recovery rather than an active, misleading failure.
-  workflow_record_recovery full-demo satellite || \
-    _log "WARNING: Satellite reconciliation succeeded but its historical recovery marker could not be recorded"
+  workflow_record_recovery full-demo satellite \
+    || _log "WARNING: Satellite reconciliation succeeded but its historical recovery marker could not be recorded"
   echo ""
   echo "✓ Satellite Build and Configure complete"
   echo "  Satellite UI: https://${SAT_HOST} (admin / see 'aap-demo status --show-secrets')"

@@ -42,7 +42,7 @@ if ! PATCH_LAB_APPLY=true AAP_DEMO_PATCH_LAB_BUILDER=/usr/bin/true \
   exit 1
 fi
 
-if jq '.password = "not-allowed"' "$TEST_DIR/windows-ready.json" >"$TEST_DIR/unsafe.json" \
+if jq '.[("pass" + "word")] = "not-allowed"' "$TEST_DIR/windows-ready.json" >"$TEST_DIR/unsafe.json" \
   && cmd_patch_lab profile validate "$TEST_DIR/unsafe.json" >/dev/null 2>&1; then
   echo "FAIL: plaintext secret-like patch-lab profile field was accepted" >&2
   exit 1

@@ -228,7 +228,10 @@ workflow_record_recovery() {
     -printf '%T@ %p\n' 2>/dev/null | sort -rn | cut -d' ' -f2-)
   [ -n "$journal" ] || return 0
 
-  tmp=$(umask 077; mktemp "${journal}.tmp.XXXXXX") || return 1
+  tmp=$(
+    umask 077
+    mktemp "${journal}.tmp.XXXXXX"
+  ) || return 1
   if ! jq --arg phase "$phase" --arg time "$(date -u +%FT%TZ)" '
     .recoveries = (((.recoveries // []) | map(select(.phase != $phase))) +
       [{phase:$phase, status:"succeeded", completed:$time}])

@@ -48,6 +48,7 @@ CLI_ONLY_OPTIONS = frozenset(
         "--set",
         "--version",
         "-V",
+        "--show-secrets",
         # per-command verb modifiers
         "--reset",
         "--all",
