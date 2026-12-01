@@ -170,6 +170,7 @@ REDACT=false
 SYSTEM_INFO_OUTPUT=""
 DASHBOARD_NO_OPEN=false
 MAINTENANCE_APPLY=false
+PATCH_LAB_APPLY=false
 MAINTENANCE_RECONFIGURE=false
 # Deliberately undocumented factory-reset path. It is accepted only by the
 # maintenance uninstall dispatcher and has its own confirmation in that helper.
@@ -397,7 +398,11 @@ for arg in "$@"; do
       EXTRA_ARGS+=("$arg")
       ;;
     --apply)
-      MAINTENANCE_APPLY=true
+      if [ "$COMMAND" = patch-lab ]; then
+        PATCH_LAB_APPLY=true
+      else
+        MAINTENANCE_APPLY=true
+      fi
       ;;
     --reconfigure)
       MAINTENANCE_RECONFIGURE=true
@@ -537,6 +542,14 @@ if [ "$FULL_DEMO_GITEA" = true ] && ! {
 fi
 if [ "$MAINTENANCE_APPLY" = true ] && [ "$COMMAND" != maintenance ] && [ "$COMMAND" != gpu ]; then
   echo "ERROR: --apply is supported only by maintenance and gpu" >&2
+  exit 1
+fi
+if [ "$PATCH_LAB_APPLY" = true ] && [ "$COMMAND" != patch-lab ]; then
+  echo "ERROR: --apply is supported only by maintenance, gpu, and patch-lab prepare" >&2
+  exit 1
+fi
+if [ "$PATCH_LAB_APPLY" = true ] && [ "${EXTRA_ARGS[0]:-}" != prepare ]; then
+  echo "ERROR: --apply is supported only by patch-lab prepare" >&2
   exit 1
 fi
 if [ "$MAINTENANCE_RECONFIGURE" = true ] && [ "$COMMAND" != maintenance ] && [ "$COMMAND" != reports ]; then
@@ -3762,7 +3775,8 @@ if [ "$COMMAND" = reports ]; then
   fi
 fi
 
-if aap_demo_command_requires_lock "$COMMAND" \
+if { aap_demo_command_requires_lock "$COMMAND" \
+  || { [ "$COMMAND" = patch-lab ] && [ "$PATCH_LAB_APPLY" = true ]; }; } \
   && [ "$_ENABLE_HELP" != true ] \
   && ! { [ "$COMMAND" = maintenance ] \
     && [ "${EXTRA_ARGS[0]:-}" = uninstall ] \

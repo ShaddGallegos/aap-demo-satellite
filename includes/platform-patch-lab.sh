@@ -5,6 +5,7 @@
 
 if [ -n "${_AAP_DEMO_PLATFORM_PATCH_LAB_LOADED:-}" ]; then return 0; fi
 _AAP_DEMO_PLATFORM_PATCH_LAB_LOADED=1
+_AAP_DEMO_PATCH_LAB_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 _aap_demo_patch_lab_usage() {
   cat <<'EOF'
@@ -14,12 +15,17 @@ Usage:
   aap-demo patch-lab profile init PLATFORM FILE [--force]
   aap-demo patch-lab profile validate FILE
   aap-demo patch-lab plan PLATFORM
+  aap-demo patch-lab prepare FILE --apply
 
 Platforms: windows, oracle-linux, ubuntu, suse
 
 All patch-lab commands are local-only planning commands. They never install a
 WSUS server, create a VM, download vendor content, contact a target, or read a
 credential. Profiles store encrypted-Vault credential references, never secret values.
+
+prepare is the sole mutating action. It creates an explicitly enabled,
+idempotent Satellite custom-product/repository catalog through Hammer. It never
+synchronizes third-party content, installs an OS, changes a target, or reads a secret.
 
 Guide: docs/platform-patch-labs.md
 EOF
@@ -67,6 +73,13 @@ _aap_demo_patch_lab_template() {
       credential_ref: "aap_demo.patch_labs.REPLACE_ME",
       update_authority: $authority,
       connection: $connection,
+      satellite: {
+        enabled: false,
+        organization: "Demo Org",
+        location: "Lab",
+        product: ("AAP Demo " + $platform + " Content"),
+        repository: ("aap-demo-" + $platform + "-catalog")
+      },
       approvals: {content_source_reviewed: false, maintenance_window_approved: false}
     }
   '
@@ -84,6 +97,12 @@ _aap_demo_patch_lab_profile_safe() {
     (.credential_ref | type == "string" and test("^(aap_demo\\.|external:)")) and
     (.inventory_ref | type == "string" and test("^(aap_demo\\.|external:)")) and
     (.connection.ca_bundle_ref | type == "string") and
+    (.satellite | type == "object") and
+    (.satellite.enabled | type == "boolean") and
+    (.satellite.organization | type == "string") and
+    (.satellite.location | type == "string") and
+    (.satellite.product | type == "string") and
+    (.satellite.repository | type == "string") and
     (.approvals.content_source_reviewed | type == "boolean") and
     (.approvals.maintenance_window_approved | type == "boolean")
   ' "$file" >/dev/null
@@ -216,6 +235,43 @@ Then review it and run:
 EOF
 }
 
+_aap_demo_patch_lab_satellite_ready() {
+  local file="$1" problems
+  problems=$(jq -r '
+    def unresolved: . == null or . == "" or (type == "string" and test("REPLACE_(ME|WITH)"));
+    [
+      (if .satellite.enabled != true then "satellite.enabled (set true only after review)" else empty end),
+      (if (.satellite.organization | unresolved) then "satellite.organization" else empty end),
+      (if (.satellite.location | unresolved) then "satellite.location" else empty end),
+      (if (.satellite.product | unresolved) then "satellite.product" else empty end),
+      (if (.satellite.repository | unresolved) then "satellite.repository" else empty end)
+    ] | .[]
+  ' "$file") || return 1
+  if [ -n "$problems" ]; then
+    _err "Satellite catalog preparation is not enabled or complete:"
+    while IFS= read -r problem; do
+      printf '  - %s\n' "$problem" >&2
+    done <<<"$problems"
+    return 1
+  fi
+}
+
+_aap_demo_patch_lab_prepare() {
+  local file="$1" builder
+  _aap_demo_patch_lab_profile_validate "$file" || return 1
+  _aap_demo_patch_lab_satellite_ready "$file" || return 1
+  [ "${PATCH_LAB_APPLY:-false}" = true ] || {
+    _err "Refusing to change Satellite without --apply. Review the profile, then run: aap-demo patch-lab prepare $file --apply"
+    return 2
+  }
+  builder="${AAP_DEMO_PATCH_LAB_BUILDER:-${_AAP_DEMO_PATCH_LAB_ROOT}/satellite-lab/build-and-configure.sh}"
+  [ -x "$builder" ] || {
+    _err "Satellite platform-content reconciler is not executable: $builder"
+    return 1
+  }
+  "$builder" --platform-content "$file"
+}
+
 cmd_patch_lab() {
   local action="${1:-list}" platform="${2:-}" file="${3:-}" force="${4:-}"
   case "$action" in
@@ -271,6 +327,14 @@ cmd_patch_lab() {
         return 2
       }
       _aap_demo_patch_lab_plan "$platform"
+      ;;
+    prepare)
+      file="$platform"
+      [ -n "$file" ] || {
+        _aap_demo_patch_lab_usage >&2
+        return 2
+      }
+      _aap_demo_patch_lab_prepare "$file"
       ;;
     *)
       _aap_demo_patch_lab_usage >&2

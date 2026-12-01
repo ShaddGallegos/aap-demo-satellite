@@ -251,8 +251,11 @@ Notes
   patch-lab list | requirements PLATFORM | plan PLATFORM
   patch-lab profile init PLATFORM FILE [--force]
   patch-lab profile validate FILE
+  patch-lab prepare FILE --apply
                       Review an opt-in cross-platform patch plan. It never creates
-                      WSUS, a VM, a vendor repository, an AAP record, or a target.
+                      WSUS, a VM, an AAP record, or a target. Prepare creates only
+                      an explicitly enabled Satellite custom content catalog; it
+                      never synchronizes content or provisions a machine.
                       Guide: docs/platform-patch-labs.md
   Cloud topology diagrams (AWS, GCP, Azure, VMware):
                         docs/cloud-provider-profiles.md

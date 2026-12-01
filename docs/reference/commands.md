@@ -37,6 +37,7 @@ still run with [the older command](../guides/older-command.md).
 | `cloud preflight FILE [--aws-profile NAME\|--gcloud-configuration NAME]` | Run explicit read-only AWS, GCP, Azure, or VMware identity and infrastructure checks. VMware requires externally supplied `govc` access, verified TLS, and a pinned vCenter certificate fingerprint. It never creates or changes provider resources. |
 | `patch-lab list` / `patch-lab plan PLATFORM` | List or explain the optional Windows, Oracle Linux, Ubuntu, and SUSE patch labs. These commands are local-only and never provision a WSUS server, VM, vendor repository, inventory, credential, or target. |
 | `patch-lab profile init PLATFORM FILE` / `patch-lab profile validate FILE` | Create or validate a mode-0600 reference-only patch plan. Profiles reject plaintext secret-like fields and require Vault references. See [Platform Patch Labs](../platform-patch-labs.md). |
+| `patch-lab prepare FILE --apply` | After the profile explicitly enables Satellite, reconcile only its owned custom product/repository catalog through Hammer. It does not synchronize content, publish a Content View, create WSUS/APT infrastructure, or provision a host. |
 | `reports generate` / `reports send` | Generate a styled weekly HTML/text report, or additionally capture it as a local `.eml` message. Neither sends network email. |
 | `repair` | Fix the usual breakage after the laptop sleeps. |
 | `must-gather` | Collect logs into a folder. An optional path picks the folder. |

@@ -96,6 +96,18 @@ fi
 
 echo "PASS: patch-lab planning remains a local command"
 
+if output=$(HOME="$test_home" QUIET=true "$AAP_DEMO_SH" patch-lab prepare "$test_home/missing.json" --apply 2>&1); then
+  echo "FAIL: patch-lab prepare accepted a missing profile"
+  exit 1
+fi
+if ! grep -Fq 'Patch-lab profile does not exist' <<<"$output"; then
+  echo "FAIL: patch-lab prepare did not preserve its profile path"
+  echo "$output"
+  exit 1
+fi
+
+echo "PASS: patch-lab prepare requires an explicit profile"
+
 if output=$(HOME="$test_home" QUIET=true "$AAP_DEMO_SH" cloud preflight "$test_home/missing.json" 2>&1); then
   echo "FAIL: cloud preflight accepted a missing profile"
   exit 1
@@ -222,6 +234,7 @@ for text in \
   "steward [scan|report] [--output FILE]" \
   "reports [generate|send] [--reconfigure]" \
   "patch-lab list | requirements PLATFORM | plan PLATFORM" \
+  "patch-lab prepare FILE --apply" \
   "dashboard [--no-open]" \
   "create --full-demo" \
   "create --lightwell" \

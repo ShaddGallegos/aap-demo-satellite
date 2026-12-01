@@ -26,6 +26,12 @@ central place to record the lab, publish approved generic artifacts, and host
 customer-curated custom RPM content. AAP can use a Satellite inventory and
 credential to orchestrate every selected platform.
 
+The local Satellite build already enables the Foreman-side lab primitives for
+DHCP, DNS, TFTP, HTTPBoot, Discovery, remote execution, Ansible, and Libvirt
+compute management. Patch Labs does not inject an untracked Foreman plugin or
+change Satellite internals. Its explicit prepare path uses the installed
+Hammer interface to create only an owned custom product and repository.
+
 That does **not** make Satellite a replacement for every vendor's update
 service:
 
@@ -77,6 +83,29 @@ aap-demo patch-lab profile validate ~/.aap-demo/patch-labs/windows.json
 The created JSON file is mode `0600`. It is a reviewable plan containing
 inventory and encrypted-Vault *references*, not credential values. It rejects
 secret-like fields such as `password`, `token`, and `private_key`.
+
+### Create an opt-in Satellite catalog
+
+After reviewing the profile, set `satellite.enabled` to `true` and confirm the
+organization, location, product, and repository names belong to this lab. Then
+run this separate, explicit action:
+
+```bash
+aap-demo patch-lab prepare ~/.aap-demo/patch-labs/windows.json --apply
+```
+
+It reconciles an owned Satellite custom product and repository through Hammer:
+
+- Windows and Ubuntu receive a **file** repository for approved ISO/WIM media,
+  unattended configuration, drivers, and application artifacts.
+- Oracle Linux and SUSE can select `satellite-custom-rpm` for a **yum**
+  repository backed by an explicit HTTPS upstream.
+
+It does not synchronize a repository, publish a Content View, configure WSUS
+or APT, bypass a GPG/CA check, or provision a host. Those are separate,
+customer-approved lifecycle actions. Satellite documents custom file content
+as an HTTP/HTTPS artifact distribution mechanism and custom RPM products as a
+separate content type; neither changes the Windows Update or APT protocols.
 
 Store the corresponding secret values in the project Vault, not in that plan:
 

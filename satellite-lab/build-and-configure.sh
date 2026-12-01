@@ -989,8 +989,35 @@ _stage_cloud_connector() {
   $SAT_SSH 'bash /root/configure-cloud-connector.sh'
 }
 
+_stage_platform_content_catalog() {
+  local profile="$1" remote_profile="/root/.aap-demo-platform-content-profile.json"
+  [ -r "$profile" ] || {
+    _err "Patch-lab profile is not readable: $profile"
+    return 1
+  }
+  _log "▸ Stage: reconcile opt-in Foreman/Satellite platform content catalog"
+  $SAT_SCP "$profile" "root@${SAT_IP}:${remote_profile}.new" || return 1
+  $SAT_SCP "${SCRIPT_DIR}/12-platform-content-catalog.sh" "root@${SAT_IP}:/root/" || return 1
+  $SAT_SSH "install -m 600 '${remote_profile}.new' '$remote_profile' && rm -f '${remote_profile}.new' && bash /root/12-platform-content-catalog.sh '$remote_profile'"
+}
+
 main() {
   local install_state=unreachable ssh_rc=0 registration_reconciled=false
+  if [ "${1:-}" = --platform-content ] && [ "$#" -eq 2 ]; then
+    _sat_ssh_ready || ssh_rc=$?
+    if [ "$ssh_rc" -eq 2 ]; then
+      _sat_ssh_trust_error
+      return 1
+    fi
+    if [ "$ssh_rc" -ne 0 ]; then
+      _err "Satellite SSH is not ready; refusing platform-content reconciliation"
+      return 1
+    fi
+    workflow_begin satellite-platform-content || return 1
+    workflow_phase platform-content _stage_platform_content_catalog "$2" || return 1
+    workflow_finish
+    return $?
+  fi
   if [ "${1:-}" = --sync-plan-only ] && [ "$#" -eq 1 ]; then
     _sat_ssh_ready || ssh_rc=$?
     if [ "$ssh_rc" -eq 2 ]; then
@@ -1020,7 +1047,7 @@ main() {
     return $?
   fi
   if [ "$#" -ne 0 ]; then
-    _err "Usage: build-and-configure.sh [--sync-plan-only|--manifest-only|--cloud-connector-only]"
+    _err "Usage: build-and-configure.sh [--sync-plan-only|--manifest-only|--cloud-connector-only|--platform-content PROFILE]"
     return 1
   fi
   workflow_begin satellite || return 1

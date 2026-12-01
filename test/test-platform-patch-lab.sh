@@ -31,6 +31,17 @@ done
 cmd_patch_lab profile init windows "$TEST_DIR/owner-only/windows.json" >/dev/null
 test "$(stat -c '%a' "$TEST_DIR/owner-only")" = 700
 
+jq '.satellite.enabled = true' "$TEST_DIR/oracle-linux-ready.json" >"$TEST_DIR/oracle-satellite-enabled.json"
+if cmd_patch_lab prepare "$TEST_DIR/oracle-satellite-enabled.json" >/dev/null 2>&1; then
+  echo "FAIL: Satellite catalog preparation ran without --apply" >&2
+  exit 1
+fi
+if ! PATCH_LAB_APPLY=true AAP_DEMO_PATCH_LAB_BUILDER=/usr/bin/true \
+  cmd_patch_lab prepare "$TEST_DIR/oracle-satellite-enabled.json" >/dev/null; then
+  echo "FAIL: explicit Satellite catalog preparation did not delegate to its reconciler" >&2
+  exit 1
+fi
+
 if jq '.password = "not-allowed"' "$TEST_DIR/windows-ready.json" >"$TEST_DIR/unsafe.json" \
   && cmd_patch_lab profile validate "$TEST_DIR/unsafe.json" >/dev/null 2>&1; then
   echo "FAIL: plaintext secret-like patch-lab profile field was accepted" >&2
