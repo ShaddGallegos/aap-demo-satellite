@@ -32,6 +32,8 @@
             aria-controls="demos-view" aria-pressed="false">Demos</button>
           <button class="filter-button" type="button" data-view="howto"
             aria-controls="howto-view" aria-pressed="false">How To</button>
+          <button class="filter-button" type="button" data-view="patch-labs"
+            aria-controls="patch-labs-view" aria-pressed="false">Patch Labs</button>
           <button class="filter-button" type="button" data-view="readiness"
             aria-controls="readiness-view" aria-pressed="false">Demo readiness</button>
           <button class="filter-button" type="button" data-view="addons"
@@ -135,6 +137,18 @@
           </div>
           <nav id="workbook-menu" class="category-filter" aria-label="Workbook selection"></nav>
           <article id="workbook-content" class="workbook-content" aria-live="polite"></article>
+        </section>
+
+        <section id="patch-labs-view" data-view-panel="patch-labs" class="howto-panel panel" hidden aria-labelledby="patch-labs-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">OPT-IN CROSS-PLATFORM PATCHING</p>
+              <h2 id="patch-labs-heading">Platform Patch Labs</h2>
+              <p class="muted">Select a learning plan. Selection is local and informational: it never creates WSUS, a VM, vendor content, a credential, or a target.</p>
+            </div>
+          </div>
+          <nav id="patch-lab-menu" class="category-filter" aria-label="Platform Patch Lab selection"></nav>
+          <article id="patch-lab-content" class="workbook-content" aria-live="polite"></article>
         </section>
 
         <section id="readiness-view" data-view-panel="readiness" class="panel" hidden aria-labelledby="readiness-heading">

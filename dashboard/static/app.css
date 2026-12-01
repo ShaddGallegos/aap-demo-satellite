@@ -248,6 +248,10 @@ p {
 .workbook-content ol, .workbook-content ul { margin: 0; padding-left: 24px; }
 .workbook-content li + li { margin-top: 9px; }
 .glossary-grid, .demo-map-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin: 20px 0; }
+.patch-lab-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin: 20px 0; }
+.patch-lab-grid section, .patch-lab-caveat { padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: rgb(255 255 255 / 3%); }
+.patch-lab-grid h4, .patch-lab-caveat h4 { margin: 0 0 8px; color: var(--text); }
+.patch-lab-caveat { border-left: 3px solid var(--yellow); }
 .glossary-entry, .demo-map { padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: rgb(255 255 255 / 3%); }
 .glossary-entry h4, .demo-map h4 { margin: 0 0 8px; color: var(--text); }
 .glossary-entry dl { margin: 0; }

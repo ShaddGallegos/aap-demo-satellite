@@ -7,6 +7,7 @@ const state = {
   activeView: "overview",
   activeDemo: "lightwell",
   activeWorkbook: "getting-started",
+  activePatchLab: "windows",
   polling: null,
   dismissedOperationId: null,
   dismissTimer: null,
@@ -33,6 +34,8 @@ const elements = {
   viewMenu: document.querySelector("#view-menu"),
   workbookMenu: document.querySelector("#workbook-menu"),
   workbookContent: document.querySelector("#workbook-content"),
+  patchLabMenu: document.querySelector("#patch-lab-menu"),
+  patchLabContent: document.querySelector("#patch-lab-content"),
   capacityGrid: document.querySelector("#capacity-grid"),
   capacityMessage: document.querySelector("#capacity-message"),
   capacityPanel: document.querySelector("#capacity-panel"),
@@ -274,7 +277,7 @@ function renderCategories(addons) {
 }
 
 function selectView(view) {
-  if (!["overview", "demos", "howto", "readiness", "addons", "access", "mail"].includes(view)) {
+  if (!["overview", "demos", "howto", "patch-labs", "readiness", "addons", "access", "mail"].includes(view)) {
     return;
   }
   state.activeView = view;
@@ -393,6 +396,24 @@ function renderWorkbooks() {
     return;
   }
   elements.workbookContent.innerHTML = `<h3>${escapeHtml(workbook.title)}</h3><section><h4>Synopsis</h4><p>${escapeHtml(workbook.synopsis)}</p></section><section><h4>Line-by-line how to</h4><ol>${workbook.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol></section><section><h4>Caveats and notes</h4><ul>${workbook.caveats.map((note) => `<li>${escapeHtml(note)}</li>`).join("")}</ul></section><section><h4>What to look for</h4><ul>${workbook.lookFor.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></section><p class="muted">Workbook guidance is informational. Use native AAP, AO, Gitea, Satellite, or cloud controls for any launch or approval.</p>`;
+}
+
+const patchLabs = [
+  {id: "windows", title: "Windows Server", authority: "Microsoft Update by default; existing customer WSUS is optional.", transport: "AAP PSRP over TLS with a trusted CA.", satellite: "Satellite can catalog approved Windows installers and artifacts, but it is not a WSUS service.", next: "aap-demo patch-lab plan windows", caveat: "Do not create a new WSUS server automatically. It needs customer-owned licensing, policy, storage, classifications, upstream/TLS design, and an approval boundary."},
+  {id: "oracle-linux", title: "Oracle Linux", authority: "Customer-approved Oracle Linux Yum source.", transport: "AAP SSH with a least-privilege automation account.", satellite: "Experimental: Satellite can relay customer-curated custom RPM content. Preserve GPG checking and the exact OS release.", next: "aap-demo patch-lab plan oracle-linux", caveat: "A custom RPM relay does not replace Oracle entitlement or repository terms."},
+  {id: "ubuntu", title: "Ubuntu", authority: "Customer APT mirror or Canonical Landscape.", transport: "AAP SSH with a least-privilege automation account.", satellite: "Satellite may catalog related artifacts, but it is not the APT repository authority.", next: "aap-demo patch-lab plan ubuntu", caveat: "Keep APT archive signing, release/pocket selection, and reboot policy explicit."},
+  {id: "suse", title: "SUSE Linux Enterprise", authority: "SCC/RMT or SUSE Manager.", transport: "AAP SSH with a least-privilege automation account.", satellite: "Experimental: Satellite can relay customer-curated custom RPM content when repository metadata and signing are supplied.", next: "aap-demo patch-lab plan suse", caveat: "Use zypper patch for patch-only work and do not bypass subscription or signing controls."},
+];
+
+function renderPatchLabs() {
+  if (!patchLabs.some((lab) => lab.id === state.activePatchLab)) state.activePatchLab = patchLabs[0].id;
+  elements.patchLabMenu.innerHTML = patchLabs.map((lab) => `<button class="filter-button ${lab.id === state.activePatchLab ? "active" : ""}" type="button" data-patch-lab="${escapeHtml(lab.id)}" aria-pressed="${lab.id === state.activePatchLab}">${escapeHtml(lab.title)}</button>`).join("");
+  elements.patchLabMenu.querySelectorAll("button[data-patch-lab]").forEach((button) => button.addEventListener("click", () => {
+    state.activePatchLab = button.dataset.patchLab;
+    renderPatchLabs();
+  }));
+  const lab = patchLabs.find((item) => item.id === state.activePatchLab);
+  elements.patchLabContent.innerHTML = `<h3>${escapeHtml(lab.title)} patch lab</h3><div class="patch-lab-grid"><section><h4>Content authority</h4><p>${escapeHtml(lab.authority)}</p></section><section><h4>Secure connection</h4><p>${escapeHtml(lab.transport)}</p></section><section><h4>Satellite relationship</h4><p>${escapeHtml(lab.satellite)}</p></section><section><h4>Plan it first</h4><p><code>${escapeHtml(lab.next)}</code></p><p class="muted">Create a private, reference-only plan: <code>aap-demo patch-lab profile init ${escapeHtml(lab.id)} ~/.aap-demo/patch-labs/${escapeHtml(lab.id)}.json</code></p></section></div><section class="patch-lab-caveat"><h4>Boundary</h4><p>${escapeHtml(lab.caveat)}</p><p>Secrets belong in the encrypted Vault at <code>~/.ansible/conf/env.yml</code>, never in the dashboard, profile, survey, or Git repository.</p></section><p class="muted">Read <code>docs/platform-patch-labs.md</code> before any future prepare or execution step. Selection does not change the lab.</p>`;
 }
 
 function renderReadiness(payload) {
@@ -957,6 +978,7 @@ async function initialize() {
         method: "POST", body: JSON.stringify({capture_enabled: captureEnabled}),
       });
     }
+    renderPatchLabs();
     await refresh();
     if (state.payload?.operation?.status === "running") {
       startOperationPolling();

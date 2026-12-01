@@ -51,6 +51,8 @@ The [project home page](../README.md) is the short start. These pages are the re
   readiness profiles for AWS, Azure, GCP, and vSphere; no provider actions.
 - [Environment blueprints](environment-blueprints.md) - Reviewable local platform
   plans that compose create profiles, optional add-ons, ownership, and safeguards.
+- [Platform Patch Labs](platform-patch-labs.md) - Opt-in, reference-only plans
+  for Windows, Oracle Linux, Ubuntu, and SUSE patch demonstrations.
 - [Demo system map](demo-systems.md) - Synopses and connection diagrams for the
   learning scenarios.
 - [Lightwell CI/CD simulation](../addons/lightwell/README.md) -

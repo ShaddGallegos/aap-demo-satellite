@@ -87,6 +87,15 @@ fi
 
 echo "PASS: cloud planning help is a local command"
 
+if ! output=$(HOME="$test_home" QUIET=true "$AAP_DEMO_SH" patch-lab plan windows 2>&1) \
+  || ! grep -Fq 'PLAN ONLY: no update authority' <<<"$output"; then
+  echo "FAIL: patch-lab plan should be a local, non-mutating command"
+  echo "$output"
+  exit 1
+fi
+
+echo "PASS: patch-lab planning remains a local command"
+
 if output=$(HOME="$test_home" QUIET=true "$AAP_DEMO_SH" cloud preflight "$test_home/missing.json" 2>&1); then
   echo "FAIL: cloud preflight accepted a missing profile"
   exit 1
@@ -175,7 +184,7 @@ echo "PASS: structured-output options are validated"
 
 help_output=$(QUIET=true "$AAP_DEMO_SH" --help)
 for command in deploy status readiness watch clean redeploy redeploy-all idle preflight diagnose steward reports support-bundle cloud \
-  must-gather wire config redhat-status update version help create destroy stop start \
+  patch-lab must-gather wire config redhat-status update version help create destroy stop start \
   repair setup ssh kubeconfig system-info dashboard maintenance; do
   if ! grep -Eq "^[[:space:]]+${command}([[:space:]|]|\$)" <<<"$help_output"; then
     echo "FAIL: --help is missing command: $command"
@@ -212,6 +221,7 @@ for text in \
   "system-info [--redact] [--json] [--output FILE]" \
   "steward [scan|report] [--output FILE]" \
   "reports [generate|send] [--reconfigure]" \
+  "patch-lab list | requirements PLATFORM | plan PLATFORM" \
   "dashboard [--no-open]" \
   "create --full-demo" \
   "create --lightwell" \

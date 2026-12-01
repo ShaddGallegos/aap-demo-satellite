@@ -167,6 +167,7 @@ Other
   credentials       Manage the optional offline-token keepalive
   cloud             Plan a private AWS, Azure, GCP, or VMware environment
   environment       Review a declarative local platform environment blueprint
+  patch-lab         Plan an opt-in Windows, Oracle Linux, Ubuntu, or SUSE patch lab
   update            Pull latest code and reinstall
   v2 [args...]      Run the Python v2 CLI (for example: aap-demo v2 deploy)
   version           Show version and build timestamp
@@ -247,6 +248,12 @@ Notes
   environment validate FILE | plan FILE | verify FILE
                       Create and review a non-secret local platform blueprint.
                       These commands never contact infrastructure or apply changes.
+  patch-lab list | requirements PLATFORM | plan PLATFORM
+  patch-lab profile init PLATFORM FILE [--force]
+  patch-lab profile validate FILE
+                      Review an opt-in cross-platform patch plan. It never creates
+                      WSUS, a VM, a vendor repository, an AAP record, or a target.
+                      Guide: docs/platform-patch-labs.md
   Cloud topology diagrams (AWS, GCP, Azure, VMware):
                         docs/cloud-provider-profiles.md
   dashboard [--no-open]
