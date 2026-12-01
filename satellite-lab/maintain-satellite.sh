@@ -22,6 +22,23 @@ satellite_maintenance_target() {
     /usr/share/satellite-maintain/config.yml
 }
 
+# Satellite upgrades are only supported one release at a time. Determine the
+# newest Satellite release actually entitled to this host before attempting an
+# upgrade; repository availability is authoritative, whereas a newer release
+# mentioned in generic documentation is not necessarily available to the lab.
+satellite_latest_entitled_release() {
+  subscription-manager repos --list \
+    | awk '$1 == "Repo" && $2 == "ID:" {print $3}' \
+    | sed -nE 's/^satellite-([0-9]+\.[0-9]+)-for-rhel-.*/\1/p' \
+    | sort -Vu \
+    | tail -n 1
+}
+
+satellite_version_at_or_newer() {
+  local current="$1" candidate="$2"
+  [ "$(printf '%s\n%s\n' "$current" "$candidate" | sort -V | tail -n 1)" = "$current" ]
+}
+
 satellite_backup() {
   # `satellite-maintain` can call this maintenance wrapper repeatedly while it
   # advances adjacent releases. One hypervisor checkpoint covers the whole
@@ -105,7 +122,8 @@ satellite_apply_maintenance() {
 }
 
 satellite_maintenance_main() {
-  local current target next repos repo maintenance_repo rc os_major arch
+  local current target next latest repos repo maintenance_repo rc os_major arch
+  local skip_version_upgrade=false
   rpm -q satellite >/dev/null || return 1
   test -s /etc/foreman-installer/scenarios.d/satellite-answers.yaml \
     && test -s /etc/foreman/settings.yaml || {
@@ -119,6 +137,19 @@ satellite_maintenance_main() {
     printf '%s' "${VERSION_ID%%.*}"
   )
   arch=$(rpm --eval '%{_arch}') || return 1
+  current=$(satellite_release) || return 1
+  latest=$(satellite_latest_entitled_release) || return 1
+  if [ -n "$latest" ]; then
+    if [ "$current" = "$latest" ]; then
+      skip_version_upgrade=true
+      echo "Satellite $current is already the latest entitled release; skipping version upgrade."
+    elif satellite_version_at_or_newer "$current" "$latest"; then
+      echo "ERROR: Installed Satellite $current is newer than the latest entitled release $latest; refusing a downgrade." >&2
+      return 1
+    fi
+  else
+    echo "WARNING: Could not determine the latest entitled Satellite release; upgrade eligibility will be checked one adjacent release at a time." >&2
+  fi
   while :; do
     current=$(satellite_release) || return 1
     target=$(satellite_maintenance_target) || return 1
@@ -162,6 +193,10 @@ satellite_maintenance_main() {
         return "$rc"
         ;;
     esac
+    if [ "$skip_version_upgrade" = true ]; then
+      satellite_reboot_required
+      return $?
+    fi
     repos=$(LC_ALL=C subscription-manager repos --list) || return 1
     repos=$(awk '$1 == "Repo" && $2 == "ID:" {print $3}' <<<"$repos")
     repo="satellite-${next}-for-rhel-${os_major}-${arch}-rpms"

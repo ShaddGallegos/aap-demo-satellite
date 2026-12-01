@@ -121,6 +121,14 @@ satellite_backup 6.17 >"$TEST_DIR/output" 2>&1
 ! grep -q '^backup offline' "$LOG"
 reset_case
 printf 100 >"$TEST_DIR/pending"
+RELEASES=6.17
+satellite_maintenance_main >"$TEST_DIR/output"
+[[ "$(cat "$TEST_DIR/version")" == 6.17.99 ]]
+! grep -q '^upgrade run' "$LOG"
+! grep -q '^dnf .*satellite-maintenance-' "$LOG"
+grep -q 'already the latest entitled release; skipping version upgrade' "$TEST_DIR/output"
+reset_case
+printf 100 >"$TEST_DIR/pending"
 RELEASES="6.18 6.19"
 satellite_maintenance_main >"$TEST_DIR/output"
 [[ "$(cat "$TEST_DIR/version")" == 6.19.0 ]]
