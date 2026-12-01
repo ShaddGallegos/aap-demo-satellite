@@ -1,0 +1,30 @@
+---
+- name: Plan a Windows WinPE recovery without changing infrastructure
+  hosts: localhost
+  gather_facts: false
+  vars:
+    recovery_change_approved: false
+    recovery_change_id: ''
+    recovery_target_id: ''
+    recovery_platform: ''
+    recovery_rollback_reference: ''
+  tasks:
+    - name: Require a fully identified and approved recovery plan
+      ansible.builtin.assert:
+        that:
+          - recovery_change_approved | bool
+          - recovery_change_id | length > 0
+          - recovery_target_id | length > 0
+          - recovery_platform in ['vmware', 'kubevirt']
+          - recovery_rollback_reference | length > 0
+        fail_msg: >-
+          Supply an approved change ID, one exact target, vmware or kubevirt,
+          and a tested rollback reference before proceeding to a provider review.
+
+    - name: Report the approved recovery plan without contacting a provider
+      ansible.builtin.debug:
+        msg: >-
+          Recovery plan accepted for {{ recovery_target_id }} on {{ recovery_platform }}.
+          No ISO generation, upload, media attach, power action, boot-order change,
+          provider connection, or Windows host action is implemented in this playbook.
+      changed_when: false

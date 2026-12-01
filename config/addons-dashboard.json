@@ -208,6 +208,28 @@
    }
   },
   {
+   "id": "windows-operations-lab",
+   "name": "Windows Operations Lab",
+   "category": "Demo content",
+   "description": "Prepare reviewed Windows health, patching, and allow-listed service-recovery assets. Preparation is local-only; changing jobs remain approval-gated and are never imported or launched automatically.",
+   "dependencies": [],
+   "availability": "Explicit preparation acknowledgement, a disposable Windows inventory, Vault-backed AAP custom credential, trusted PSRP/WinRM TLS, and a maintenance window are required before a changing job runs.",
+   "health": {
+    "type": "configured"
+   }
+  },
+  {
+   "id": "windows-winpe-recovery",
+   "name": "Windows WinPE Recovery Lab",
+   "category": "Demo content",
+   "description": "Prepare a recovery preflight, evidence checklist, and post-recovery health check. It creates no WinPE ISO, provider connection, VM action, or Windows host change.",
+   "dependencies": [],
+   "availability": "Explicit preparation acknowledgement, a customer-owned recovery image, one selected provider, a change record, exact target, and tested rollback plan are required before any provider action is designed.",
+   "health": {
+    "type": "configured"
+   }
+  },
+  {
    "id": "setup-pah",
    "name": "Private Automation Hub Setup",
    "category": "AAP configuration",

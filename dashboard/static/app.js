@@ -328,7 +328,21 @@ const workbooks = [
     lookFor: ["Successful inventory-source synchronization and managed host check-in.", "OpenSCAP proxy and default SCAP content are present, but no compliance policy is auto-assigned.", "Certificate validation stays enabled; no insecure TLS bypass."],
   },
   {
-    id: "infrastructure", title: "7. Infrastructure template: deliberate external provisioning",
+    id: "windows-operations", title: "7. Windows operations: evidence before change",
+    synopsis: "Prepare clean-room Windows health, patching, and limited service-recovery playbooks without importing or launching them.",
+    caveats: ["Use a disposable target first and trusted PSRP or WinRM TLS.", "Patching and service recovery require an explicit approval variable and maintenance-window identifier."],
+    steps: ["Enable Windows Operations Lab and review its local asset pack.", "Import it into an owned private AAP project and attach a least-privilege Vault-backed credential.", "Run the read-only health check.", "Review the change request, then supply the approval and maintenance-window variables only for a scoped changing job."],
+    lookFor: ["No TLS bypass or Basic WinRM transport in the assets.", "Only W3SVC and WinRM are allow-listed for service recovery."],
+  },
+  {
+    id: "windows-winpe", title: "8. Windows recovery: plan before provider action",
+    synopsis: "Prepare a provider-neutral WinPE recovery preflight, rollback checklist, and post-recovery health check.",
+    caveats: ["The supplied preflight intentionally cannot generate/upload media or change a virtual machine.", "Provider implementation needs a separately reviewed change, exact target, trusted transport, and rollback test."],
+    steps: ["Enable Windows WinPE Recovery Lab and read the runbook.", "Record the change ID, target, provider, and rollback reference.", "Run the local preflight, which does not contact a provider.", "After an independently approved recovery, run the post-recovery health check and attach evidence to the change."],
+    lookFor: ["No provider credentials in project variables or source control.", "No virtual-media, power, or boot-order action in the packaged assets."],
+  },
+  {
+    id: "infrastructure", title: "9. Infrastructure template: deliberate external provisioning",
     synopsis: "The Infrastructure demo imports an upstream setup template, leaving cloud, broker, and managed-host decisions under operator control.",
     caveats: ["It never launches automatically.", "Cloud spend, network reachability, quotas, and credentials are external prerequisites."],
     steps: ["Select Infrastructure Demo in Demos and confirm its status.", "Open AAP Templates and locate the imported Infrastructure setup template.", "Read every survey field and credential attachment before Launch.", "Use a sandbox account, explicit tags, budget limits, and a scoped network.", "Launch once, observe the job output, and validate created resources through the provider console.", "Destroy or retain resources only through the approved lifecycle workflow."],
@@ -840,6 +854,26 @@ async function toggleAddon(addonId, action) {
       return;
     }
   }
+  const windowsOperationsOptIn = addonId === "windows-operations-lab" && action === "enable";
+  if (windowsOperationsOptIn) {
+    const confirmed = window.confirm(
+      "Prepare the Windows operations asset pack? This validates local files only. " +
+      "It will not create an AAP project or credential, contact a Windows host, patch, reboot, or restart a service.",
+    );
+    if (!confirmed) {
+      return;
+    }
+  }
+  const winpeRecoveryOptIn = addonId === "windows-winpe-recovery" && action === "enable";
+  if (winpeRecoveryOptIn) {
+    const confirmed = window.confirm(
+      "Prepare the WinPE recovery runbook? This validates local files only. " +
+      "It will not generate or upload media, contact a provider, or change a VM or Windows host.",
+    );
+    if (!confirmed) {
+      return;
+    }
+  }
   clearAlert();
   try {
     state.dismissedOperationId = null;
@@ -853,6 +887,8 @@ async function toggleAddon(addonId, action) {
         confirm: action === "disable",
         confirm_eda_prerequisites: edaDemoOptIn,
         confirm_servicenow_demo_prepare: serviceNowDemoOptIn,
+        confirm_windows_operations_prepare: windowsOperationsOptIn,
+        confirm_winpe_recovery_prepare: winpeRecoveryOptIn,
       }),
     });
     await refresh();

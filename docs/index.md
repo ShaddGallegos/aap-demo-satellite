@@ -53,6 +53,9 @@ The [project home page](../README.md) is the short start. These pages are the re
   plans that compose create profiles, optional add-ons, ownership, and safeguards.
 - [Platform Patch Labs](platform-patch-labs.md) - Opt-in, reference-only plans
   for Windows, Oracle Linux, Ubuntu, and SUSE patch demonstrations.
+- [Windows operations and recovery labs](windows-recovery-labs.md) - Clean-room,
+  approval-gated Windows automation assets and a provider-neutral WinPE recovery
+  planning boundary.
 - [Demo system map](demo-systems.md) - Synopses and connection diagrams for the
   learning scenarios.
 - [Lightwell CI/CD simulation](../addons/lightwell/README.md) -

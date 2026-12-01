@@ -102,6 +102,16 @@
       "host_gib": 0,
       "description": "Guarded EDA demo template and project content; Kafka, cloud, and other event sources remain external."
     },
+    "windows-operations-lab": {
+      "vm_gib": 0,
+      "host_gib": 0,
+      "description": "Versioned local asset pack only. AAP project, execution environment image, Windows hosts, update content, and job output remain operator-controlled."
+    },
+    "windows-winpe-recovery": {
+      "vm_gib": 0,
+      "host_gib": 0,
+      "description": "Versioned local preflight and runbook only. WinPE media, provider storage, VM changes, and recovery evidence remain operator-controlled."
+    },
     "servicenow-ai-remediation": {
       "vm_gib": 1,
       "host_gib": 0,

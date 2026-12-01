@@ -904,14 +904,31 @@ class DashboardApp:
 
     def start_operation(
         self, addon_id: str, action: str, *, eda_demo_opt_in: bool = False,
-        servicenow_demo_opt_in: bool = False,
+        servicenow_demo_opt_in: bool = False, windows_operations_opt_in: bool = False,
+        winpe_recovery_opt_in: bool = False,
     ) -> dict[str, Any]:
         if addon_id not in self.addons or action not in {"enable", "disable", "check"}:
             raise ValueError("Unsupported dashboard operation")
         if addon_id == "product-demo-eda" and action == "enable" and not eda_demo_opt_in:
             raise ValueError("EDA demo enablement requires explicit prerequisite acknowledgement")
-        if addon_id == "servicenow-ai-remediation" and action == "enable" and not servicenow_demo_opt_in:
+        if (
+            addon_id == "servicenow-ai-remediation"
+            and action == "enable"
+            and not servicenow_demo_opt_in
+        ):
             raise ValueError("ServiceNow demo preparation requires explicit acknowledgement")
+        if (
+            addon_id == "windows-operations-lab"
+            and action == "enable"
+            and not windows_operations_opt_in
+        ):
+            raise ValueError("Windows operations preparation requires explicit acknowledgement")
+        if (
+            addon_id == "windows-winpe-recovery"
+            and action == "enable"
+            and not winpe_recovery_opt_in
+        ):
+            raise ValueError("WinPE recovery preparation requires explicit acknowledgement")
         if action == "check":
             if self.addons[addon_id]["category"] != "Demo content":
                 raise ValueError("Integration checks require a known demo")
@@ -938,7 +955,8 @@ class DashboardApp:
             self.operation.completed_at = None
         thread = threading.Thread(
             target=self._execute_operation,
-            args=(operation_id, addon_id, action, eda_demo_opt_in, servicenow_demo_opt_in),
+            args=(operation_id, addon_id, action, eda_demo_opt_in, servicenow_demo_opt_in,
+                  windows_operations_opt_in, winpe_recovery_opt_in),
             daemon=True,
         )
         thread.start()
@@ -954,7 +972,8 @@ class DashboardApp:
 
     def _execute_operation(
         self, operation_id: str, addon_id: str, action: str, eda_demo_opt_in: bool = False,
-        servicenow_demo_opt_in: bool = False,
+        servicenow_demo_opt_in: bool = False, windows_operations_opt_in: bool = False,
+        winpe_recovery_opt_in: bool = False,
     ) -> None:
         process: subprocess.Popen[str] | None = None
         output_lines: list[str] = []
@@ -965,8 +984,24 @@ class DashboardApp:
             # cloud resource, credential, or rulebook activation.
             if addon_id == "product-demo-eda" and action == "enable" and eda_demo_opt_in:
                 environment["PRODUCT_DEMOS_ENABLE_EDA"] = "true"
-            if addon_id == "servicenow-ai-remediation" and action == "enable" and servicenow_demo_opt_in:
+            if (
+                addon_id == "servicenow-ai-remediation"
+                and action == "enable"
+                and servicenow_demo_opt_in
+            ):
                 environment["SERVICENOW_AI_DEMO_PREPARE"] = "true"
+            if (
+                addon_id == "windows-operations-lab"
+                and action == "enable"
+                and windows_operations_opt_in
+            ):
+                environment["WINDOWS_OPERATIONS_LAB_PREPARE"] = "true"
+            if (
+                addon_id == "windows-winpe-recovery"
+                and action == "enable"
+                and winpe_recovery_opt_in
+            ):
+                environment["WINPE_RECOVERY_LAB_PREPARE"] = "true"
             process = subprocess.Popen(
                 self.cli_command("check-integrations", "--json") if action == "check"
                 else self.cli_command(action, addon_id),
@@ -1292,6 +1327,46 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
                     {"error": "Confirm ServiceNow demo preparation before enabling this guarded scenario"},
                 )
                 return
+            windows_operations_opt_in = (
+                addon_id == "windows-operations-lab"
+                and action == "enable"
+                and body.get("confirm_windows_operations_prepare") is True
+            )
+            if (
+                addon_id == "windows-operations-lab"
+                and action == "enable"
+                and not windows_operations_opt_in
+            ):
+                self.json_response(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "error": (
+                            "Confirm Windows operations preparation before enabling "
+                            "this guarded scenario"
+                        )
+                    },
+                )
+                return
+            winpe_recovery_opt_in = (
+                addon_id == "windows-winpe-recovery"
+                and action == "enable"
+                and body.get("confirm_winpe_recovery_prepare") is True
+            )
+            if (
+                addon_id == "windows-winpe-recovery"
+                and action == "enable"
+                and not winpe_recovery_opt_in
+            ):
+                self.json_response(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "error": (
+                            "Confirm WinPE recovery preparation before enabling "
+                            "this guarded scenario"
+                        )
+                    },
+                )
+                return
             try:
                 inventory = app.inventory()
                 if action == "disable":
@@ -1310,6 +1385,10 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
                 operation_kwargs: dict[str, bool] = {"eda_demo_opt_in": eda_demo_opt_in}
                 if servicenow_demo_opt_in:
                     operation_kwargs["servicenow_demo_opt_in"] = True
+                if windows_operations_opt_in:
+                    operation_kwargs["windows_operations_opt_in"] = True
+                if winpe_recovery_opt_in:
+                    operation_kwargs["winpe_recovery_opt_in"] = True
                 operation = app.start_operation(addon_id, action, **operation_kwargs)
             except RuntimeError as error:
                 self.json_response(HTTPStatus.CONFLICT, {"error": str(error)})

@@ -104,6 +104,25 @@ PRODUCT_DEMOS_ENABLE_EDA=true aap-demo enable product-demo-eda
 That command imports the required Infrastructure scenario. It does not create
 Kafka, cloud resources, credentials, event sources, or a rulebook activation.
 
+## Windows operations and recovery labs
+
+Two additional Windows asset packs are opt-in and are deliberately separate
+from the Product Demos import. They validate local, versioned clean-room
+playbooks only; neither command creates AAP objects, contacts a Windows host,
+or changes infrastructure.
+
+```bash
+WINDOWS_OPERATIONS_LAB_PREPARE=true aap-demo enable windows-operations-lab
+WINPE_RECOVERY_LAB_PREPARE=true aap-demo enable windows-winpe-recovery
+```
+
+The operations pack contains a read-only health check plus approval-gated
+patching and allow-listed service recovery. The WinPE pack contains a
+provider-neutral preflight, runbook, and post-recovery health check; it cannot
+generate media, upload it, or change virtual-machine state. See [Windows
+operations and recovery labs](../windows-recovery-labs.md) before importing
+either pack into an owned AAP project.
+
 `aap-demo disable product-demos` drops the addon from this computer's settings. The job templates stay
 in AAP until you delete them in the UI.
 

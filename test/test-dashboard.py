@@ -1021,6 +1021,65 @@ class DashboardHttpTests(unittest.TestCase):
             {"eda_demo_opt_in": False, "servicenow_demo_opt_in": True},
         )
 
+    def test_guarded_windows_labs_require_and_accept_explicit_acknowledgement(self) -> None:
+        cases = (
+            (
+                "windows-operations-lab",
+                "confirm_windows_operations_prepare",
+                "windows_operations_opt_in",
+                "Confirm Windows operations preparation",
+            ),
+            (
+                "windows-winpe-recovery",
+                "confirm_winpe_recovery_prepare",
+                "winpe_recovery_opt_in",
+                "Confirm WinPE recovery preparation",
+            ),
+        )
+        for addon, confirmation_field, opt_in_field, message in cases:
+            with self.subTest(addon=addon):
+                status, payload = self.request(
+                    f"/api/addons/{addon}/enable",
+                    method="POST",
+                    body={},
+                    token=self.app.session_token,
+                    origin=self.app.origin,
+                )
+                self.assertEqual(status, 400)
+                self.assertIn(message, payload["error"])
+
+                original = self.app.start_operation
+                captured: dict[str, object] = {}
+
+                def start_operation(
+                    addon_id: str,
+                    action: str,
+                    _captured: dict[str, object] = captured,
+                    **kwargs: object,
+                ) -> dict[str, object]:
+                    _captured.update(kwargs)
+                    return {
+                        "id": "fixture",
+                        "addon": addon_id,
+                        "action": action,
+                        "status": "running",
+                    }
+
+                self.app.start_operation = start_operation
+                try:
+                    status, payload = self.request(
+                        f"/api/addons/{addon}/enable",
+                        method="POST",
+                        body={confirmation_field: True},
+                        token=self.app.session_token,
+                        origin=self.app.origin,
+                    )
+                finally:
+                    self.app.start_operation = original
+                self.assertEqual(status, 202)
+                self.assertEqual(payload["addon"], addon)
+                self.assertEqual(captured, {"eda_demo_opt_in": False, opt_in_field: True})
+
     def test_invalid_host_is_rejected(self) -> None:
         request = urllib.request.Request(
             self.base_url + "/api/status",

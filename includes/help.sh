@@ -54,6 +54,12 @@ _help_addon_summary() {
     product-demo-eda)
       printf '%s\n' "Guarded Event-Driven Ansible demo integration (explicit opt-in required)"
       ;;
+    windows-operations-lab)
+      printf '%s\n' "Guarded Windows patching and service-recovery asset pack (explicit opt-in required)"
+      ;;
+    windows-winpe-recovery)
+      printf '%s\n' "Guarded Windows WinPE recovery planning and health-check asset pack (explicit opt-in required)"
+      ;;
     opa)
       printf '%s\n' "Open Policy Agent integration"
       ;;
@@ -359,6 +365,10 @@ Examples
     aap-demo enable product-demos         # Install the non-Satellite demo content
     PRODUCT_DEMOS_ENABLE_EDA=true aap-demo enable product-demo-eda
                                          # Import guarded EDA templates after external prerequisites
+    WINDOWS_OPERATIONS_LAB_PREPARE=true aap-demo enable windows-operations-lab
+                                         # Prepare reviewed Windows operation playbooks; no target is changed
+    WINPE_RECOVERY_LAB_PREPARE=true aap-demo enable windows-winpe-recovery
+                                         # Prepare WinPE recovery runbook; no ISO, VM, or host is changed
 
   Add three RHEL practice machines (Fleet uses local QEMU VMs)
     aap-demo fleet auth                   # Securely configure Red Hat credentials

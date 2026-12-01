@@ -51,8 +51,8 @@ with tempfile.TemporaryDirectory() as directory:
     if result.returncode:
         raise AssertionError(result.stderr)
     text = report.read_text(encoding="utf-8")
-    assert "Full non-empty powerset: 67,108,863 combinations" in text
-    assert "Contract coverage: 26/26 public addons" in text
+    assert "Full non-empty powerset: 268,435,455 combinations" in text
+    assert "Contract coverage: 28/28 public addons" in text
     assert "product-demo-satellite, product-demos-base" in text
     assert "### Missing scenario contracts" not in text
     assert "### Declared incompatible combinations" in text
@@ -81,8 +81,8 @@ with tempfile.TemporaryDirectory() as directory:
         "runtime_integration_checks_executed": False,
         "unit_suite_requested": False,
     }
-    assert payload["coverage"]["public_addons"] == 26
-    assert payload["coverage"]["contract_backed_addons"] == 26
+    assert payload["coverage"]["public_addons"] == 28
+    assert payload["coverage"]["contract_backed_addons"] == 28
     assert payload["gaps"]["missing_contracts"] == []
     assert payload["unit_verification"] == {"requested": False, "exit_code": None}
     assert "not install or runtime qualification" in payload["limitations"][0]
