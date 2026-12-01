@@ -220,6 +220,8 @@ satellite_maintenance_main >"$TEST_DIR/output" 2>&1
 grep -q 'one native upgrade retry' "$TEST_DIR/output"
 ! grep -Eq -- '--force|--whitelist|--allowerasing|--skip-broken' "$LOG"
 
+grep -Fq 'workflow_record_recovery full-demo satellite' "$REPO_ROOT/satellite-lab/build-and-configure.sh"
+
 for failure in unrelated registered enable verification retry; do
   reset_case
   RELEASES=6.18 OFFLINE_REPO_BUG=true

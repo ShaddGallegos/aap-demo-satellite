@@ -1075,6 +1075,12 @@ main() {
   workflow_phase general-nodes _stage_general_nodes || return 1
   workflow_phase ca-trust _stage_ca_trust || return 1
   workflow_finish || return 1
+  # A successful standalone Satellite reconciliation can repair the Satellite
+  # phase of an earlier full-demo attempt. Keep that original failure intact
+  # for auditability while allowing the dashboard to present its verified
+  # recovery rather than an active, misleading failure.
+  workflow_record_recovery full-demo satellite || \
+    _log "WARNING: Satellite reconciliation succeeded but its historical recovery marker could not be recorded"
   echo ""
   echo "✓ Satellite Build and Configure complete"
   echo "  Satellite UI: https://${SAT_HOST} (admin / see 'aap-demo status --show-secrets')"
