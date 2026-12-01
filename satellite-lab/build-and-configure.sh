@@ -305,13 +305,44 @@ _satellite_maintenance_progress() {
   [ -n "$message" ] && _log "  DNF: ${message}"
 }
 
+_satellite_maintenance_timeout() {
+  local timeout="${SATELLITE_MAINTENANCE_TIMEOUT_SECONDS:-7200}"
+  if ! [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || [ "$timeout" -gt 86400 ]; then
+    _err "SATELLITE_MAINTENANCE_TIMEOUT_SECONDS must be between 1 and 86400"
+    return 1
+  fi
+  printf '%s\n' "$timeout"
+}
+
 _satellite_run_maintenance_with_progress() {
-  local checkpoint="$1" maintenance_pid rc=0
+  local checkpoint="$1" expected_boot_id="${2:-}" maintenance_pid rc=0
+  local timeout deadline observed_boot_id
+  timeout=$(_satellite_maintenance_timeout) || return 1
+  deadline=$((SECONDS + timeout))
   printf 'export SATELLITE_MAINTENANCE_CHECKPOINT=%q\nbash /root/maintain-satellite.sh\n' "$checkpoint" \
     | $SAT_SSH 'bash -s' &
   maintenance_pid=$!
   while kill -0 "$maintenance_pid" 2>/dev/null; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      kill "$maintenance_pid" 2>/dev/null || true
+      wait "$maintenance_pid" 2>/dev/null || true
+      _err "Satellite maintenance exceeded ${timeout}s; its SSH command was stopped without altering the VM."
+      return 124
+    fi
     _satellite_maintenance_progress
+    # A Satellite-maintain operation or a package update can reboot the VM
+    # before the original SSH session has observed EOF. Detect the new boot
+    # over a fresh connection, reap that stale session, and let the caller
+    # continue through its normal bounded reboot recovery path.
+    if [ -n "$expected_boot_id" ]; then
+      observed_boot_id=$($SAT_SSH 'cat /proc/sys/kernel/random/boot_id' 2>/dev/null || true)
+      if [ -n "$observed_boot_id" ] && [ "$observed_boot_id" != "$expected_boot_id" ]; then
+        _log "Detected an in-maintenance Satellite reboot; recovering the stale SSH session automatically"
+        kill "$maintenance_pid" 2>/dev/null || true
+        wait "$maintenance_pid" 2>/dev/null || true
+        return 194
+      fi
+    fi
     sleep 15
   done
   wait "$maintenance_pid" || rc=$?
@@ -671,15 +702,29 @@ _stage_maintenance() {
   _log "▸ Stage: maintain existing Satellite (hypervisor checkpoint, update, supported upgrades)"
   $SAT_SCP "${SCRIPT_DIR}/maintain-satellite.sh" "root@${SAT_IP}:/root/" || return 1
   _satellite_create_maintenance_snapshot || return 1
-  local rc boot_id new_boot_id attempt ready
+  local rc boot_id new_boot_id attempt ready reboots=0 max_reboots="${SATELLITE_MAINTENANCE_MAX_REBOOTS:-2}"
+  if ! [[ "$max_reboots" =~ ^[1-9][0-9]*$ ]] || [ "$max_reboots" -gt 5 ]; then
+    _err "SATELLITE_MAINTENANCE_MAX_REBOOTS must be between 1 and 5"
+    return 1
+  fi
   while :; do
     boot_id=$($SAT_SSH 'cat /proc/sys/kernel/random/boot_id') || return 1
     rc=0
     _satellite_run_maintenance_with_progress \
-      "$SATELLITE_MAINTENANCE_SNAPSHOT" || rc=$?
+      "$SATELLITE_MAINTENANCE_SNAPSHOT" "$boot_id" || rc=$?
     [ "$rc" -ne 194 ] || {
-      _log "Satellite maintenance requires a reboot; waiting for a new boot"
-      $SAT_SSH 'systemd-run --collect --unit=aap-demo-satellite-reboot --on-active=3s systemctl reboot' || return 1
+      reboots=$((reboots + 1))
+      if [ "$reboots" -gt "$max_reboots" ]; then
+        _err "Satellite maintenance exceeded its ${max_reboots} automatic reboot limit"
+        return 1
+      fi
+      new_boot_id=$($SAT_SSH 'cat /proc/sys/kernel/random/boot_id' 2>/dev/null || true)
+      if [ -n "$new_boot_id" ] && [ "$new_boot_id" != "$boot_id" ]; then
+        _log "Satellite already rebooted during maintenance; waiting for services to settle"
+      else
+        _log "Satellite maintenance requires a reboot; waiting for a new boot"
+        $SAT_SSH 'systemd-run --collect --unit=aap-demo-satellite-reboot --on-active=3s systemctl reboot' || return 1
+      fi
       ready=false
       for attempt in $(seq 1 120); do
         sleep 5

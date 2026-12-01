@@ -31,6 +31,12 @@ grep -Fq 'Streaming cached Discovery image to the Satellite VM' \
   "$REPO_ROOT/satellite-lab/build-and-configure.sh"
 grep -Fq 'Could not seed a verified Discovery image on the Satellite VM' \
   "$REPO_ROOT/satellite-lab/build-and-configure.sh"
+grep -Fq 'Detected an in-maintenance Satellite reboot' \
+  "$REPO_ROOT/satellite-lab/build-and-configure.sh"
+grep -Fq 'SATELLITE_MAINTENANCE_TIMEOUT_SECONDS' \
+  "$REPO_ROOT/satellite-lab/build-and-configure.sh"
+grep -Fq 'SATELLITE_MAINTENANCE_MAX_REBOOTS' \
+  "$REPO_ROOT/satellite-lab/build-and-configure.sh"
 if grep -Fq 'guest_seed=$(mktemp)' "$REPO_ROOT/satellite-lab/build-and-configure.sh"; then
   echo 'FAIL: Discovery image seeding must not create a second host-sized temporary copy' >&2
   exit 1
