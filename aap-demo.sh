@@ -3533,6 +3533,10 @@ cmd_enable() {
   if [ "$_skip_addon_save" != true ]; then
     echo "  Saved to config: ADDONS=$(_addons_list | tr ' ' ',')"
   fi
+  if [ "$addon" = "product-demo-satellite" ]; then
+    workflow_record_recovery full-demo satellite-demo || \
+      echo "WARNING: Satellite demo succeeded but its historical recovery marker could not be recorded." >&2
+  fi
   if [ "$addon" = "ao" ] || [ "$addon" = "lightwell" ] || [ "$addon" = gitea ]; then
     # Gitea is independent of CRC. AO performs wiring before provisioning AAP templates and
     # importing workflows. A second login here can fail when AO's initial
@@ -3547,7 +3551,9 @@ cmd_enable() {
 cmd_wire() {
   echo "Re-running addon wiring (also runs automatically after enable and deploy)..."
   _verify_cluster || return 1
-  _aap_demo_run_addon_wire true
+  _aap_demo_run_addon_wire true || return 1
+  workflow_record_recovery full-demo wiring || \
+    echo "WARNING: Addon wiring succeeded but its historical recovery marker could not be recorded." >&2
 }
 
 cmd_keycloak() {

@@ -225,8 +225,9 @@ function renderWorkflow(workflow) {
     return;
   }
   const interrupted = workflow.stale === true;
+  const recovered = workflow.status === "recovered";
   const tone = workflow.status === "failed" || interrupted ? "degraded" : workflow.status === "running" ? "running" : "enabled";
-  const current = workflow.current_phase?.name || (workflow.status === "succeeded" ? "Complete" : "No active phase");
+  const current = workflow.current_phase?.name || (recovered ? `Recovered: ${workflow.recovered_phase || "targeted phase"}` : workflow.status === "succeeded" ? "Complete" : "No active phase");
   const nextPhases = Array.isArray(workflow.next_phases) ? workflow.next_phases : [];
   const phaseLabel = (phase) => String(phase)
     .split("-")
@@ -249,6 +250,8 @@ function renderWorkflow(workflow) {
     ? `This is a local progress observation. ${nextPhases.length ? `Planned remaining phases: ${nextPhases.map(phaseLabel).join(" → ")}. ` : ""}It does not start, cancel, or alter the workflow.`
     : workflow.status === "failed"
     ? "The workflow stopped. Review its terminal output and the retained local journal before retrying a targeted phase."
+    : recovered
+    ? "A targeted retry repaired the failed phase. The original workflow remains an audit record; remaining planned phases were not started automatically."
     : "The latest local workflow completed. This status does not independently prove every external integration is currently healthy.";
 }
 

@@ -550,6 +550,29 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertIn("lightwell", result["next_phases"])
         self.assertNotIn("environment", result)
 
+    def test_workflow_summary_marks_audited_targeted_recovery(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, {"AAP_DEMO_DIR": directory}
+        ):
+            root = Path(directory) / "workflow-journals"
+            root.mkdir()
+            (root / "full-demo.abcdef").write_text(json.dumps({
+                "workflow": "full-demo", "status": "failed", "started": "2026-12-01T05:00:00Z",
+                "phases": [
+                    {"name": "satellite", "status": "succeeded"},
+                    {"name": "satellite-demo", "status": "failed"},
+                ],
+                "recoveries": [{
+                    "phase": "satellite-demo", "status": "succeeded", "completed": "2026-12-01T05:30:00Z",
+                }],
+            }), encoding="utf-8")
+
+            result = dashboard.workflow_summary()
+
+        self.assertEqual(result["status"], "recovered")
+        self.assertEqual(result["recovered_phase"], "satellite-demo")
+        self.assertEqual(result["completed_phases"], 2)
+
     def test_workflow_summary_uses_persisted_plan_and_marks_dead_owner_interrupted(self) -> None:
         with tempfile.TemporaryDirectory() as directory, patch.dict(
             os.environ, {"AAP_DEMO_DIR": directory}

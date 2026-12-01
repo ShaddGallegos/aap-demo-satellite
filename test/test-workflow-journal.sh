@@ -42,6 +42,8 @@ fi
 jq -e '.status == "failed" and .phases[-1].status == "failed"' "$failed" >/dev/null
 grep -q 'Inspect its output and current state' "$TEST_DIR/error"
 grep -Fq $'\033[31mfailed\033[0m' "$TEST_DIR/error"
+workflow_record_recovery satellite maintenance
+jq -e '.status == "failed" and .recoveries == [{phase:"maintenance",status:"succeeded",completed:.recoveries[0].completed}]' "$failed" >/dev/null
 
 (
   workflow_begin satellite >"$TEST_DIR/output"

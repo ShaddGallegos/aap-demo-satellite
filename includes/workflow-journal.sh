@@ -201,3 +201,43 @@ workflow_finish() {
   fi
   workflow_report
 }
+
+# A targeted retry must not rewrite a failed workflow as if its original
+# execution had succeeded. Record the verified recovery separately instead.
+# The dashboard can then distinguish an active failure from a retained,
+# historically accurate failure whose failed phase was subsequently repaired.
+workflow_record_recovery() {
+  local workflow="${1:-}" phase="${2:-}" root candidate journal="" tmp
+  [[ "$workflow" =~ ^[a-z0-9-]{1,64}$ ]] || return 2
+  [[ "$phase" =~ ^[a-z0-9-]{1,64}$ ]] || return 2
+  root="${AAP_DEMO_DIR:-$HOME/.aap-demo}/workflow-journals"
+  [ -d "$root" ] && [ ! -L "$root" ] || return 0
+
+  # Recover the newest matching failed workflow only. Journal paths are never
+  # executed and are validated again by jq before their contents are changed.
+  while IFS= read -r candidate; do
+    [ -f "$candidate" ] && [ ! -L "$candidate" ] || continue
+    if jq -e --arg workflow "$workflow" --arg phase "$phase" '
+      .workflow == $workflow and .status == "failed"
+      and any(.phases[]?; .name == $phase and .status == "failed")
+    ' "$candidate" >/dev/null 2>&1; then
+      journal="$candidate"
+      break
+    fi
+  done < <(find "$root" -maxdepth 1 -type f -name "${workflow}.??????" \
+    -printf '%T@ %p\n' 2>/dev/null | sort -rn | cut -d' ' -f2-)
+  [ -n "$journal" ] || return 0
+
+  tmp=$(umask 077; mktemp "${journal}.tmp.XXXXXX") || return 1
+  if ! jq --arg phase "$phase" --arg time "$(date -u +%FT%TZ)" '
+    .recoveries = (((.recoveries // []) | map(select(.phase != $phase))) +
+      [{phase:$phase, status:"succeeded", completed:$time}])
+  ' "$journal" >"$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  if ! mv -f "$tmp" "$journal"; then
+    rm -f "$tmp"
+    return 1
+  fi
+}

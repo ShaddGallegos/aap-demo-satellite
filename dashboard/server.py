@@ -411,15 +411,33 @@ def workflow_summary() -> dict[str, Any] | None:
                 return None
             safe_phases.append({"name": name, "status": phase_status})
         active = next((phase for phase in reversed(safe_phases) if phase["status"] == "running"), None)
+        recovered_phase = None
+        if status == "failed":
+            recoveries = document.get("recoveries")
+            failed_phase = next((phase["name"] for phase in reversed(safe_phases)
+                                 if phase["status"] == "failed"), None)
+            if isinstance(recoveries, list) and failed_phase:
+                for recovery in reversed(recoveries):
+                    if (
+                        isinstance(recovery, dict)
+                        and recovery.get("phase") == failed_phase
+                        and recovery.get("status") == "succeeded"
+                        and isinstance(recovery.get("completed"), str)
+                    ):
+                        recovered_phase = failed_phase
+                        break
         result = {
             "workflow": workflow,
-            "status": status,
+            "status": "recovered" if recovered_phase else status,
             "started": document.get("started") if isinstance(document.get("started"), str) else None,
             "finished": document.get("finished") if isinstance(document.get("finished"), str) else None,
             "current_phase": active,
-            "completed_phases": sum(phase["status"] == "succeeded" for phase in safe_phases),
+            "completed_phases": sum(phase["status"] == "succeeded" for phase in safe_phases)
+            + (1 if recovered_phase else 0),
             "total_phases": len(safe_phases),
         }
+        if recovered_phase:
+            result["recovered_phase"] = recovered_phase
         process = document.get("process")
         if status == "running" and isinstance(process, dict) and isinstance(process.get("pid"), int):
             try:
