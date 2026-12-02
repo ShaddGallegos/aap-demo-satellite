@@ -228,9 +228,12 @@ def test_deploy_installs_missing_rwx_storage_before_the_cr(app_ctx, healthy) -> 
     assert _run(app_ctx, cr_name="controller").ready is True
 
     inputs = [c.input or "" for c in healthy.calls if c.argv[:2] == ("kubectl", "apply")]
+    server = next(text for text in inputs if "name: nfs-backing-storage" in text)
     provisioner = next(i for i, text in enumerate(inputs) if "name: nfs-local-rwx" in text)
     cr = next(i for i, text in enumerate(inputs) if "kind: AnsibleAutomationPlatform" in text)
     assert provisioner < cr
+    assert "storage: 50Gi" in server
+    assert "__NFS_BACKING_STORAGE_SIZE__" not in server
     assert "10.43.0.10" in inputs[provisioner]
     assert ("Setting up NFS storage", "done") in app_ctx.console.task_states()
 

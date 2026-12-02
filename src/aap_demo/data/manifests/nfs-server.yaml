@@ -22,9 +22,7 @@ spec:
   storageClassName: __DEFAULT_SC__
   resources:
     requests:
-      # Full-demo Automation Hub content, PostgreSQL, and Redis share this
-      # backing filesystem. Keep enough headroom for certified/validated syncs.
-      storage: 50Gi
+      storage: __NFS_BACKING_STORAGE_SIZE__
 ---
 apiVersion: apps/v1
 kind: Deployment

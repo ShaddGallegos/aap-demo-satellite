@@ -2179,8 +2179,8 @@ _full_demo_verify_existing_pah_storage() {
   # create phase will provision the current safe defaults.
   [ -n "$nfs_backing$hub_storage" ] || return 0
 
-  if ! [[ "$nfs_backing" =~ ^([1-9][0-9]*)Gi$ ]] ||
-    ! [[ "$hub_storage" =~ ^([1-9][0-9]*)Gi$ ]]; then
+  if ! [[ "$nfs_backing" =~ ^([1-9][0-9]*)Gi$ ]] \
+    || ! [[ "$hub_storage" =~ ^([1-9][0-9]*)Gi$ ]]; then
     echo "ERROR: Cannot verify retained Automation Hub storage requests safely." >&2
     echo "  Found NFS backing '${nfs_backing:-missing}' and Hub storage '${hub_storage:-missing}'." >&2
     echo "  Recreate the local cluster before running the full demo." >&2

@@ -929,8 +929,8 @@ fi
 if kubectl get sc nfs-local-rwx &>/dev/null; then
   existing_nfs_backing=$(kubectl get pvc nfs-backing-storage -n nfs-storage \
     -o jsonpath='{.spec.resources.requests.storage}' 2>/dev/null || true)
-  if [[ "$existing_nfs_backing" =~ ^([1-9][0-9]*)Gi$ ]] &&
-    [ "${BASH_REMATCH[1]}" -lt "$NFS_BACKING_STORAGE_GIB" ]; then
+  if [[ "$existing_nfs_backing" =~ ^([1-9][0-9]*)Gi$ ]] \
+    && [ "${BASH_REMATCH[1]}" -lt "$NFS_BACKING_STORAGE_GIB" ]; then
     echo "ERROR: Existing NFS backing PVC is ${existing_nfs_backing}; ${NFS_BACKING_STORAGE_SIZE} is required for Automation Hub content sync." >&2
     echo "  Recreate the local cluster with the larger backing volume, then rerun the workflow." >&2
     exit 1
