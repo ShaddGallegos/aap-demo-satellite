@@ -102,10 +102,28 @@ configure_block=$(sed -n '/^apd_configure_satellite_lab_templates()/,/^apd_sync_
 if grep -Fq -- '--argjson bootstrap "$APD_PROJECT_ID"' <<<"$configure_block" \
   && grep -Fq '{project: $bootstrap, execution_environment: $ee, playbook: "setup-satellite-lab.yml"' <<<"$configure_block" \
   && grep -Fq '{project: $bootstrap, execution_environment: $ee, playbook: "register-satellite-lab.yml"' <<<"$configure_block" \
-  && grep -Fq 'apd_satellite_template "$name" "$APD_SATELLITE_PROJECT_ID" "$APD_PROJECT_ID"' <<<"$configure_block"; then
-  echo "PASS: local Satellite templates use the retained bootstrap project"
+  && grep -Fq '"SETUP | Satellite" | "LINUX | Register with Satellite")' <<<"$configure_block" \
+  && grep -Fq 'apd_satellite_template "$name" "$APD_PROJECT_ID" "$APD_SATELLITE_PROJECT_ID"' <<<"$configure_block"; then
+  echo "PASS: local Satellite templates prefer the retained bootstrap project"
 else
-  echo "FAIL: local Satellite templates must use the retained bootstrap project" >&2
+  echo "FAIL: local Satellite templates must prefer the retained bootstrap project" >&2
+  exit 1
+fi
+
+register_block=$(sed -n '/^apd_register_satellite_lab_fleet()/,/^apd_complete_satellite_install()/p' "$satellite_lib")
+if grep -Fq 'AAP_DEMO_FLEET_REGISTER_IN_PROGRESS=true' <<<"$register_block"; then
+  echo "PASS: Satellite Fleet registration suppresses recursive wiring"
+else
+  echo "FAIL: Satellite Fleet registration must suppress recursive wiring" >&2
+  exit 1
+fi
+
+enable_block=$(sed -n '/^cmd_enable()/,/^cmd_wire()/p' "$REPO_ROOT/aap-demo.sh")
+if grep -Fq 'if [ "$addon" = "product-demo-satellite" ]; then' <<<"$enable_block" \
+  && grep -Fq 'AAP_DEMO_FLEET_REGISTER_IN_PROGRESS=true _aap_demo_run_addon_wire false' <<<"$enable_block"; then
+  echo "PASS: Satellite post-enable wiring does not duplicate Fleet registration"
+else
+  echo "FAIL: Satellite post-enable wiring must not duplicate Fleet registration" >&2
   exit 1
 fi
 

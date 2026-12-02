@@ -107,7 +107,11 @@ apd_addon_enabled() {
 }
 
 apd_base_is_recorded() {
-  apd_addon_enabled product-demos-base
+  # product-demos is the public aggregate addon and always provisions the
+  # base resources. Its nested base deploy intentionally does not rewrite the
+  # outer ADDONS setting, so accept either marker and avoid a redundant import
+  # every time an individual domain addon is re-enabled.
+  apd_addon_enabled product-demos-base || apd_addon_enabled product-demos
 }
 
 apd_common_extra_vars_yaml() {

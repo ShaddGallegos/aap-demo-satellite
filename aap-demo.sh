@@ -3599,7 +3599,15 @@ cmd_enable() {
     # `aap-demo wire` remains available for an explicit retry.
     :
   elif [ "$addon" != "keycloak" ]; then
-    _aap_demo_run_addon_wire false
+    # The Satellite domain deploy has already registered its running Fleet
+    # nodes and synchronized its Satellite inventory. Re-run the remaining
+    # wiring, but do not spawn a duplicate nested `fleet register` while this
+    # enable command is completing.
+    if [ "$addon" = "product-demo-satellite" ]; then
+      AAP_DEMO_FLEET_REGISTER_IN_PROGRESS=true _aap_demo_run_addon_wire false
+    else
+      _aap_demo_run_addon_wire false
+    fi
   fi
 }
 

@@ -317,6 +317,13 @@ else
   pass "enabled_addons_env_does_not_treat_base_as_the_umbrella"
 fi
 
+export AAP_DEMO_ENABLED_ADDONS="product-demos"
+if apd_base_is_recorded && apd_addon_enabled product-demos; then
+  pass "aggregate_product_demos_records_base_resources"
+else
+  fail "aggregate_product_demos_records_base_resources"
+fi
+
 unset AAP_DEMO_ENABLED_ADDONS
 mkdir -p "$HOME/.aap-demo"
 printf 'ADDONS=product-demo-openshift\n' >"$HOME/.aap-demo/config"

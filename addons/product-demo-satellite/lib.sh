@@ -125,7 +125,22 @@ apd_configure_satellite_lab_templates() {
     "https://${SATELLITE_LAB_HOST:-satellite.demo.lab}/pub/katello-server-ca.crt") || return 1
   for name in "SETUP | Satellite" "SATELLITE | Publish Content View Version" \
     "SATELLITE | Promote Content View Version" "LINUX | Register with Satellite"; do
-    template=$(apd_satellite_template "$name" "$APD_SATELLITE_PROJECT_ID" "$APD_PROJECT_ID") || return 1
+    # The two local-overlay templates live in the retained bootstrap project.
+    # On a first run they exist only in the upstream APD project, so the
+    # resolver falls back there and this PATCH moves them to the bootstrap
+    # project. Later APD imports recreate their upstream counterparts. Resolve
+    # the bootstrap copy first on those later runs; otherwise AAP attempts to
+    # move the recreated upstream template into an organization that already
+    # has a template with the same name and rejects the PATCH with HTTP 400.
+    # The unmodified Satellite templates remain in their canonical APD project.
+    case "$name" in
+      "SETUP | Satellite" | "LINUX | Register with Satellite")
+        template=$(apd_satellite_template "$name" "$APD_PROJECT_ID" "$APD_SATELLITE_PROJECT_ID") || return 1
+        ;;
+      *)
+        template=$(apd_satellite_template "$name" "$APD_SATELLITE_PROJECT_ID" "$APD_PROJECT_ID") || return 1
+        ;;
+    esac
     payload=$(jq -cn --argjson template "$template" --argjson profile "$APD_SATELLITE_LAB" \
       --argjson project "$APD_SATELLITE_PROJECT_ID" --argjson bootstrap "$APD_PROJECT_ID" \
       --argjson ee "$APD_EE_ID" --arg ca "$ca" '
@@ -311,7 +326,11 @@ apd_register_satellite_lab_fleet() {
   SAT_ORG_LABEL=$(jq -r '.organization.label' <<<"$APD_SATELLITE_LAB")
   export SAT_ORG SAT_ORG_LABEL SAT_FLEET_LCE SAT_FLEET_CV
   apd_wire_satellite_lab_machine_credential || return 1
-  bash "$APD_SATELLITE_DIR/../../aap-demo.sh" fleet register || return 1
+  # Registration already reconciles the Fleet inventory for this Satellite
+  # install.  Keep any wiring performed during that command from recursively
+  # launching another registration for the same running nodes.
+  AAP_DEMO_FLEET_REGISTER_IN_PROGRESS=true \
+    bash "$APD_SATELLITE_DIR/../../aap-demo.sh" fleet register || return 1
   bash "$APD_SATELLITE_DIR/../../aap-demo.sh" fleet satellite-register
 }
 
