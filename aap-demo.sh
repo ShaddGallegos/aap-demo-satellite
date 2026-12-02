@@ -2163,6 +2163,42 @@ _full_demo_flatpak_registry_credentials_valid() {
   [ "$http_code" = 200 ]
 }
 
+_full_demo_verify_existing_pah_storage() {
+  local nfs_backing hub_storage
+
+  # A new cluster is checked while crc-create renders the NFS manifest. For a
+  # retained cluster, inspect the existing requests before deploy or PAH sync
+  # can reuse a too-small volume left by older releases.
+  setup_kubeconfig || return 1
+  nfs_backing=$(kubectl get pvc nfs-backing-storage -n nfs-storage \
+    -o jsonpath='{.spec.resources.requests.storage}' 2>/dev/null || true)
+  hub_storage=$(kubectl get pvc aap-hub-file-storage -n "${NAMESPACE:-aap-operator}" \
+    -o jsonpath='{.spec.resources.requests.storage}' 2>/dev/null || true)
+
+  # No prior AAP/NFS resources means this is a running but fresh cluster; the
+  # create phase will provision the current safe defaults.
+  [ -n "$nfs_backing$hub_storage" ] || return 0
+
+  if ! [[ "$nfs_backing" =~ ^([1-9][0-9]*)Gi$ ]] ||
+    ! [[ "$hub_storage" =~ ^([1-9][0-9]*)Gi$ ]]; then
+    echo "ERROR: Cannot verify retained Automation Hub storage requests safely." >&2
+    echo "  Found NFS backing '${nfs_backing:-missing}' and Hub storage '${hub_storage:-missing}'." >&2
+    echo "  Recreate the local cluster before running the full demo." >&2
+    return 1
+  fi
+
+  [[ "$nfs_backing" =~ ^([1-9][0-9]*)Gi$ ]]
+  local nfs_gib="${BASH_REMATCH[1]}"
+  [[ "$hub_storage" =~ ^([1-9][0-9]*)Gi$ ]]
+  local hub_gib="${BASH_REMATCH[1]}"
+  if [ "$nfs_gib" -lt 50 ] || [ "$hub_gib" -lt 30 ]; then
+    echo "ERROR: Retained Automation Hub storage is too small for full-demo content sync." >&2
+    echo "  Found NFS backing ${nfs_backing} and Hub storage ${hub_storage}; need at least 50Gi and 30Gi." >&2
+    echo "  Run 'aap-demo maintenance uninstall --apply --zero', then 'bash install.sh' and recreate the demo." >&2
+    return 1
+  fi
+}
+
 cmd_full_demo() {
   local caller_quiet="${QUIET:-false}" profile='aap-demo create --ansible'
   local ADDONS="mcp-server,setup-pah,product-demos,ollama,eda,ao,fleet"
@@ -2186,6 +2222,11 @@ cmd_full_demo() {
   if [ -z "${CRC_MEMORY:-}" ] && [ -z "${VM_MEMORY:-}" ]; then
     CRC_MEMORY=32768
     export CRC_MEMORY
+  fi
+
+  cluster_state=$(infra_get_state 2>/dev/null || echo "not_created")
+  if [ "$cluster_state" = running ] && ! _full_demo_verify_existing_pah_storage; then
+    return 1
   fi
 
   echo ""
@@ -2341,7 +2382,6 @@ cmd_full_demo() {
   # plan is intentionally phase names only: it gives the dashboard an honest
   # denominator without retaining command arguments or secrets.
   local fleet_nodes missing_nodes
-  cluster_state=$(infra_get_state 2>/dev/null || echo "not_created")
   fleet_nodes=$(fleet_count 2>/dev/null || echo 0)
   local -a workflow_plan=(deploy setup-pah credential-keepalive product-demos ollama eda orchestrator)
   if [ "${FULL_DEMO_GITEA:-false}" = true ]; then

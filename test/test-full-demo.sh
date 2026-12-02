@@ -72,6 +72,10 @@ _full_demo_flatpak_registry_credentials_valid() {
   return 0
 }
 
+_full_demo_verify_existing_pah_storage() {
+  return 0
+}
+
 # shellcheck disable=SC2329
 fleet_count() {
   printf '0'

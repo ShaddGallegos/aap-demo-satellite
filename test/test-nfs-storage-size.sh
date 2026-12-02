@@ -30,4 +30,26 @@ if ! grep -q '__NFS_BACKING_STORAGE_SIZE__' <<<"$create_script"; then
   exit 1
 fi
 
+full_demo_script="${repo_root}/aap-demo.sh"
+full_demo_storage_check=$(sed -n '/^_full_demo_verify_existing_pah_storage()/,/^}$/p' "$full_demo_script")
+setup_kubeconfig() { :; }
+kubectl() {
+  case "$*" in
+    *nfs-backing-storage*) printf '%s' "${TEST_NFS_BACKING:-}" ;;
+    *aap-hub-file-storage*) printf '%s' "${TEST_HUB_STORAGE:-}" ;;
+  esac
+}
+eval "$full_demo_storage_check"
+
+TEST_NFS_BACKING=5Gi
+TEST_HUB_STORAGE=5Gi
+if _full_demo_verify_existing_pah_storage >/dev/null 2>&1; then
+  echo '✗ full-demo must refuse stale undersized PAH storage before syncing content' >&2
+  exit 1
+fi
+
+TEST_NFS_BACKING=50Gi
+TEST_HUB_STORAGE=30Gi
+_full_demo_verify_existing_pah_storage >/dev/null
+
 echo 'NFS storage size checks passed'
