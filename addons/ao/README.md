@@ -221,6 +221,7 @@ See [`manifests/README.md`](manifests/README.md) for file-level detail and apply
 | `AO_INSTALL_PLAN_APPROVAL` | `Automatic` | OLM InstallPlan policy; use `Manual` for an explicit review point |
 | `AO_PULL_SECRET_NAME` | `automation-orchestrator-pull-secret` | Registry pull secret in AO namespace |
 | `AO_CATALOG_TIMEOUT` | `600` | Seconds to wait for AO CatalogSource READY (index pull can be slow) |
+| `AO_OPERATOR_TIMEOUT` | `900` | Seconds to wait for the first AO operator deployment; minimum `300` |
 | `AO_DISABLE_INDEX_FALLBACK` | unset | Set to `1` to disable automatic fallback index |
 | `AAP_OCP_VERSION` | auto-detected | OCP version for default index tag |
 | `AO_IMPORT_DEMOS` | `1` | Download and synchronize upstream AO workflow exports after wiring |

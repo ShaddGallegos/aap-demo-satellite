@@ -57,6 +57,18 @@ AO_FALLBACK_INDEX_IMAGE="${AO_FALLBACK_INDEX_IMAGE:-registry.redhat.io/redhat/re
 AO_FALLBACK_CATALOG_NAME="${AO_FALLBACK_CATALOG_NAME:-ao-fallback}"
 AO_ACTIVE_INDEX_IMAGE=""
 AO_INDEX_FALLBACK_USED=0
+AO_OPERATOR_TIMEOUT="${AO_OPERATOR_TIMEOUT:-900}"
+
+case "$AO_OPERATOR_TIMEOUT" in
+  '' | *[!0-9]*)
+    echo 'ERROR: AO_OPERATOR_TIMEOUT must be a positive integer number of seconds.' >&2
+    exit 2
+    ;;
+esac
+if [ "$AO_OPERATOR_TIMEOUT" -lt 300 ]; then
+  echo 'ERROR: AO_OPERATOR_TIMEOUT must be at least 300 seconds.' >&2
+  exit 2
+fi
 
 if [ -z "${AO_STORAGE_CLASS:-}" ]; then
   if kubectl get sc nfs-local-rwx &>/dev/null 2>&1; then
@@ -1719,8 +1731,9 @@ echo ""
 echo "Waiting for operator to become available..."
 if ! kubectl wait --for=condition=Available \
   deployment/automation-orchestrator-operator-controller-manager \
-  -n "$(operator_controller_namespace)" --timeout=300s 2>/dev/null; then
-  echo "ERROR: Operator deployment not Available after 5 minutes."
+  -n "$(operator_controller_namespace)" --timeout="${AO_OPERATOR_TIMEOUT}s" 2>/dev/null; then
+  echo "ERROR: Operator deployment not Available after $((AO_OPERATOR_TIMEOUT / 60)) minutes."
+  echo "  Override only when needed: AO_OPERATOR_TIMEOUT=1200 aap-demo enable ao"
   kubectl get pods -n "$OLM_NAMESPACE" 2>/dev/null || true
   kubectl get pods -n "$NAMESPACE" 2>/dev/null || true
   exit 1
