@@ -905,8 +905,6 @@ sync_ao_demos() {
     3< <(printf '%s' "$_token") || true
 }
 
-AO_AAP_SYNC_RAN=0
-
 provision_aap_demos() {
   local _aap_route _ao_route _aap_token _ao_namespace _ao_token _ao_credential _ao_integration
   local _mcp_credential _mcp_integration
@@ -927,6 +925,8 @@ provision_aap_demos() {
   _provision_args=(
     --route "$_aap_route"
     --token-fd 3
+    --demo-repository "${AO_DEMOS_REPOSITORY:-https://github.com/ansible-tmm/aap-orchestrator-demos}"
+    --demo-ref "${AO_DEMOS_REF:-abcc1a1482a}"
   )
   if [ -n "$_ao_token" ] && [ -n "$_ao_credential" ] && [ -n "$_ao_integration" ]; then
     _provision_args+=(
@@ -980,9 +980,7 @@ provision_aap_demos() {
   fi
   if "$_python_cmd" "${SCRIPT_DIR}/scripts/provision-aap-demos.py" "${_provision_args[@]}" \
     3< <(printf '%s' "$_aap_token") 4< <(printf '%s' "$_ao_token"); then
-    if [ -n "$_ao_token" ] && [ -n "$_ao_credential" ] && [ -n "$_ao_integration" ]; then
-      AO_AAP_SYNC_RAN=1
-    fi
+    :
   else
     _provision_rc=$?
     if [ "$_provision_rc" -eq 2 ]; then
@@ -1426,9 +1424,7 @@ if [ -z "$FORCE" ]; then
     fi
     if [ "${AO_IMPORT_DEMOS:-1}" != "0" ]; then
       provision_aap_demos
-      if [ "$AO_AAP_SYNC_RAN" -eq 0 ]; then
-        sync_ao_demos
-      fi
+      sync_ao_demos
     fi
     exit 0
   fi
@@ -1772,7 +1768,8 @@ fi
 # governed by AAP rather than being run directly by this addon.
 if [ "${AO_IMPORT_DEMOS:-1}" != "0" ]; then
   provision_aap_demos
-  if [ "$AO_AAP_SYNC_RAN" -eq 0 ]; then
-    sync_ao_demos
-  fi
+  # The direct importer reads the selected external demo repository. The AAP
+  # control-plane job can synchronize its bundled default, but cannot discover
+  # a caller-selected fork, so always converge through this idempotent path.
+  sync_ao_demos
 fi

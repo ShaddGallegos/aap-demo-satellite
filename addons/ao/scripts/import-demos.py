@@ -26,6 +26,52 @@ from typing import Any
 UPSTREAM_REPOSITORY = "https://github.com/ansible-tmm/aap-orchestrator-demos"
 UPSTREAM_REF = "abcc1a1482a"
 
+# Several upstream workflow exports use a generic AAP template name such as
+# ``Notify Chatroom``. AAP template names are organization-wide, so retaining
+# those names would make the last imported demo silently replace another
+# demo's implementation. Scope only collisions; all other upstream names
+# remain unchanged.
+_TEMPLATE_NAME_OVERRIDES = {
+    "backup-management": {"Notify Chatroom": "Backup Management | Notify Chatroom"},
+    "cert-expiry-switch": {
+        "Notify Chatroom": "Cert Expiry | Notify Chatroom",
+        "Cert - Notify Chatroom": "Cert Expiry | Notify Chatroom",
+        "Cert - Validate TLS": "Cert Expiry | Validate TLS",
+    },
+    "disk-utilization": {"Notify Chatroom": "Disk Utilization | Notify Chatroom"},
+    "kernel-compliance": {"Notify Chatroom": "Kernel Compliance | Notify Chatroom"},
+    "novel-incident-remediation": {
+        "Incidents | Capacity - Disk Cleanup": "Novel Incidents | Capacity - Disk Cleanup",
+        "Incidents | Update Ticket": "Novel Incidents | Update Ticket",
+    },
+    "patch-management": {"Notify Chatroom": "Patch Management | Notify Chatroom"},
+    "proactive-assessment": {"Notify Chatroom": "Proactive Assessment | Notify Chatroom"},
+    "risk-based-routing": {
+        "Notify Chatroom": "Risk Based Routing | Notify Chatroom",
+        "Cert - Validate TLS": "Risk Based Routing | Validate TLS",
+    },
+    "cve-remediation": {
+        "CVE - Fetch from Lightspeed and Commit to Gitea": "CVE - Fetch and Commit",
+        "Notify Mattermost - CVE Investigation": "CVE - Notify Mattermost Investigation",
+    },
+    "multi-service-correlation": {"Notify Chatroom": "Multi-Service | Notify Operators"},
+    "service-health": {"Notify Chatroom": "Service Health | Notify Chatroom"},
+    "subscription-management": {"Notify Chatroom": "Subscription Management | Notify Chatroom"},
+    "user-lifecycle": {"Notify Chatroom": "User Lifecycle | Notify Chatroom"},
+}
+
+
+def workflow_demo_name(source: Path | None) -> str:
+    """Return a demo directory name for an ``<demo>/ao/<export>.json`` path."""
+    if source is None or source.parent.name != "ao":
+        return ""
+    return source.parent.parent.name
+
+
+def scoped_template_name(source: Path | None, name: str) -> str:
+    """Resolve a collision-safe AAP template name for one workflow reference."""
+    return _TEMPLATE_NAME_OVERRIDES.get(workflow_demo_name(source), {}).get(name, name)
+
 
 def download_archive(url: str, destination: Path) -> None:
     """Download a public archive using the host's native TLS trust."""
@@ -158,8 +204,8 @@ def workflow_sources(source_dir: str | None, repository: str, ref: str):
             raise RuntimeError(f"unable to download upstream demos from {archive_url}: {exc}") from exc
 
         roots = [path for path in extract_dir.iterdir() if path.is_dir()]
-        if len(roots) != 1 or not (roots[0] / "demos").is_dir():
-            raise RuntimeError(f"upstream demo archive does not contain a demos directory: {archive_url}")
+        if len(roots) != 1 or not any(roots[0].glob("*/ao/*.json")):
+            raise RuntimeError(f"upstream demo archive does not contain AO workflow exports: {archive_url}")
         yield roots[0]
 
 
@@ -174,6 +220,7 @@ def normalize(
     mcp_integration_id: str | None = None,
     mcp_credential_id: str | None = None,
     webhook_service_account_id: str | None = None,
+    source: Path | None = None,
 ) -> dict[str, Any]:
     workflow = dict(document)
     workflow.setdefault("schema_version", "2.0.0")
@@ -245,6 +292,9 @@ def normalize(
                 parameters["integration_id"] = aap_integration_id
             if isinstance(parameters.get("job_template_id"), str) and parameters["job_template_id"].startswith(("YOUR_", "REPLACE_WITH_")):
                 parameters.pop("job_template_id")
+            template_name = parameters.get("job_template_name")
+            if isinstance(template_name, str):
+                parameters["job_template_name"] = scoped_template_name(source, template_name)
 
     return workflow
 
@@ -332,6 +382,7 @@ def import_workflows(args: argparse.Namespace) -> int:
                 args.mcp_integration_id,
                 args.mcp_credential_id,
                 webhook_service_account_id,
+                source,
             )
             name = workflow.get("name") or source.stem
             if name_counts.get(raw_name, 0) > 1 and source.stem.endswith("-legacy"):

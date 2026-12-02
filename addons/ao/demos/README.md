@@ -4,8 +4,8 @@ These workflow exports are downloaded at enable time from
 [ansible-tmm/aap-orchestrator-demos](https://github.com/ansible-tmm/aap-orchestrator-demos),
 commit `abcc1a1482a` (resolves to the immutable upstream commit).
 
-`aap-demo enable ao` downloads and synchronizes every JSON file from the upstream
-`demos/` directory after the AO,
+`aap-demo enable ao` downloads and synchronizes every JSON file from the selected
+repository's `<demo>/ao/` directories after the AO,
 AAP, and MCP integrations are ready. Synchronization is idempotent and updates an
 existing workflow by name. At import time, AAP job-template nodes receive the
 auto-wired AAP credential and `aap-demo AAP` integration, old `config` exports are
@@ -24,7 +24,7 @@ importing stale IDs from another AO instance. The AAP and MCP configuration used
 the demos is created automatically from the local `aap-demo` deployment; no token is
 stored in this directory.
 
-The normal synchronization path is the `Sync AO Workflows from TMM` job template in
-the `AAP Demo Control Plane` project. It runs
-[`playbooks/sync-ao-demos.yml`](../playbooks/sync-ao-demos.yml) from AAP and uses the
-same pinned upstream source as the addon bootstrap fallback.
+The normal synchronization path includes the `Sync AO Workflows from TMM` job template
+in the `AAP Demo Control Plane` project and a direct idempotent importer. The importer
+is authoritative for `AO_DEMOS_REPOSITORY` and `AO_DEMOS_REF`, so it supports a reviewed
+fork without depending on a bundled workflow snapshot.

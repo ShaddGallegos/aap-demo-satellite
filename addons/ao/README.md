@@ -124,15 +124,17 @@ integrations (no separate wiring step):
 - **MCP integration** (`aap-demo MCP Server`) — **required**; `mcp-server` is enabled automatically
   and wired to AO (route or in-cluster `/mcp` URL with tools enabled)
 
-The addon also imports the 10 AO workflow exports from [`demos/`](demos/). Their
+The addon imports every AO workflow export found under the selected demo repository's
+`<demo>/ao/` directories. Their
 `aap_job_template` nodes launch job templates in AAP, so automation remains
 implemented by the upstream Ansible playbooks running under AAP governance. The
 importer supplies the local AAP credential and upgrades older export formats. Set
 `AO_IMPORT_DEMOS=0` to deploy AO without importing the demos.
 
 As part of the same step, AAP is configured with an `AAP Orchestrator Demos`
-project pointing at the upstream demo repository and 17 idempotent job templates
-for its certificate, disk, CVE, ServiceNow, and ticket-enrichment playbooks. The
+project pointing at the selected demo repository and an idempotent catalog of
+certificate, disk, CVE, ServiceNow, lifecycle, patch, subscription, backup,
+kernel, correlation, and xSOS job templates. The
 templates use SCM update-on-launch, so the playbooks are synchronized and executed
 by AAP. When the Fleet addon has registered its `Fleet` inventory and
 `Fleet SSH Key`, the 11 templates that execute against remote hosts are bound to
@@ -222,8 +224,8 @@ See [`manifests/README.md`](manifests/README.md) for file-level detail and apply
 | `AO_DISABLE_INDEX_FALLBACK` | unset | Set to `1` to disable automatic fallback index |
 | `AAP_OCP_VERSION` | auto-detected | OCP version for default index tag |
 | `AO_IMPORT_DEMOS` | `1` | Download and synchronize upstream AO workflow exports after wiring |
-| `AO_DEMOS_REPOSITORY` | `https://github.com/ansible-tmm/aap-orchestrator-demos` | Upstream AO workflow repository |
-| `AO_DEMOS_REF` | `abcc1a1482a` | Pinned upstream demo commit |
+| `AO_DEMOS_REPOSITORY` | `https://github.com/ansible-tmm/aap-orchestrator-demos` | AO workflow/playbook repository; set a reviewed fork deliberately |
+| `AO_DEMOS_REF` | `abcc1a1482a` | Immutable commit or reviewed branch in that repository |
 | `AO_LLM_PROVIDER` | `ollama` | `ollama`, `external`, or `none`; external and none modes skip the Ollama dependency |
 | `AO_LLM_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible endpoint used by external mode |
 | `AO_LLM_MODEL` | `gpt-6-luna` | External model selected as AO's default after discovery |
@@ -232,10 +234,9 @@ See [`manifests/README.md`](manifests/README.md) for file-level detail and apply
 | `AO_SYNC_API_URL` | internal OpenShift router URL | AO API URL passed to the AAP sync job |
 
 When AO and AAP are wired, the addon creates the `AAP Demo Control Plane` AAP project
-and `Sync AO Workflows from TMM` job template. The job downloads the pinned workflow
-exports from the TMM repository and updates AO through its API. The addon launches this
-job through AAP; the local importer remains only as a bootstrap fallback when the AAP
-job cannot be launched yet.
+and `Sync AO Workflows from TMM` job template. The local importer then converges the
+selected repository directly, so a reviewed fork and its complete catalog are honored
+even when the control-plane project still carries its bundled default source.
 
 ### Replica profile
 

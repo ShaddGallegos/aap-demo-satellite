@@ -300,11 +300,11 @@ const workbooks = [
     lookFor: ["AAP Controller, Private Automation Hub, and Fleet-ping show PASS in integration evidence.", "The dashboard displays no secret values; credentials stay in the encrypted Vault."],
   },
   {
-    id: "product-demos", title: "3. Product Demos: Linux, Windows, Network, Cloud, OpenShift",
-    synopsis: "Product Demos imports repeatable AAP templates and supporting records. Each domain is a separate learning scenario launched from AAP.",
-    caveats: ["Installation does not run the domain templates for you.", "Cloud, Windows, and OpenShift examples can require external resources, approvals, or specialized infrastructure. Review template survey inputs first."],
-    steps: ["Open Demos and select the Product Demos entry; confirm it is configured.", "Open AAP from Services and Fleet, then select Templates.", "Choose an APD Install or domain template appropriate for your lab.", "Read the template description, inventory, credential, execution environment, and survey before Launch.", "Launch one domain at a time and watch its Job output; use the job ID and event stream to learn the execution flow.", "Record changes and outcomes in your own lab notes before trying another domain."],
-    lookFor: ["Successful AAP job status and the expected APD organization/project records.", "A scheduled execution pod; capacity problems should be reported before job launch."],
+    id: "product-demos", title: "3. Product Demos and Automation Orchestrator catalog",
+    synopsis: "Product Demos imports repeatable AAP templates and supporting records. The Automation Orchestrator catalog adds visual workflow demos that launch those reviewed AAP templates.",
+    caveats: ["Installation does not run domain templates or AO workflows for you.", "Cloud, Windows, OpenShift, Lightspeed, ServiceNow, Mattermost, and AWS examples can require external resources, approvals, or specialized infrastructure. Review template survey inputs and credential requirements first."],
+    steps: ["Open Demos and select the Product Demos entry; confirm it is configured.", "Open AAP from Services and Fleet, then select Templates.", "For visual orchestration, open Automation Orchestrator and inspect the matching workflow before launch.", "Choose an APD or AAP Orchestrator Demos template appropriate for your lab.", "Read the template description, inventory, credential, execution environment, and survey before Launch.", "Launch one domain at a time and watch its Job output and AO event stream to learn the execution flow.", "Record changes and outcomes in your own lab notes before trying another domain."],
+    lookFor: ["Successful AAP job status, expected APD organization/project records, and matching AO workflow nodes.", "A scheduled execution pod; capacity problems and missing external credentials should be reported before job launch."],
   },
   {
     id: "lightwell", title: "4. Lightwell CI/CD and approval flow",

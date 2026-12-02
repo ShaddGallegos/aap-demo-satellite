@@ -16,6 +16,34 @@ SPEC.loader.exec_module(IMPORT_DEMOS)
 
 
 class NormalizeWebhookTests(unittest.TestCase):
+    def test_scopes_a_generic_template_name_to_its_source_demo(self):
+        workflow = {
+            "nodes": [{
+                "type": "aap_job_template",
+                "parameters": {"job_template_name": "Notify Chatroom"},
+            }]
+        }
+
+        normalized = IMPORT_DEMOS.normalize(
+            workflow,
+            "aap-credential",
+            source=Path("disk-utilization/ao/disk-demo-101.json"),
+        )
+
+        self.assertEqual(
+            normalized["nodes"][0]["parameters"]["job_template_name"],
+            "Disk Utilization | Notify Chatroom",
+        )
+
+    def test_migrates_legacy_cve_template_names_to_the_current_catalog(self):
+        self.assertEqual(
+            IMPORT_DEMOS.scoped_template_name(
+                Path("cve-remediation/ao/rhel-cve-remediation-legacy.json"),
+                "CVE - Fetch from Lightspeed and Commit to Gitea",
+            ),
+            "CVE - Fetch and Commit",
+        )
+
     def test_binds_agentic_node_to_provider_integration_and_model(self):
         workflow = {
             "nodes": [{

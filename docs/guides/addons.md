@@ -104,6 +104,29 @@ PRODUCT_DEMOS_ENABLE_EDA=true aap-demo enable product-demo-eda
 That command imports the required Infrastructure scenario. It does not create
 Kafka, cloud resources, credentials, event sources, or a rulebook activation.
 
+### Automation Orchestrator catalog
+
+When the `ao` add-on is enabled, it also creates the `AAP Orchestrator Demos`
+project and its workflow-required AAP templates. This catalog complements the
+Ansible Product Demos domains: AO supplies the visual orchestration while AAP
+runs the reviewed playbooks. Re-running it updates objects in place and never
+launches a demo job.
+
+Use a reviewed fork and fixed revision when you need a different catalog:
+
+```bash
+AO_DEMOS_REPOSITORY=https://github.com/example/aap-orchestrator-demos \
+AO_DEMOS_REF=<commit-or-reviewed-branch> \
+  aap-demo enable ao
+```
+
+The local foundation (AAP integration, MCP server, local model, Fleet inventory,
+and Fleet SSH credential) is configured automatically. Workflows that use
+Lightspeed, Mattermost, ServiceNow, AWS, or another external service remain
+unconfigured until their endpoint and secret are supplied through the encrypted
+credential Vault and a dedicated AAP/AO credential. The catalog does not create
+blank credentials or execute any remediation.
+
 ## Windows operations and recovery labs
 
 Two additional Windows asset packs are opt-in and are deliberately separate

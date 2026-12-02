@@ -76,9 +76,18 @@ def test_only_remote_host_templates_target_fleet():
     assert "SNOW - Auto Remediation" in MODULE.FLEET_TARGET_TEMPLATES
     assert "Incidents | High CPU - Process Cleanup" in MODULE.FLEET_TARGET_TEMPLATES
     assert "Notify Mattermost" not in MODULE.FLEET_TARGET_TEMPLATES
-    assert "Notify Chatroom" not in MODULE.FLEET_TARGET_TEMPLATES
+    assert "Disk Utilization | Notify Chatroom" not in MODULE.FLEET_TARGET_TEMPLATES
     assert "CVE - Fetch and Commit" not in MODULE.FLEET_TARGET_TEMPLATES
     assert "Incidents | Update Ticket" not in MODULE.FLEET_TARGET_TEMPLATES
+
+
+def test_complete_template_catalog_is_unique_and_has_no_unscoped_collision():
+    names = [name for name, _playbook in MODULE.TEMPLATES]
+    assert len(names) == len(set(names))
+    assert len(names) >= 85
+    assert "Notify Chatroom" not in names
+    assert "Cert - Validate TLS" not in names
+    assert MODULE.EXTERNAL_PRODUCT_DEMOS_TEMPLATES.isdisjoint(names)
 
 def test_machine_credential_binding_is_idempotent_and_replaces_other_machine_credentials():
     class API:
