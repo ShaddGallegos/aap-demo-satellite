@@ -62,6 +62,7 @@ AO_INDEX_FALLBACK_USED=0
 # aligned with the instance readiness allowance so full-demo does not require a
 # user-supplied timeout override on slower MicroShift/SNO hosts.
 AO_OPERATOR_TIMEOUT="${AO_OPERATOR_TIMEOUT:-1200}"
+AO_CATALOG_TIMEOUT_REQUESTED="${AAP_CATALOG_TIMEOUT:-${AO_CATALOG_TIMEOUT:-600}}"
 
 case "$AO_OPERATOR_TIMEOUT" in
   '' | *[!0-9]*)
@@ -71,6 +72,17 @@ case "$AO_OPERATOR_TIMEOUT" in
 esac
 if [ "$AO_OPERATOR_TIMEOUT" -lt 300 ]; then
   echo 'ERROR: AO_OPERATOR_TIMEOUT must be at least 300 seconds.' >&2
+  exit 2
+fi
+
+case "$AO_CATALOG_TIMEOUT_REQUESTED" in
+  '' | *[!0-9]*)
+    echo 'ERROR: AO_CATALOG_TIMEOUT must be a positive integer number of seconds.' >&2
+    exit 2
+    ;;
+esac
+if [ "$AO_CATALOG_TIMEOUT_REQUESTED" -lt 60 ]; then
+  echo 'ERROR: AO_CATALOG_TIMEOUT must be at least 60 seconds.' >&2
   exit 2
 fi
 

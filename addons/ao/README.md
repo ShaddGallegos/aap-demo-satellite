@@ -220,9 +220,10 @@ See [`manifests/README.md`](manifests/README.md) for file-level detail and apply
 | `AO_OPERATOR_CHANNEL` | `stable` | OLM subscription channel (`early-access` also available in the index) |
 | `AO_INSTALL_PLAN_APPROVAL` | `Automatic` | OLM InstallPlan policy; use `Manual` for an explicit review point |
 | `AO_PULL_SECRET_NAME` | `automation-orchestrator-pull-secret` | Registry pull secret in AO namespace |
-| `AO_CATALOG_TIMEOUT` | `600` | Seconds to wait for AO CatalogSource READY (index pull can be slow) |
+| `AO_CATALOG_TIMEOUT` | `600` | Seconds to wait for AO CatalogSource READY; minimum `60` (index pull can be slow) |
 | `AO_OPERATOR_TIMEOUT` | `1200` | Seconds to wait for the first AO operator deployment; minimum `300` |
 | `AO_DISABLE_INDEX_FALLBACK` | unset | Set to `1` to disable automatic fallback index |
+| `AO_PURGE_DATA` | unset | Only with delete: set to `1` to remove retained AO database and password state |
 | `AAP_OCP_VERSION` | auto-detected | OCP version for default index tag |
 | `AO_IMPORT_DEMOS` | `1` | Download and synchronize upstream AO workflow exports after wiring |
 | `AO_DEMOS_REPOSITORY` | `https://github.com/ansible-tmm/aap-orchestrator-demos` | AO workflow/playbook repository; set a reviewed fork deliberately |
@@ -233,6 +234,11 @@ See [`manifests/README.md`](manifests/README.md) for file-level detail and apply
 | `AO_SYNC_REPOSITORY` | `https://github.com/RedHatOfficial/aap-demo.git` | Git repository containing the AAP control-plane playbook |
 | `AO_SYNC_BRANCH` | `main` | Branch used by the AAP control-plane project |
 | `AO_SYNC_API_URL` | internal OpenShift router URL | AO API URL passed to the AAP sync job |
+
+The deployer also has internal runtime state names (for example,
+`AO_STATE_FILE`, `AO_ACTIVE_INDEX_IMAGE`, and `AO_AGENT_CREDENTIAL_ID`). They
+are intentionally not configuration inputs. Do not set or persist them; the
+addon derives them or reads secret material through the credential Vault.
 
 When AO and AAP are wired, the addon creates the `AAP Demo Control Plane` AAP project
 and `Sync AO Workflows from TMM` job template. The local importer then converges the

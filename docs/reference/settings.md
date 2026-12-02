@@ -56,6 +56,41 @@ means `destroy` and `create` again, so `deploy` on an existing machine does not 
 aap-demo create --cpus 6 --memory 16384 --disk 80 --pv-size 60
 ```
 
+## Environment override reference
+
+These are the non-secret environment overrides defined by the current CLI
+configuration schema. They are one-run inputs: `aap-demo config set` is the
+supported way to retain a setting. The legacy `NAMESPACE` and `ADDONS` names
+remain available for compatibility; prefer their names in the first column
+when one is provided.
+
+| Environment variable | Setting key | Default | Purpose |
+| --- | --- | --- | --- |
+| `AAP_DEMO_NAMESPACE` (`NAMESPACE`) | `core.namespace` | `aap-operator` | Target AAP namespace |
+| `INFRA` | `core.infra` | `crc` | Infrastructure backend |
+| `AAP_DEMO_OUTPUT` | `core.output` | `rich` | Terminal output format (`rich`, `basic`, `json`, or `yaml`) |
+| `QUIET` | `core.quiet` | `false` | Suppress normal terminal output |
+| `ADDONS` (legacy) | `addons.enabled` | empty | Comma-separated add-ons replayed at create time |
+| `CRC_PRESET` | `crc.preset` | `microshift` | OpenShift Local preset |
+| `CRC_CPUS` | `crc.cpus` | `8` | Virtual-machine vCPU count |
+| `CRC_MEMORY` | `crc.memory_mb` | `24576` | Virtual-machine memory in MiB |
+| `CRC_DISK` | `crc.disk_gb` | `120` | Virtual-machine disk size in GiB |
+| `CRC_PV_SIZE` | `crc.pv_size_gb` | `100` | Persistent-volume pool in GiB |
+| `CRC_VERSION` | `crc.version` | auto | Requested CRC/MicroShift version floor |
+| `BASE_DOMAIN` | `deploy.base_domain` | `apps.127.0.0.1.nip.io` | Route wildcard domain |
+| `CR` | `deploy.cr` | `minimal` | Bundled AAP custom-resource template |
+| `PUBLIC_URL` | `deploy.public_url` | derived | External gateway URL |
+| `AAP_DEMO_PULL_SECRET` | `deploy.pull_secret_path` | discovered | Pull-secret file path |
+| `AAP_DEMO_MANIFEST` | `deploy.manifest_path` | discovered | Subscription-manifest file path |
+| `AAP_DEMO_AUTO_LICENSE` | `deploy.auto_license` | `false` | Apply a discovered subscription manifest without prompting |
+| `AAP_DEMO_TRUST_CA` | `trust.install_ca` | `true` | Import the local ingress CA into the host trust store |
+
+Addon-specific overrides, such as `AO_OPERATOR_TIMEOUT`, belong to the
+add-on's README because they do not apply to every deployment. Runtime state,
+temporary paths, and credentials are intentionally not settings: do not save
+them in a config file. The [credential Vault guide](../credential-vault.md)
+explains where secret values belong.
+
 ## AAP version
 
 | | |
