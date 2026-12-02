@@ -22,7 +22,9 @@ spec:
   storageClassName: __DEFAULT_SC__
   resources:
     requests:
-      storage: 10Gi
+      # Full-demo Automation Hub content, PostgreSQL, and Redis share this
+      # backing filesystem. Keep enough headroom for certified/validated syncs.
+      storage: 50Gi
 ---
 apiVersion: apps/v1
 kind: Deployment

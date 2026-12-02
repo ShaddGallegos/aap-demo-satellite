@@ -60,4 +60,4 @@ spec:
     ingress_type: none
     storage_type: file
     file_storage_access_mode: ReadWriteOnce
-    file_storage_size: 5Gi
+    file_storage_size: 30Gi

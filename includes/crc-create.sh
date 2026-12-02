@@ -914,8 +914,28 @@ fi
 # eliminates UID ownership issues that the CSI hostpath provisioner causes
 # for non-root pods (postgres, hub, redis).
 # ---------------------------------------------------------------------------
+NFS_BACKING_STORAGE_SIZE="${NFS_BACKING_STORAGE_SIZE:-50Gi}"
+if ! [[ "$NFS_BACKING_STORAGE_SIZE" =~ ^([1-9][0-9]*)Gi$ ]]; then
+  echo "ERROR: NFS_BACKING_STORAGE_SIZE must be a whole-GiB value (for example, 50Gi)." >&2
+  exit 1
+fi
+NFS_BACKING_STORAGE_GIB="${BASH_REMATCH[1]}"
+if [ "$NFS_BACKING_STORAGE_GIB" -gt "$CRC_PV_SIZE" ]; then
+  echo "ERROR: NFS_BACKING_STORAGE_SIZE=${NFS_BACKING_STORAGE_SIZE} exceeds CRC_PV_SIZE=${CRC_PV_SIZE}GB." >&2
+  echo "  Increase CRC_PV_SIZE before creating the cluster, or choose a smaller NFS backing volume." >&2
+  exit 1
+fi
+
 if kubectl get sc nfs-local-rwx &>/dev/null; then
-  echo "  nfs-local-rwx StorageClass already exists"
+  existing_nfs_backing=$(kubectl get pvc nfs-backing-storage -n nfs-storage \
+    -o jsonpath='{.spec.resources.requests.storage}' 2>/dev/null || true)
+  if [[ "$existing_nfs_backing" =~ ^([1-9][0-9]*)Gi$ ]] &&
+    [ "${BASH_REMATCH[1]}" -lt "$NFS_BACKING_STORAGE_GIB" ]; then
+    echo "ERROR: Existing NFS backing PVC is ${existing_nfs_backing}; ${NFS_BACKING_STORAGE_SIZE} is required for Automation Hub content sync." >&2
+    echo "  Recreate the local cluster with the larger backing volume, then rerun the workflow." >&2
+    exit 1
+  fi
+  echo "  nfs-local-rwx StorageClass already exists (${existing_nfs_backing:-backing PVC not found})"
 else
   printf "${_GREEN}▸${_NC} Setting up NFS storage for RWX support...\n"
 
@@ -931,7 +951,6 @@ else
       DEFAULT_SC="topolvm-provisioner"
     fi
   fi
-  NFS_BACKING_STORAGE_SIZE="${NFS_BACKING_STORAGE_SIZE:-5Gi}"
   sed -e "s/__DEFAULT_SC__/${DEFAULT_SC}/g" \
     -e "s/__NFS_BACKING_STORAGE_SIZE__/${NFS_BACKING_STORAGE_SIZE}/g" \
     "${SCRIPT_DIR}/config/manifests/nfs-server.yaml" | kubectl apply -f -

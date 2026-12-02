@@ -592,6 +592,7 @@ CRC_CPUS=8                   # VM CPU count (default: 8)
 CRC_MEMORY=16384             # VM memory in MiB (default: 16384; full demo defaults to 32768)
 CRC_DISK=120                 # VM disk size in GiB (default: 120, minimum 31; prompted on create)
 CRC_PV_SIZE=70               # Persistent-volume pool in GiB (default: 70, minimum 15, must be < CRC_DISK; prompted on create)
+NFS_BACKING_STORAGE_SIZE=50Gi # RWX NFS backing PVC (default: 50Gi; must not exceed CRC_PV_SIZE)
 NAMESPACE=aap-operator       # Target namespace
 QUIET=true                   # Suppress disclaimer
 ```

@@ -219,6 +219,9 @@ Environment
   AAP_IMAGE_STORE_SIZE_GB  Persistent disk size (default: 60)
   AAP_IMAGE_STORE_FORMAT=true
                       Explicitly format a blank persistent disk once
+  NFS_BACKING_STORAGE_SIZE=50Gi
+                      RWX NFS backing PVC for Hub, PostgreSQL, and Redis
+                      (whole GiB; must not exceed CRC_PV_SIZE)
   AO_LLM_PROVIDER=ollama|external|none
                       AO LLM provider selection
 
