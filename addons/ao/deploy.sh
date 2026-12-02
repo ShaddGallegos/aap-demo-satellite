@@ -57,7 +57,11 @@ AO_FALLBACK_INDEX_IMAGE="${AO_FALLBACK_INDEX_IMAGE:-registry.redhat.io/redhat/re
 AO_FALLBACK_CATALOG_NAME="${AO_FALLBACK_CATALOG_NAME:-ao-fallback}"
 AO_ACTIVE_INDEX_IMAGE=""
 AO_INDEX_FALLBACK_USED=0
-AO_OPERATOR_TIMEOUT="${AO_OPERATOR_TIMEOUT:-900}"
+# First-time AO installation can pull a multi-GB fallback index, initialize
+# PostgreSQL, and only then make the operator deployment available. Keep this
+# aligned with the instance readiness allowance so full-demo does not require a
+# user-supplied timeout override on slower MicroShift/SNO hosts.
+AO_OPERATOR_TIMEOUT="${AO_OPERATOR_TIMEOUT:-1200}"
 
 case "$AO_OPERATOR_TIMEOUT" in
   '' | *[!0-9]*)
