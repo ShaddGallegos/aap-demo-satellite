@@ -905,12 +905,18 @@ class DashboardApp:
     def start_operation(
         self, addon_id: str, action: str, *, eda_demo_opt_in: bool = False,
         servicenow_demo_opt_in: bool = False, windows_operations_opt_in: bool = False,
-        winpe_recovery_opt_in: bool = False,
+        winpe_recovery_opt_in: bool = False, rhel_leapp_opt_in: bool = False,
     ) -> dict[str, Any]:
         if addon_id not in self.addons or action not in {"enable", "disable", "check"}:
             raise ValueError("Unsupported dashboard operation")
         if addon_id == "product-demo-eda" and action == "enable" and not eda_demo_opt_in:
             raise ValueError("EDA demo enablement requires explicit prerequisite acknowledgement")
+        if (
+            addon_id == "rhel-leapp-upgrade"
+            and action == "enable"
+            and not rhel_leapp_opt_in
+        ):
+            raise ValueError("RHEL Leapp preparation requires explicit acknowledgement")
         if (
             addon_id == "servicenow-ai-remediation"
             and action == "enable"
@@ -956,7 +962,7 @@ class DashboardApp:
         thread = threading.Thread(
             target=self._execute_operation,
             args=(operation_id, addon_id, action, eda_demo_opt_in, servicenow_demo_opt_in,
-                  windows_operations_opt_in, winpe_recovery_opt_in),
+                  windows_operations_opt_in, winpe_recovery_opt_in, rhel_leapp_opt_in),
             daemon=True,
         )
         thread.start()
@@ -973,7 +979,7 @@ class DashboardApp:
     def _execute_operation(
         self, operation_id: str, addon_id: str, action: str, eda_demo_opt_in: bool = False,
         servicenow_demo_opt_in: bool = False, windows_operations_opt_in: bool = False,
-        winpe_recovery_opt_in: bool = False,
+        winpe_recovery_opt_in: bool = False, rhel_leapp_opt_in: bool = False,
     ) -> None:
         process: subprocess.Popen[str] | None = None
         output_lines: list[str] = []
@@ -984,6 +990,12 @@ class DashboardApp:
             # cloud resource, credential, or rulebook activation.
             if addon_id == "product-demo-eda" and action == "enable" and eda_demo_opt_in:
                 environment["PRODUCT_DEMOS_ENABLE_EDA"] = "true"
+            if (
+                addon_id == "rhel-leapp-upgrade"
+                and action == "enable"
+                and rhel_leapp_opt_in
+            ):
+                environment["RHEL_LEAPP_UPGRADE_PREPARE"] = "true"
             if (
                 addon_id == "servicenow-ai-remediation"
                 and action == "enable"
@@ -1327,6 +1339,17 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
                     {"error": "Confirm ServiceNow demo preparation before enabling this guarded scenario"},
                 )
                 return
+            rhel_leapp_opt_in = (
+                addon_id == "rhel-leapp-upgrade"
+                and action == "enable"
+                and body.get("confirm_rhel_leapp_prepare") is True
+            )
+            if addon_id == "rhel-leapp-upgrade" and action == "enable" and not rhel_leapp_opt_in:
+                self.json_response(
+                    HTTPStatus.BAD_REQUEST,
+                    {"error": "Confirm RHEL Leapp preparation before enabling this guarded scenario"},
+                )
+                return
             windows_operations_opt_in = (
                 addon_id == "windows-operations-lab"
                 and action == "enable"
@@ -1385,6 +1408,8 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
                 operation_kwargs: dict[str, bool] = {"eda_demo_opt_in": eda_demo_opt_in}
                 if servicenow_demo_opt_in:
                     operation_kwargs["servicenow_demo_opt_in"] = True
+                if rhel_leapp_opt_in:
+                    operation_kwargs["rhel_leapp_opt_in"] = True
                 if windows_operations_opt_in:
                     operation_kwargs["windows_operations_opt_in"] = True
                 if winpe_recovery_opt_in:

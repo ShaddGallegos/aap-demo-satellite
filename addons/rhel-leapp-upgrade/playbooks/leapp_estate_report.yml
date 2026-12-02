@@ -1,0 +1,47 @@
+---
+- name: Collect a safe RHEL Leapp estate readiness report
+  hosts: all
+  gather_facts: true
+  become: true
+  serial: 1
+  tasks:
+    - name: Check whether a Leapp report is available
+      ansible.builtin.stat:
+        path: /var/log/leapp/leapp-report.txt
+      register: rhel_leapp_report_file
+
+    - name: Count Leapp inhibitors without exposing host report content
+      ansible.builtin.command:
+        argv: [grep, -Eic, '\\binhibitor\\b', /var/log/leapp/leapp-report.txt]
+      changed_when: false
+      failed_when: false
+      register: rhel_leapp_inhibitor_count
+      when: rhel_leapp_report_file.stat.exists
+
+    - name: Check whether the Leapp package is installed
+      ansible.builtin.command:
+        argv: [rpm, -q, leapp-upgrade]
+      changed_when: false
+      failed_when: false
+      register: rhel_leapp_package
+
+    - name: Record a redacted per-host lifecycle summary
+      ansible.builtin.set_fact:
+        rhel_leapp_estate_host_summary:
+          rhel_major: "{{ ansible_facts.distribution_major_version | int }}"
+          leapp_installed: "{{ rhel_leapp_package.rc == 0 }}"
+          preupgrade_report_present: "{{ rhel_leapp_report_file.stat.exists }}"
+          inhibitor_count: >-
+            {{ (rhel_leapp_inhibitor_count.stdout | default('0') | int)
+               if rhel_leapp_report_file.stat.exists else none }}
+
+    - name: Publish estate progress as a compact AAP artifact
+      ansible.builtin.set_stats:
+        per_host: false
+        data:
+          rhel_leapp_estate_report: >-
+            {{ dict(ansible_play_hosts_all | zip(
+                 ansible_play_hosts_all | map('extract', hostvars, 'rhel_leapp_estate_host_summary') | list
+            )) }}
+      run_once: true
+      delegate_to: localhost

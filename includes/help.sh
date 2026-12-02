@@ -54,6 +54,9 @@ _help_addon_summary() {
     product-demo-eda)
       printf '%s\n' "Guarded Event-Driven Ansible demo integration (explicit opt-in required)"
       ;;
+    rhel-leapp-upgrade)
+      printf '%s\n' "Guarded RHEL Leapp major-upgrade AAP/AO asset pack (explicit opt-in required)"
+      ;;
     windows-operations-lab)
       printf '%s\n' "Guarded Windows patching and service-recovery asset pack (explicit opt-in required)"
       ;;
@@ -173,7 +176,7 @@ Other
   credentials       Manage the optional offline-token keepalive
   cloud             Plan a private AWS, Azure, GCP, or VMware environment
   environment       Review a declarative local platform environment blueprint
-  patch-lab         Plan an opt-in Windows, Oracle Linux, Ubuntu, or SUSE patch lab
+  patch-lab         Plan an opt-in RHEL Leapp, Windows, Oracle Linux, Ubuntu, or SUSE patch lab
   update            Pull latest code and reinstall
   v2 [args...]      Run the Python v2 CLI (for example: aap-demo v2 deploy)
   version           Show version and build timestamp
@@ -368,6 +371,8 @@ Examples
     aap-demo enable product-demos         # Install the non-Satellite demo content
     PRODUCT_DEMOS_ENABLE_EDA=true aap-demo enable product-demo-eda
                                          # Import guarded EDA templates after external prerequisites
+    RHEL_LEAPP_UPGRADE_PREPARE=true aap-demo enable rhel-leapp-upgrade
+                                         # Prepare Leapp assets only; no host or OS is changed
     WINDOWS_OPERATIONS_LAB_PREPARE=true aap-demo enable windows-operations-lab
                                          # Prepare reviewed Windows operation playbooks; no target is changed
     WINPE_RECOVERY_LAB_PREPARE=true aap-demo enable windows-winpe-recovery

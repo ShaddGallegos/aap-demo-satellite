@@ -1,0 +1,52 @@
+---
+- name: Collect approved OpenSCAP post-upgrade compliance evidence
+  hosts: all
+  gather_facts: true
+  become: true
+  serial: 1
+  vars:
+    rhel_leapp_compliance_scan_approved: false
+    rhel_leapp_compliance_baseline_reference: ''
+    rhel_leapp_oscap_profile_id: ''
+    rhel_leapp_oscap_datastream: ''
+  tasks:
+    - name: Require an approved source-controlled compliance selection
+      ansible.builtin.assert:
+        that:
+          - rhel_leapp_compliance_scan_approved | bool
+          - rhel_leapp_compliance_baseline_reference | length > 0
+          - ansible_facts.distribution == 'RedHat'
+          - rhel_leapp_oscap_profile_id is match('^[A-Za-z0-9_.-]+$')
+          - rhel_leapp_oscap_datastream is match('^/usr/share/xml/scap/ssg/content/[A-Za-z0-9_.-]+\\.xml$')
+        fail_msg: >-
+          Provide an approved compliance baseline reference, a simple profile identifier, and a
+          locally installed SCAP Security Guide datastream. Do not supply arbitrary scanner flags,
+          shell commands, or an untrusted content path.
+
+    - name: Require the customer-provisioned OpenSCAP scanner and Security Guide
+      ansible.builtin.command:
+        argv: [rpm, -q, openscap-scanner, scap-security-guide]
+      changed_when: false
+
+    - name: Evaluate the approved OpenSCAP baseline without modifying the host
+      ansible.builtin.command:
+        argv:
+          - oscap
+          - xccdf
+          - eval
+          - --profile
+          - "{{ rhel_leapp_oscap_profile_id }}"
+          - "{{ rhel_leapp_oscap_datastream }}"
+      changed_when: false
+      failed_when: rhel_leapp_oscap_result.rc not in [0, 2]
+      no_log: true
+      register: rhel_leapp_oscap_result
+
+    - name: Publish compliance result metadata without scanner output
+      ansible.builtin.set_stats:
+        per_host: false
+        data:
+          rhel_leapp_compliance:
+            baseline_reference: "{{ rhel_leapp_compliance_baseline_reference }}"
+            profile_id: "{{ rhel_leapp_oscap_profile_id }}"
+            result: "{{ 'compliant' if rhel_leapp_oscap_result.rc == 0 else 'findings-require-review' }}"

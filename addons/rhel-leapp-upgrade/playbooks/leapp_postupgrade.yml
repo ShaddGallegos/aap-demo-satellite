@@ -1,0 +1,83 @@
+---
+- name: Validate a completed RHEL Leapp upgrade without changing the host
+  hosts: all
+  gather_facts: true
+  become: true
+  serial: 1
+  vars:
+    rhel_leapp_target_major: 0
+    rhel_leapp_application_validation_plan_reference: ''
+    rhel_leapp_expected_systemd_units: []
+    rhel_leapp_compliance_baseline_reference: ''
+  tasks:
+    - name: Require an application-owner validation plan and compliance baseline
+      ansible.builtin.assert:
+        that:
+          - rhel_leapp_application_validation_plan_reference | length > 0
+          - rhel_leapp_expected_systemd_units | length > 0
+          - rhel_leapp_expected_systemd_units is sequence
+          - rhel_leapp_expected_systemd_units is not string
+          - >-
+            rhel_leapp_expected_systemd_units | select('match',
+            '^[A-Za-z0-9@_.-]+\\.service$') | list | length ==
+            rhel_leapp_expected_systemd_units | length
+          - rhel_leapp_compliance_baseline_reference | length > 0
+        fail_msg: >-
+          Post-upgrade validation requires the application-owner plan, at least one expected
+          `.service` unit, and the approved compliance-baseline reference. Do not declare a
+          host recovered based on an operating-system version alone.
+
+    - name: Confirm target RHEL release
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.distribution == 'RedHat'
+          - ansible_facts.distribution_major_version | int == rhel_leapp_target_major | int
+        fail_msg: The host is not running the expected target RHEL major release.
+
+    - name: Verify installed packages are consistent
+      ansible.builtin.command:
+        argv: [rpm, --verify, --all]
+      changed_when: false
+      failed_when: false
+      register: rhel_leapp_rpm_verify
+
+    - name: Verify subscription-manager can report status when installed
+      ansible.builtin.command:
+        argv: [subscription-manager, status]
+      changed_when: false
+      failed_when: false
+      register: rhel_leapp_subscription_status
+
+    - name: Gather service state for application continuity checks
+      ansible.builtin.service_facts:
+
+    - name: Confirm application-owner expected services are running
+      ansible.builtin.assert:
+        that:
+          - item in ansible_facts.services
+          - ansible_facts.services[item].state == 'running'
+        fail_msg: >-
+          Expected application service {{ item }} is not running after the Leapp upgrade.
+          Stop progression and follow the application validation and recovery plan.
+      loop: "{{ rhel_leapp_expected_systemd_units }}"
+
+    - name: Publish redacted post-upgrade evidence as an AAP artifact
+      ansible.builtin.set_stats:
+        per_host: false
+        data:
+          rhel_leapp_postupgrade:
+            target_major: "{{ rhel_leapp_target_major | int }}"
+            rpm_verify_rc: "{{ rhel_leapp_rpm_verify.rc }}"
+            subscription_status_rc: "{{ rhel_leapp_subscription_status.rc }}"
+            expected_services: "{{ rhel_leapp_expected_systemd_units }}"
+            application_validation_plan: "{{ rhel_leapp_application_validation_plan_reference }}"
+            compliance_baseline: "{{ rhel_leapp_compliance_baseline_reference }}"
+
+    - name: Report validation results for operator review
+      ansible.builtin.debug:
+        msg:
+          rpm_verify_rc: "{{ rhel_leapp_rpm_verify.rc }}"
+          subscription_status_rc: "{{ rhel_leapp_subscription_status.rc }}"
+          next_action: >-
+            Review application health, monitoring, backups, Satellite registration/content assignment,
+            and the separate OpenSCAP evidence before declaring this host complete or planning another hop.

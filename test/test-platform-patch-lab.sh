@@ -11,7 +11,7 @@ _err() { printf 'ERROR: %s\n' "$*" >&2; }
 # shellcheck source=../includes/platform-patch-lab.sh
 source "$REPO_ROOT/includes/platform-patch-lab.sh"
 
-for platform in windows oracle-linux ubuntu suse; do
+for platform in rhel-leapp windows oracle-linux ubuntu suse; do
   profile="$TEST_DIR/$platform.json"
   cmd_patch_lab profile init "$platform" "$profile"
   test "$(stat -c '%a' "$profile")" = 600
@@ -24,6 +24,7 @@ for platform in windows oracle-linux ubuntu suse; do
     .inventory_ref = "external:customer-inventory" |
     .credential_ref = "aap_demo.patch_labs.customer_automation" |
     .approvals = {content_source_reviewed:true, maintenance_window_approved:true}
+    | if .platform == "rhel-leapp" then .leapp = {mode:"next-major",source_major:8,target_major:9,target_release:"9.10",channel:"",preupgrade_report_reviewed:true,inhibitors_resolved:true,answerfile_reviewed:true,backup_verified:true,recovery_method:"snapshot",recovery_evidence_ref:"external:snapshot-123",recovery_restore_tested:true,rollback_plan_ref:"external:rollback-runbook",application_validation_plan_ref:"external:app-validation-123",compliance_baseline_ref:"external:baseline-123",change_reference:"external:change-123"} else . end
   ' "$profile" >"$TEST_DIR/$platform-ready.json"
   cmd_patch_lab profile validate "$TEST_DIR/$platform-ready.json" >/dev/null
 done
@@ -69,6 +70,18 @@ fi
 if ! jq '.update_authority.kind = "satellite-custom-rpm" | .update_authority.repository_baseurl = "https://satellite.example.test/pulp/content/customer/oracle/9"' "$TEST_DIR/oracle-linux-ready.json" >"$TEST_DIR/oracle-satellite-relay.json" \
   || ! cmd_patch_lab profile validate "$TEST_DIR/oracle-satellite-relay.json" >/dev/null; then
   echo "FAIL: secure experimental Satellite RPM relay profile was not accepted" >&2
+  exit 1
+fi
+
+if jq '.leapp.target_major = 10 | .leapp.target_release = "10.2"' "$TEST_DIR/rhel-leapp-ready.json" >"$TEST_DIR/rhel-direct-major-skip.json" \
+  && cmd_patch_lab profile validate "$TEST_DIR/rhel-direct-major-skip.json" >/dev/null 2>&1; then
+  echo "FAIL: direct multi-major Leapp profile was accepted" >&2
+  exit 1
+fi
+
+if jq '.leapp.preupgrade_report_reviewed = false' "$TEST_DIR/rhel-leapp-ready.json" >"$TEST_DIR/rhel-unreviewed-report.json" \
+  && cmd_patch_lab profile validate "$TEST_DIR/rhel-unreviewed-report.json" >/dev/null 2>&1; then
+  echo "FAIL: Leapp profile with unreviewed pre-upgrade report was accepted" >&2
   exit 1
 fi
 

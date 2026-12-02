@@ -1024,6 +1024,12 @@ class DashboardHttpTests(unittest.TestCase):
     def test_guarded_windows_labs_require_and_accept_explicit_acknowledgement(self) -> None:
         cases = (
             (
+                "rhel-leapp-upgrade",
+                "confirm_rhel_leapp_prepare",
+                "rhel_leapp_opt_in",
+                "Confirm RHEL Leapp preparation",
+            ),
+            (
                 "windows-operations-lab",
                 "confirm_windows_operations_prepare",
                 "windows_operations_opt_in",

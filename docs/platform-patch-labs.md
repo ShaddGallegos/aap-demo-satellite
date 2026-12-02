@@ -1,8 +1,8 @@
 ---
 type: Guide
 title: Platform Patch Labs
-description: Opt-in, non-secret plans for Windows, Oracle Linux, Ubuntu, and SUSE patch demonstrations.
-tags: [patching, windows, oracle-linux, ubuntu, suse, security]
+description: Opt-in, non-secret plans for RHEL Leapp, Windows, Oracle Linux, Ubuntu, and SUSE patch demonstrations.
+tags: [patching, rhel, leapp, windows, oracle-linux, ubuntu, suse, security]
 status: draft
 stale_after: 2027-01-28
 resource: https://github.com/RedHatOfficial/aap-demo
@@ -37,6 +37,7 @@ service:
 
 | Platform | Content authority | Satellite role | AAP role |
 | --- | --- | --- | --- |
+| RHEL major upgrade | Satellite lifecycle content or RHSM/CDN on a documented supported path | Supported Leapp plugin, content, remote execution, and host lifecycle authority | SSH and approval-gated Leapp assessment/upgrade templates, serially one host at a time |
 | Windows Server | Microsoft Update, or an existing customer WSUS service | Optional catalog for approved installers/artifacts; not a WSUS service | PSRP over TLS and `ansible.windows.win_updates` |
 | Oracle Linux | Oracle Linux Yum source, or customer-curated RPM source | Optional custom-RPM relay, marked experimental | SSH and DNF automation |
 | Ubuntu | Customer APT mirror or Canonical Landscape | Optional artifact catalog only; not an APT repository | SSH and APT automation |
@@ -75,6 +76,7 @@ installer. The same local-only commands are available from a terminal:
 
 ```bash
 aap-demo patch-lab list
+aap-demo patch-lab plan rhel-leapp
 aap-demo patch-lab plan windows
 aap-demo patch-lab profile init windows ~/.aap-demo/patch-labs/windows.json
 aap-demo patch-lab profile validate ~/.aap-demo/patch-labs/windows.json
@@ -134,6 +136,20 @@ Every lab needs the following before it can become a real scenario:
 No dashboard selection changes any of these values. This keeps the system
 idempotent: rerunning a planning command recreates the same reference-only
 shape, and a completed base install has no hidden vendor-content side effects.
+
+## RHEL Leapp major-version upgrades
+
+The RHEL Leapp plan is intentionally stricter than a normal patch plan. It is
+for a documented consecutive major-version upgrade only: 7→8, 8→9, or 9→10.
+The exact supported target minor release must be confirmed against the current
+Red Hat matrix for each host. To reach a later supported major release, complete
+one fully reviewed and approved hop, validate the workload, then plan the next.
+
+The separate `rhel-leapp-upgrade` addon provides guarded AAP assets and an AO
+approval pattern. It never enables the Leapp plugin, creates a custom RHEL
+repository, installs Leapp, or runs an upgrade during enablement. See
+[RHEL Leapp major-version upgrades](rhel-leapp-upgrades.md) for the required
+report, inhibitor, answerfile, backup, rollback, and per-reboot approval gates.
 
 ## Vendor references
 

@@ -1,0 +1,19 @@
+---
+- name: Refresh the existing Red Hat subscription entitlement data
+  ansible.builtin.command:
+    argv: [subscription-manager, refresh]
+  changed_when: false
+
+- name: Confirm the subscription manager can report status
+  ansible.builtin.command:
+    argv: [subscription-manager, status]
+  changed_when: false
+  failed_when: false
+  register: rhel_leapp_subscription_status
+
+- name: Stop when entitlement state cannot be queried after refresh
+  ansible.builtin.assert:
+    that: rhel_leapp_subscription_status.rc == 0
+    fail_msg: >-
+      Subscription-manager did not return a healthy status after refresh. Resolve entitlement
+      and content assignment before running Leapp pre-upgrade again.

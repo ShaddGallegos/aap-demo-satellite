@@ -1,0 +1,51 @@
+---
+- name: Assess RHEL Leapp readiness without changing a host
+  hosts: all
+  gather_facts: true
+  become: true
+  serial: 1
+  vars:
+    rhel_leapp_target_major: 0
+    rhel_leapp_min_free_mib: 5120
+  tasks:
+    - name: Require a consecutive supported major-version hop
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.distribution == 'RedHat'
+          - ansible_facts.distribution_major_version | int >= 7
+          - ansible_facts.distribution_major_version | int <= 9
+          - rhel_leapp_target_major | int == (ansible_facts.distribution_major_version | int + 1)
+        fail_msg: >-
+          Leapp automation supports one consecutive major-version hop only. Confirm the
+          current Red Hat support matrix and run separate, approved hops for a later major release.
+
+    - name: Check available space for Leapp assessment artifacts
+      ansible.builtin.command:
+        argv: [df, -Pm, /var/lib]
+      changed_when: false
+      register: rhel_leapp_var_space
+
+    - name: Require conservative free-space headroom
+      ansible.builtin.assert:
+        that:
+          - (rhel_leapp_var_space.stdout_lines[-1].split()[3] | int) >= (rhel_leapp_min_free_mib | int)
+        fail_msg: >-
+          /var/lib needs at least {{ rhel_leapp_min_free_mib }} MiB free before a Leapp
+          assessment. Resolve capacity before proceeding.
+
+    - name: Determine whether Leapp is already installed
+      ansible.builtin.command:
+        argv: [rpm, -q, leapp-upgrade]
+      changed_when: false
+      failed_when: false
+      register: rhel_leapp_package
+
+    - name: Report assessment state without changing the host
+      ansible.builtin.debug:
+        msg:
+          source_major: "{{ ansible_facts.distribution_major_version }}"
+          requested_target_major: "{{ rhel_leapp_target_major }}"
+          leapp_installed: "{{ rhel_leapp_package.rc == 0 }}"
+          next_action: >-
+            Confirm the exact supported target minor release and content path, then run
+            the separately approval-gated pre-upgrade template.

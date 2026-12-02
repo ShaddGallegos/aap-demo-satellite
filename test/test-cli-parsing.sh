@@ -204,7 +204,7 @@ for command in deploy status readiness watch clean redeploy redeploy-all idle pr
   fi
 done
 for addon in fleet mcp-server ao ollama setup-pah portal portal-operator apme-eap \
-  eda product-demos product-demo-satellite product-demo-infrastructure product-demo-eda \
+  eda product-demos product-demo-satellite product-demo-infrastructure product-demo-eda rhel-leapp-upgrade \
   opa local-cache openshift-delivery openshift-security openshift-quay openshift-acm; do
   if ! grep -Eq "^[[:space:]]+${addon}[[:space:]]" <<<"$help_output"; then
     echo "FAIL: --help is missing addon: $addon"
@@ -240,6 +240,7 @@ for text in \
   "create --lightwell" \
   "LIGHTWELL_APP_NODE=4 aap-demo enable lightwell --prepare" \
   "PRODUCT_DEMOS_ENABLE_EDA=true aap-demo enable product-demo-eda" \
+  "RHEL_LEAPP_UPGRADE_PREPARE=true aap-demo enable rhel-leapp-upgrade" \
   "aap-demo gpu enable --apply" \
   "AO_LLM_PROVIDER=ollama|external|none" \
   "aap-demo fleet add 3 --image rhel9" \

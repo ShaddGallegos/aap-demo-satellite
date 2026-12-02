@@ -102,6 +102,11 @@
       "host_gib": 0,
       "description": "Guarded EDA demo template and project content; Kafka, cloud, and other event sources remain external."
     },
+    "rhel-leapp-upgrade": {
+      "vm_gib": 0,
+      "host_gib": 0,
+      "description": "Versioned guarded asset pack only. AAP project, execution environment image, Satellite/RHSM content, managed hosts, reports, recovery evidence, and job output remain operator-controlled."
+    },
     "windows-operations-lab": {
       "vm_gib": 0,
       "host_gib": 0,

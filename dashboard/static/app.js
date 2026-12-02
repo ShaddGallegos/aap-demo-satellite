@@ -328,21 +328,28 @@ const workbooks = [
     lookFor: ["Successful inventory-source synchronization and managed host check-in.", "OpenSCAP proxy and default SCAP content are present, but no compliance policy is auto-assigned.", "Certificate validation stays enabled; no insecure TLS bypass."],
   },
   {
-    id: "windows-operations", title: "7. Windows operations: evidence before change",
+    id: "rhel-leapp", title: "7. RHEL Leapp: evidence and approval before upgrade",
+    synopsis: "Offer governed RHEL upgrades as a small AAP service catalog: Ops and application teams can assess, request, and track a campaign, while AAP RBAC and AO keep host access, approvals, and reboots controlled.",
+    caveats: ["Leapp supports one consecutive major-version hop; a request for the newest release requires separately approved hops with fresh reports.", "Never auto-answer the Leapp answerfile or bypass entitlement, content signatures, TLS, Satellite lifecycle policy, recovery review, or change approval.", "Snapshots and validation reduce recovery time and risk; they cannot guarantee zero application impact, and bare metal needs a tested recovery procedure."],
+    steps: ["Open Patch Labs and select RHEL major upgrade (Leapp); create and validate the reference-only rhel-leapp plan, including recovery, application-validation, and compliance evidence references.", "Prepare the guarded asset pack with RHEL_LEAPP_UPGRADE_PREPARE=true aap-demo enable rhel-leapp-upgrade.", "Import the asset pack into an owned AAP project and attach only a reviewed RHEL inventory and Vault-backed least-privilege credential. Give requesters read-only assessment access; keep the rebooting template and credentials with platform operators.", "Run RHEL | Leapp Estate Report and RHEL | Leapp Assess to categorize readiness without copying full host reports into AO or an LLM.", "Run the separately approved RHEL | Leapp Pre-upgrade job with the exact target minor release. Review the Leapp report and answerfile, resolve every inhibitor, and rerun it.", "Use only a source-controlled remediation adapter for standard entitlement, monitoring, middleware, or agent changes. Never accept an arbitrary command or role through a survey, AO, or MCP prompt.", "In Automation Orchestrator, obtain a fresh human approval for this single host, exact target, recovery/rollback evidence, application plan, compliance baseline, and reboot.", "Run RHEL | Leapp Upgrade serially, then RHEL | Leapp Post-upgrade and RHEL | Leapp Compliance Validate. Stop for review on a failed application service or compliance finding before planning another hop."],
+    lookFor: ["Redacted AAP artifacts show RHEL major, report/inhibitor state, expected-service result, and compliance outcome; full reports remain protected in AAP or on the host.", "An MCP/LLM identity can inspect and prepare campaigns only through a restricted AAP role. A named human approval boundary remains before the rebooting job."],
+  },
+  {
+    id: "windows-operations", title: "8. Windows operations: evidence before change",
     synopsis: "Prepare clean-room Windows health, patching, and limited service-recovery playbooks without importing or launching them.",
     caveats: ["Use a disposable target first and trusted PSRP or WinRM TLS.", "Patching and service recovery require an explicit approval variable and maintenance-window identifier."],
     steps: ["Enable Windows Operations Lab and review its local asset pack.", "Import it into an owned private AAP project and attach a least-privilege Vault-backed credential.", "Run the read-only health check.", "Review the change request, then supply the approval and maintenance-window variables only for a scoped changing job."],
     lookFor: ["No TLS bypass or Basic WinRM transport in the assets.", "Only W3SVC and WinRM are allow-listed for service recovery."],
   },
   {
-    id: "windows-winpe", title: "8. Windows recovery: plan before provider action",
+    id: "windows-winpe", title: "9. Windows recovery: plan before provider action",
     synopsis: "Prepare a provider-neutral WinPE recovery preflight, rollback checklist, and post-recovery health check.",
     caveats: ["The supplied preflight intentionally cannot generate/upload media or change a virtual machine.", "Provider implementation needs a separately reviewed change, exact target, trusted transport, and rollback test."],
     steps: ["Enable Windows WinPE Recovery Lab and read the runbook.", "Record the change ID, target, provider, and rollback reference.", "Run the local preflight, which does not contact a provider.", "After an independently approved recovery, run the post-recovery health check and attach evidence to the change."],
     lookFor: ["No provider credentials in project variables or source control.", "No virtual-media, power, or boot-order action in the packaged assets."],
   },
   {
-    id: "infrastructure", title: "9. Infrastructure template: deliberate external provisioning",
+    id: "infrastructure", title: "10. Infrastructure template: deliberate external provisioning",
     synopsis: "The Infrastructure demo imports an upstream setup template, leaving cloud, broker, and managed-host decisions under operator control.",
     caveats: ["It never launches automatically.", "Cloud spend, network reachability, quotas, and credentials are external prerequisites."],
     steps: ["Select Infrastructure Demo in Demos and confirm its status.", "Open AAP Templates and locate the imported Infrastructure setup template.", "Read every survey field and credential attachment before Launch.", "Use a sandbox account, explicit tags, budget limits, and a scoped network.", "Launch once, observe the job output, and validate created resources through the provider console.", "Destroy or retain resources only through the approved lifecycle workflow."],
@@ -413,6 +420,7 @@ function renderWorkbooks() {
 }
 
 const patchLabs = [
+  {id: "rhel-leapp", title: "RHEL major upgrade (Leapp)", authority: "Red Hat Satellite lifecycle content or RHSM/CDN, with an entitled host on a currently supported path.", transport: "AAP SSH with a least-privilege automation account; Satellite remote execution is optional.", satellite: "Use Satellite's Leapp plugin, content views, lifecycle environments, activation keys, and remote-execution trust. Do not use a custom RPM relay for supported RHEL content.", next: "aap-demo patch-lab plan rhel-leapp", caveat: "Leapp upgrades only one major release at a time. Review and resolve every pre-upgrade inhibitor, review answerfile changes, verify backup/rollback evidence, and approve each hop and reboot separately."},
   {id: "windows", title: "Windows Server", authority: "Microsoft Update by default; existing customer WSUS is optional.", transport: "AAP PSRP over TLS with a trusted CA.", satellite: "Satellite can catalog approved Windows installers and artifacts, but it is not a WSUS service.", next: "aap-demo patch-lab plan windows", caveat: "Do not create a new WSUS server automatically. It needs customer-owned licensing, policy, storage, classifications, upstream/TLS design, and an approval boundary."},
   {id: "oracle-linux", title: "Oracle Linux", authority: "Customer-approved Oracle Linux Yum source.", transport: "AAP SSH with a least-privilege automation account.", satellite: "Experimental: Satellite can relay customer-curated custom RPM content. Preserve GPG checking and the exact OS release.", next: "aap-demo patch-lab plan oracle-linux", caveat: "A custom RPM relay does not replace Oracle entitlement or repository terms."},
   {id: "ubuntu", title: "Ubuntu", authority: "Customer APT mirror or Canonical Landscape.", transport: "AAP SSH with a least-privilege automation account.", satellite: "Satellite may catalog related artifacts, but it is not the APT repository authority.", next: "aap-demo patch-lab plan ubuntu", caveat: "Keep APT archive signing, release/pocket selection, and reboot policy explicit."},
@@ -855,6 +863,16 @@ async function toggleAddon(addonId, action) {
     }
   }
   const windowsOperationsOptIn = addonId === "windows-operations-lab" && action === "enable";
+  const rhelLeappOptIn = addonId === "rhel-leapp-upgrade" && action === "enable";
+  if (rhelLeappOptIn) {
+    const confirmed = window.confirm(
+      "Prepare the RHEL Leapp asset pack? This validates local files only. " +
+      "It will not contact a host, install Leapp, change content, run an upgrade, or reboot a system.",
+    );
+    if (!confirmed) {
+      return;
+    }
+  }
   if (windowsOperationsOptIn) {
     const confirmed = window.confirm(
       "Prepare the Windows operations asset pack? This validates local files only. " +

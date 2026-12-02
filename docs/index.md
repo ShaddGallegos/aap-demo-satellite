@@ -52,7 +52,9 @@ The [project home page](../README.md) is the short start. These pages are the re
 - [Environment blueprints](environment-blueprints.md) - Reviewable local platform
   plans that compose create profiles, optional add-ons, ownership, and safeguards.
 - [Platform Patch Labs](platform-patch-labs.md) - Opt-in, reference-only plans
-  for Windows, Oracle Linux, Ubuntu, and SUSE patch demonstrations.
+  for RHEL Leapp, Windows, Oracle Linux, Ubuntu, and SUSE patch demonstrations.
+- [RHEL Leapp major-version upgrades](rhel-leapp-upgrades.md) - Approval-gated
+  AAP and Automation Orchestrator pattern for supported consecutive RHEL upgrades.
 - [Windows operations and recovery labs](windows-recovery-labs.md) - Clean-room,
   approval-gated Windows automation assets and a provider-neutral WinPE recovery
   planning boundary.

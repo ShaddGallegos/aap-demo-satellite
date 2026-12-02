@@ -147,6 +147,7 @@ aap-demo enable product-demos        # Five domains at once (includes base; Sate
 aap-demo enable product-demo-satellite  # Satellite demos (requires a Satellite server)
 aap-demo enable product-demo-infrastructure # Imports Infrastructure templates only (opt-in)
 PRODUCT_DEMOS_ENABLE_EDA=true aap-demo enable product-demo-eda # Guarded EDA scenario
+RHEL_LEAPP_UPGRADE_PREPARE=true aap-demo enable rhel-leapp-upgrade # Prepare Leapp assets only; no host is changed
 
 # Satellite lab
 aap-demo enable satellite-manifest   # Attach eligible subscriptions, create + download a manifest

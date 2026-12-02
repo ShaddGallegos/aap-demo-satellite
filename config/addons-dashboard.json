@@ -208,6 +208,17 @@
    }
   },
   {
+   "id": "rhel-leapp-upgrade",
+   "name": "RHEL Leapp Major Upgrade Lab",
+   "category": "Demo content",
+   "description": "Prepare a governed AAP/AO Leapp service catalog: redacted estate readiness, source-controlled remediation, one-host upgrades, application validation, and OpenSCAP evidence. Preparation validates local files only; it never contacts a host, installs Leapp, or starts an upgrade.",
+   "dependencies": [],
+   "availability": "Explicit preparation acknowledgement, an entitled RHEL host on a currently supported path, exact target minor release, reviewed Leapp report/answerfile, tested recovery and rollback evidence, application-validation and compliance-baseline references, maintenance window, and per-hop approval are required before an upgrade job runs.",
+   "health": {
+    "type": "configured"
+   }
+  },
+  {
    "id": "windows-operations-lab",
    "name": "Windows Operations Lab",
    "category": "Demo content",
