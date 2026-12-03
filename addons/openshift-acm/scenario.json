@@ -2,6 +2,7 @@
     "schema_version": "1.0",
     "name": "openshift-acm",
     "summary": "Installs an owned ACM Operator subscription as an optional cluster-management proof-of-concept prerequisite.",
+  "safety": {"maturity": "guarded", "confirmation": "enable", "notice": "Installs a cluster operator subscription. It creates no hub or managed clusters, but consumes cluster resources and should be evaluated in a disposable proof-of-concept environment."},
     "lifecycle": {
         "enable": "deploy.sh",
         "disable": "deploy.sh --delete",

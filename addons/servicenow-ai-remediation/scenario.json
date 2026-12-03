@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "servicenow-ai-remediation",
   "summary": "Prepares a guarded ServiceNow-approved AI remediation demonstration for a Fleet HTTP service outage.",
+  "safety": {"maturity": "guarded", "confirmation": "none", "notice": "Preparation is local-only. ServiceNow approval, allow-listed content, bounded retries, an exact target, and verification are required before any host change."},
   "lifecycle": {"enable": "deploy.sh", "disable": "deploy.sh --delete", "idempotency": "Revalidates the checked-in demonstration assets without opening incidents, starting activations, or changing hosts.", "failure_boundary": "Stops before external configuration when the operator has not explicitly opted in or local AAP/EDA prerequisites are unavailable."},
   "dependencies": {"addons": ["ao", "eda", "fleet", "gitea"], "services": ["AAP controller API", "Event-Driven Ansible", "Automation Orchestrator", "local Gitea", "ServiceNow Table API"]},
   "compatibility": {"conflicts": []},

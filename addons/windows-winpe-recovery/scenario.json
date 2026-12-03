@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "windows-winpe-recovery",
   "summary": "Prepares a clean-room, approval-gated Windows WinPE recovery runbook and post-recovery health check without creating media or changing a virtual machine.",
+  "safety": {"maturity": "guarded", "confirmation": "none", "notice": "Preparation is read-only and local-only. Media creation, provider actions, VM changes, and recovery require a separate reviewed change."},
   "lifecycle": {
     "enable": "deploy.sh",
     "disable": "deploy.sh --delete",

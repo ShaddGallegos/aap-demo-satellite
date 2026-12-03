@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "gitea",
   "summary": "Runs the retained local Gitea service outside the cluster for demo source control.",
+  "safety": {"maturity": "stable", "confirmation": "none", "notice": "Creates or starts only the owned local Gitea VM and retained local repositories; no remote repository or vendor account is created."},
   "lifecycle": {"enable": "deploy.sh", "disable": "deploy.sh --delete", "idempotency": "Starts or reuses the owned Gitea VM and retained service data.", "failure_boundary": "Stops before deployment when local virtualization, storage, or the managed SSH identity is unavailable."},
   "dependencies": {"addons": ["fleet"], "services": ["QEMU/libvirt", "local NFS storage"]},
   "compatibility": {"conflicts": []},

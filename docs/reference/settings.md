@@ -91,6 +91,11 @@ temporary paths, and credentials are intentionally not settings: do not save
 them in a config file. The [credential Vault guide](../credential-vault.md)
 explains where secret values belong.
 
+`AAP_DEMO_FEATURE_CONSENT` is deliberately not a saved setting. It is a
+one-command, comma-separated list of reviewed experimental or preview feature
+IDs for an unattended run. See [Safety gates](../safety-gates.md); a broad
+value such as `true` or `all` is rejected.
+
 ## AAP version
 
 | | |

@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "openshift-security",
   "summary": "Installs an owned RHACS Operator subscription as an optional security proof-of-concept prerequisite.",
+  "safety": {"maturity": "guarded", "confirmation": "enable", "notice": "Installs a cluster operator subscription. It creates no Central, SecuredCluster, scan, or credential, but security tooling has elevated visibility and resource impact."},
   "lifecycle": {
     "enable": "deploy.sh",
     "disable": "deploy.sh --delete",

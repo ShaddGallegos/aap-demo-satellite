@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "lightspeed",
   "summary": "Deploys the local Ansible Lightspeed assistant backed by the owned Ollama service.",
+  "safety": {"maturity": "preview", "confirmation": "enable", "notice": "The local Lightspeed and MCP-assisted experience includes Technology Preview capabilities. Review model access, tool scopes, and generated output before using it for automation."},
   "lifecycle": {"enable": "deploy.sh", "disable": "deploy.sh --delete", "idempotency": "Reconciles the owned Lightspeed resources and AAP integration.", "failure_boundary": "Stops before rollout when Ollama, AAP, catalog, or trusted service configuration is unavailable."},
   "dependencies": {"addons": ["ollama"], "services": ["Kubernetes API", "AAP controller API", "OLM"]},
   "compatibility": {"conflicts": []},

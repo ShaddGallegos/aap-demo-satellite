@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "opa",
   "summary": "Deploys the owned Open Policy Agent demonstration service and AAP policy examples.",
+  "safety": {"maturity": "guarded", "confirmation": "none", "notice": "Policy examples are not enforced against customer workloads automatically. Review every policy decision and target before making it authoritative."},
   "lifecycle": {"enable": "deploy.sh", "disable": "deploy.sh --delete", "idempotency": "Reconciles owned OPA resources and named AAP templates.", "failure_boundary": "Stops before policy deployment when AAP, the cluster, or pinned policy content is unavailable."},
   "dependencies": {"addons": [], "services": ["Kubernetes API", "AAP controller API", "policy content repository"]},
   "compatibility": {"conflicts": []},

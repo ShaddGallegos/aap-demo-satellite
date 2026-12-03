@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "rhel-leapp-upgrade",
   "summary": "Prepares guarded AAP and Automation Orchestrator assets for one-host-at-a-time, consecutive RHEL major-version upgrades with Leapp.",
+  "safety": {"maturity": "guarded", "confirmation": "none", "notice": "Preparation is local-only. Each assessment, remediation, rebooting upgrade, and post-upgrade check remains separately evidence- and approval-gated."},
   "lifecycle": {
     "enable": "deploy.sh",
     "disable": "deploy.sh --delete",

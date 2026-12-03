@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "product-demos",
   "summary": "Installs the selected upstream Product Demos domains through owned AAP templates.",
+  "safety": {"maturity": "stable", "confirmation": "none", "notice": "Imports owned AAP demo resources only; it does not provision customer infrastructure or launch a template."},
   "lifecycle": {"enable": "deploy.sh", "disable": "deploy.sh --delete", "idempotency": "Reuses Product Demos base resources and reconciles selected owned domain templates.", "failure_boundary": "Stops before domain setup when the cluster, AAP, bootstrap project, or required execution environment is unavailable."},
   "dependencies": {"addons": ["product-demos-base"], "services": ["Kubernetes API", "AAP controller API", "Product Demos content repository"]},
   "compatibility": {"conflicts": []},

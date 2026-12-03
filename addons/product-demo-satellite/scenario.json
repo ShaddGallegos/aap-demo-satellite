@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "product-demo-satellite",
   "summary": "Reconciles the local Satellite Product Demo scenario in AAP.",
+  "safety": {"maturity": "guarded", "confirmation": "none", "notice": "Changes only owned AAP resources and the local Satellite lab. Remote remediation and vendor interactions remain separately approved actions."},
   "lifecycle": {
     "enable": "deploy.sh",
     "disable": "deploy.sh --delete",

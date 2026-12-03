@@ -61,6 +61,8 @@ source "${SCRIPT_DIR}/includes/workflow-journal.sh"
 source "${SCRIPT_DIR}/includes/integration-check.sh"
 # shellcheck source=includes/addon-contract.sh
 source "${SCRIPT_DIR}/includes/addon-contract.sh"
+# shellcheck source=includes/feature-gate.sh
+source "${SCRIPT_DIR}/includes/feature-gate.sh"
 # shellcheck source=includes/steward.sh
 source "${SCRIPT_DIR}/includes/steward.sh"
 # shellcheck source=includes/reports.sh
@@ -3501,6 +3503,8 @@ cmd_enable() {
   if [ "$addon" = "fleet" ]; then
     case "${FLEET_BACKEND:-qemu}" in
       kube-native)
+        aap_demo_validate_addon_contract "${SCRIPT_DIR}/addons/fleet" || return 1
+        aap_demo_addon_safety_gate "${SCRIPT_DIR}/addons/fleet/scenario.json" || return 1
         _fleet_delegate_v2 enable fleet "$@"
         return
         ;;
@@ -3566,6 +3570,7 @@ cmd_enable() {
   fi
   aap_demo_reload_version
   printf '  Source: %s (%s)\n' "${addon_dir}/deploy.sh" "$(aap_demo_version_short)"
+  aap_demo_addon_safety_gate "$addon_dir/scenario.json" || return 1
   if [ "$_skip_cluster_verify" != true ]; then
     _verify_cluster || return 1
     aap_demo_capacity_warn_enable "$addon" "$(_addons_list)"

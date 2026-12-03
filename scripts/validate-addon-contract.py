@@ -21,12 +21,16 @@ REQUIRED_TOP_LEVEL = {
     "resources",
     "readiness",
     "security",
+    "safety",
 }
 REQUIRED_LIFECYCLE = {"enable", "disable", "idempotency", "failure_boundary"}
 REQUIRED_DEPENDENCIES = {"addons", "services"}
 REQUIRED_COMPATIBILITY = {"conflicts"}
 REQUIRED_INPUT = {"name", "source", "required", "secret"}
 REQUIRED_SECURITY = {"secret_storage", "network_trust", "external_actions"}
+REQUIRED_SAFETY = {"maturity", "confirmation", "notice"}
+SAFETY_MATURITY = {"stable", "guarded", "experimental", "preview"}
+SAFETY_CONFIRMATION = {"none", "enable", "conditional"}
 
 
 def fail(message: str) -> None:
@@ -119,6 +123,19 @@ def validate(contract: Any, path: Path) -> None:
     require_keys(security, REQUIRED_SECURITY, "security")
     for field in REQUIRED_SECURITY:
         string_at(security[field], f"security.{field}")
+    safety = object_at(root["safety"], "safety")
+    require_keys(safety, REQUIRED_SAFETY, "safety")
+    maturity = string_at(safety["maturity"], "safety.maturity")
+    confirmation = string_at(safety["confirmation"], "safety.confirmation")
+    string_at(safety["notice"], "safety.notice")
+    if maturity not in SAFETY_MATURITY:
+        fail("safety.maturity must be stable, guarded, experimental, or preview")
+    if confirmation not in SAFETY_CONFIRMATION:
+        fail("safety.confirmation must be none, enable, or conditional")
+    if maturity == "stable" and confirmation != "none":
+        fail("stable add-ons must use safety.confirmation 'none'")
+    if maturity in {"experimental", "preview"} and confirmation != "enable":
+        fail("experimental and preview add-ons must require enable confirmation")
 
 
 def main(argv: list[str] | None = None) -> int:

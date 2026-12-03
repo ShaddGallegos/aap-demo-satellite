@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "satellite-manifest",
   "summary": "Creates and downloads a Satellite subscription manifest using the managed Red Hat offline token.",
+  "safety": {"maturity": "guarded", "confirmation": "enable", "notice": "Creates a named Red Hat subscription allocation and downloads its manifest. Confirm the customer account, entitlement scope, and allocation name before continuing."},
   "lifecycle": {"enable": "deploy.sh", "disable": "deploy.sh --delete", "idempotency": "Reuses the named allocation and verifies the downloaded manifest artifact.", "failure_boundary": "Stops before allocation or download when the token, account permission, or RHSM API request fails."},
   "dependencies": {"addons": [], "services": ["Red Hat RHSM management API"]},
   "compatibility": {"conflicts": []},

@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "eda",
   "summary": "Enables Event-Driven Ansible in the existing AAP custom resource.",
+  "safety": {"maturity": "stable", "confirmation": "none", "notice": "Enables the owned EDA service only; it does not create an event source, activation, broker, or external credential."},
   "lifecycle": {"enable": "deploy.sh", "disable": "deploy.sh --delete", "idempotency": "Leaves EDA enabled when it is already enabled and does not create event sources.", "failure_boundary": "Stops before patching when the AAP custom resource is absent."},
   "dependencies": {"addons": [], "services": ["Kubernetes API", "AAP custom resource"]},
   "compatibility": {"conflicts": []},

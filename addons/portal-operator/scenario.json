@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "portal-operator",
   "summary": "Deploys the separate Technology Preview Automation Portal Operator path.",
+  "safety": {"maturity": "preview", "confirmation": "enable", "notice": "Automation Portal Operator is a Technology Preview. Use an isolated lab and review its cluster permissions, lifecycle, and compatibility before continuing."},
   "lifecycle": {"enable": "deploy.sh", "disable": "deploy.sh --delete", "idempotency": "Captures ownership before reconciling the operator, subscription, portal custom resource, and owned AAP records.", "failure_boundary": "Stops before changing shared operator resources when catalog, ownership, or AAP prerequisites fail."},
   "dependencies": {"addons": [], "services": ["Kubernetes API", "OLM", "AAP controller API"]},
   "compatibility": {"conflicts": ["portal"]},

@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "windows-operations-lab",
   "summary": "Prepares clean-room Windows patching, service recovery, and read-only health-check playbooks for controlled AAP demonstrations.",
+  "safety": {"maturity": "guarded", "confirmation": "none", "notice": "Preparation validates local assets only. Windows patching, rebooting, and service recovery require a separately approved scoped job."},
   "lifecycle": {
     "enable": "deploy.sh",
     "disable": "deploy.sh --delete",

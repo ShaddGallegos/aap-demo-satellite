@@ -292,6 +292,19 @@ def load_catalog(repo_root: Path) -> dict[str, Any]:
     ids = [addon.get("id") for addon in addons]
     if any(not isinstance(addon_id, str) for addon_id in ids) or len(ids) != len(set(ids)):
         raise ValueError(f"Dashboard add-on IDs must be unique strings: {path}")
+    for addon in addons:
+        contract_path = repo_root / "addons" / addon["id"] / "scenario.json"
+        try:
+            with contract_path.open(encoding="utf-8") as stream:
+                safety = json.load(stream)["safety"]
+        except (OSError, json.JSONDecodeError, KeyError, TypeError) as error:
+            raise ValueError(f"Invalid safety contract for dashboard add-on {addon['id']}") from error
+        if not isinstance(safety, dict) or not all(
+            isinstance(safety.get(field), str) and safety[field]
+            for field in ("maturity", "confirmation", "notice")
+        ):
+            raise ValueError(f"Invalid safety contract for dashboard add-on {addon['id']}")
+        addon["safety"] = safety
     return catalog
 
 
@@ -1049,7 +1062,7 @@ class DashboardApp:
         self, addon_id: str, action: str, *, eda_demo_opt_in: bool = False,
         servicenow_demo_opt_in: bool = False, windows_operations_opt_in: bool = False,
         winpe_recovery_opt_in: bool = False, rhel_leapp_opt_in: bool = False,
-        lightwell_prepare_opt_in: bool = False,
+        lightwell_prepare_opt_in: bool = False, safety_opt_in: str | None = None,
     ) -> dict[str, Any]:
         if addon_id not in self.addons or action not in {"enable", "disable", "check", "prepare"}:
             raise ValueError("Unsupported dashboard operation")
@@ -1057,6 +1070,11 @@ class DashboardApp:
             raise ValueError("Only the managed Lightwell lab has a dashboard prepare action")
         if action == "prepare" and not lightwell_prepare_opt_in:
             raise ValueError("Lightwell preparation requires explicit acknowledgement")
+        safety = self.addons[addon_id]["safety"]
+        if action == "enable" and safety["confirmation"] in {"enable", "conditional"}:
+            expected_consent = "portal-arm" if addon_id == "portal" else addon_id
+            if safety_opt_in != expected_consent:
+                raise ValueError(f"{addon_id} requires explicit safety acknowledgement")
         if addon_id == "product-demo-eda" and action == "enable" and not eda_demo_opt_in:
             raise ValueError("EDA demo enablement requires explicit prerequisite acknowledgement")
         if (
@@ -1112,7 +1130,7 @@ class DashboardApp:
             target=self._execute_operation,
             args=(operation_id, addon_id, action, eda_demo_opt_in, servicenow_demo_opt_in,
                   windows_operations_opt_in, winpe_recovery_opt_in, rhel_leapp_opt_in,
-                  lightwell_prepare_opt_in),
+                  lightwell_prepare_opt_in, safety_opt_in),
             daemon=True,
         )
         thread.start()
@@ -1130,7 +1148,7 @@ class DashboardApp:
         self, operation_id: str, addon_id: str, action: str, eda_demo_opt_in: bool = False,
         servicenow_demo_opt_in: bool = False, windows_operations_opt_in: bool = False,
         winpe_recovery_opt_in: bool = False, rhel_leapp_opt_in: bool = False,
-        lightwell_prepare_opt_in: bool = False,
+        lightwell_prepare_opt_in: bool = False, safety_opt_in: str | None = None,
     ) -> None:
         process: subprocess.Popen[str] | None = None
         output_lines: list[str] = []
@@ -1165,6 +1183,8 @@ class DashboardApp:
                 and winpe_recovery_opt_in
             ):
                 environment["WINPE_RECOVERY_LAB_PREPARE"] = "true"
+            if safety_opt_in:
+                environment["AAP_DEMO_FEATURE_CONSENT"] = safety_opt_in
             process = subprocess.Popen(
                 self.cli_command("check-integrations", "--json") if action == "check"
                 else self.cli_command("enable", addon_id, "--prepare") if action == "prepare"
@@ -1468,6 +1488,34 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
             if addon_id not in app.addons:
                 self.json_response(HTTPStatus.NOT_FOUND, {"error": "Unknown add-on"})
                 return
+            acknowledgement_fields = {
+                "confirm",
+                "confirm_safety",
+                "confirm_eda_prerequisites",
+                "confirm_servicenow_demo_prepare",
+                "confirm_rhel_leapp_prepare",
+                "confirm_windows_operations_prepare",
+                "confirm_winpe_recovery_prepare",
+                "confirm_lightwell_prepare",
+            }
+            if not set(body).issubset(acknowledgement_fields):
+                self.json_response(
+                    HTTPStatus.BAD_REQUEST,
+                    {"error": "Add-on actions accept acknowledgement flags only; credentials stay in AAP or the encrypted Vault"},
+                )
+                return
+            safety = app.addons[addon_id]["safety"]
+            safety_confirmation_required = (
+                action == "enable"
+                and safety["confirmation"] in {"enable", "conditional"}
+            )
+            safety_opt_in = safety_confirmation_required and body.get("confirm_safety") is True
+            if safety_confirmation_required and not safety_opt_in:
+                self.json_response(
+                    HTTPStatus.BAD_REQUEST,
+                    {"error": f"Confirm the {safety['maturity']} safety review before enabling {addon_id}"},
+                )
+                return
             if action == "disable" and body.get("confirm") is not True:
                 self.json_response(
                     HTTPStatus.BAD_REQUEST,
@@ -1598,6 +1646,10 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
                     operation_kwargs["winpe_recovery_opt_in"] = True
                 if lightwell_prepare_opt_in:
                     operation_kwargs["lightwell_prepare_opt_in"] = True
+                if safety_opt_in:
+                    operation_kwargs["safety_opt_in"] = (
+                        "portal-arm" if addon_id == "portal" else addon_id
+                    )
                 operation = app.start_operation(addon_id, action, **operation_kwargs)
             except RuntimeError as error:
                 self.json_response(HTTPStatus.CONFLICT, {"error": str(error)})

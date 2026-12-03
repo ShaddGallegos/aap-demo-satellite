@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "setup-pah",
   "summary": "Configures Private Automation Hub remotes on the running AAP instance.",
+  "safety": {"maturity": "guarded", "confirmation": "none", "notice": "Changes only configured Private Automation Hub remotes using Vault-backed credentials. Review entitlement, content scope, and expected sync storage before enabling."},
   "lifecycle": {"enable": "deploy.sh", "disable": "deploy.sh --delete", "idempotency": "Reuses the encrypted Automation Hub token and reconciles owned remotes and synchronization settings.", "failure_boundary": "Stops before remote configuration when token validation, AAP access, or Pulp synchronization fails."},
   "dependencies": {"addons": [], "services": ["AAP controller API", "Automation Hub API", "AAP Pulp service"]},
   "compatibility": {"conflicts": []},

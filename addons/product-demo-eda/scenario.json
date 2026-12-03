@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "product-demo-eda",
   "summary": "Imports the guarded Event-Driven Ansible Product Demo integration without creating external event infrastructure.",
+  "safety": {"maturity": "guarded", "confirmation": "none", "notice": "Requires the explicit PRODUCT_DEMOS_ENABLE_EDA opt-in. Imported content never creates a broker, event source, activation, cloud resource, or workflow run."},
   "lifecycle": {"enable": "deploy.sh", "disable": "deploy.sh --delete", "idempotency": "Reuses the guarded Infrastructure demo template and leaves imported AAP content intact on disable.", "failure_boundary": "Stops before import unless explicit EDA opt-in, EDA readiness, and Infrastructure demo prerequisites are satisfied."},
   "dependencies": {"addons": ["eda", "product-demo-infrastructure"], "services": ["Kubernetes API", "AAP controller API"]},
   "compatibility": {"conflicts": []},

@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "keycloak",
   "summary": "Deploys an owned local Keycloak OIDC provider without changing AAP or AO authentication automatically.",
+  "safety": {"maturity": "guarded", "confirmation": "none", "notice": "Creates only an owned local identity provider. Mapping it into AAP or Automation Orchestrator remains a separate reviewed action."},
   "lifecycle": {"enable": "deploy.sh", "disable": "deploy.sh --delete", "idempotency": "Reuses the owned namespace and local state while protecting unowned namespaces.", "failure_boundary": "Stops before deployment or deletion when cluster access or ownership validation fails."},
   "dependencies": {"addons": [], "services": ["Kubernetes API", "OIDC clients"]},
   "compatibility": {"conflicts": []},

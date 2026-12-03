@@ -734,6 +734,19 @@ function stateLabel(addonState) {
   }[addonState] || "Unknown";
 }
 
+function safetyLabel(safety) {
+  return {
+    stable: "Standard",
+    guarded: "Guarded",
+    experimental: "Experimental",
+    preview: "Preview",
+  }[safety?.maturity] || "Review required";
+}
+
+function safetyTone(safety) {
+  return ["experimental", "preview"].includes(safety?.maturity) ? "warning" : "";
+}
+
 function renderAddons(addons) {
   const operationRunning = state.payload?.operation?.status === "running";
   const filtered = addons.filter(
@@ -752,6 +765,7 @@ function renderAddons(addons) {
           (estimate.host_gib ? ` · Host-only: ${estimate.host_gib} GiB` : "");
       const enableLabel = addon.id === "gitea" ? "Install / start VM" : "Enable";
       const disableLabel = addon.id === "gitea" ? "Stop VM (retain data)" : "Disable";
+      const safety = addon.safety || {};
       const button = addon.supported === false
         ? '<button class="button" type="button" disabled>Unavailable on Windows</button>'
         : addon.enabled
@@ -765,6 +779,7 @@ function renderAddons(addons) {
           </div>
           <p class="category">${escapeHtml(addon.category)}</p>
           <p class="description">${escapeHtml(addon.description)}</p>
+          <p class="addon-safety ${escapeHtml(safetyTone(safety))}"><strong>${escapeHtml(safetyLabel(safety))}:</strong> ${escapeHtml(safety.notice || "Review the add-on contract before enabling.")}</p>
           <p class="addon-meta">${escapeHtml(dependencies + availability)}</p>
           <p class="addon-capacity">${escapeHtml(addon.id === "gitea"
             ? "Outside CRC: 2 CPUs, 2 GiB RAM, 40 GiB thin OS disk + host NFS" : capacityText)}</p>
@@ -981,6 +996,18 @@ async function toggleAddon(addonId, action) {
       return;
     }
   }
+  const addon = state.payload?.addons.find((item) => item.id === addonId);
+  const safety = addon?.safety || {};
+  const safetyOptIn = action === "enable" && ["enable", "conditional"].includes(safety.confirmation);
+  if (safetyOptIn) {
+    const confirmed = window.confirm(
+      `${safetyLabel(safety)} safety review for ${addon?.name || addonId}: ${safety.notice} ` +
+      "Continue only with an approved lab scope, least-privilege access, and a tested recovery path.",
+    );
+    if (!confirmed) {
+      return;
+    }
+  }
   const lightwellPrepareOptIn = addonId === "lightwell" && action === "prepare";
   if (lightwellPrepareOptIn) {
     const confirmed = window.confirm(
@@ -1052,6 +1079,7 @@ async function toggleAddon(addonId, action) {
       ? {confirm_lightwell_prepare: true}
       : {
           confirm: action === "disable",
+          confirm_safety: safetyOptIn,
           confirm_eda_prerequisites: edaDemoOptIn,
           confirm_servicenow_demo_prepare: serviceNowDemoOptIn,
           confirm_windows_operations_prepare: windowsOperationsOptIn,

@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "portal",
   "summary": "Deploys the owned Helm-based Automation Portal demonstration.",
+  "safety": {"maturity": "guarded", "confirmation": "conditional", "notice": "The AMD64 profile uses the standard chart path. An ARM cluster selects community RHDH images and requires a separate experimental confirmation."},
   "lifecycle": {"enable": "deploy.sh", "disable": "deploy.sh --delete", "idempotency": "Reconciles the named Helm release, namespace, and owned AAP OAuth integration.", "failure_boundary": "Stops before Helm deployment when architecture, trusted AAP API access, or chart prerequisites fail."},
   "dependencies": {"addons": [], "services": ["Kubernetes API", "Helm", "AAP controller API"]},
   "compatibility": {"conflicts": ["portal-operator"]},

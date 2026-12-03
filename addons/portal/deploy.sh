@@ -9,6 +9,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/../../includes/secure-curl.sh"
 # shellcheck source=../../includes/ingress-ca-trust.sh
 source "${SCRIPT_DIR}/../../includes/ingress-ca-trust.sh"
+# shellcheck source=../../includes/feature-gate.sh
+source "${SCRIPT_DIR}/../../includes/feature-gate.sh"
 AAP_NAMESPACE="${AAP_NAMESPACE:-${NAMESPACE:-aap-operator}}"
 PORTAL_NAMESPACE="${PORTAL_NAMESPACE:-redhat-rhaap-portal}"
 ACTION="${1:-deploy}"
@@ -290,6 +292,10 @@ check_prerequisites() {
   fi
 
   resolve_portal_profile
+  if [ "$IS_ARM_CLUSTER" = true ]; then
+    aap_demo_feature_gate portal-arm experimental \
+      "The ARM Portal profile uses community RHDH images and is not validated as a supported Red Hat RHDH deployment." || exit 1
+  fi
   check_architecture
 
   # Check AAP deployment

@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "fleet",
   "summary": "Validates and manages owned local QEMU practice nodes and their optional AAP registration.",
+  "safety": {"maturity": "guarded", "confirmation": "none", "notice": "Fleet nodes are owned local practice systems. Image downloads and node creation require configured entitlement access; registration changes only the selected AAP inventory."},
   "lifecycle": {"enable": "deploy.sh", "disable": "deploy.sh --delete", "idempotency": "Reuses owned node metadata, overlays, and AAP records when they exist.", "failure_boundary": "Stops before VM creation or AAP registration when image, virtualization, SSH, or controller prerequisites fail."},
   "dependencies": {"addons": [], "services": ["QEMU/libvirt", "AAP controller API", "Red Hat image service"]},
   "compatibility": {"conflicts": []},

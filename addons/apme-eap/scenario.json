@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "apme-eap",
   "summary": "Deploys the opt-in APME early-access portal demonstration using its owned namespace and playbooks.",
+  "safety": {"maturity": "experimental", "confirmation": "enable", "notice": "APME is early-access demonstration software. Use a disposable lab and review its images, supplied content, and namespace permissions before continuing."},
   "lifecycle": {"enable": "deploy.sh", "disable": "deploy.sh --delete", "idempotency": "Reuses the addon state and reconciles owned APME resources.", "failure_boundary": "Stops before deployment when required AAP, cluster, or reviewed GitHub configuration is unavailable."},
   "dependencies": {"addons": [], "services": ["Kubernetes API", "AAP controller API", "APME content source"]},
   "compatibility": {"conflicts": []},

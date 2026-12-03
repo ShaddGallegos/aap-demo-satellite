@@ -171,6 +171,11 @@ class DashboardUnitTests(unittest.TestCase):
         self.catalog = dashboard.load_catalog(REPO_ROOT)
         self.addons = {addon["id"]: addon for addon in self.catalog["addons"]}
 
+    def test_catalog_exposes_required_safety_contracts(self) -> None:
+        self.assertEqual(self.addons["portal-operator"]["safety"]["maturity"], "preview")
+        self.assertEqual(self.addons["portal"]["safety"]["confirmation"], "conditional")
+        self.assertNotIn("password", self.addons["portal-operator"]["safety"])
+
     @unittest.skipIf(os.name == "nt", "POSIX desktop PATH handling")
     def test_cli_finds_user_crc_with_desktop_path(self) -> None:
         with tempfile.TemporaryDirectory() as home:
@@ -725,7 +730,7 @@ class DashboardUnitTests(unittest.TestCase):
             cli.chmod(0o700)
             app = dashboard.DashboardApp(REPO_ROOT, 0)
             app.cli = cli
-            app.start_operation("portal", "enable")
+            app.start_operation("portal", "enable", safety_opt_in="portal-arm")
             deadline = time.monotonic() + 1
             snapshot = app.operation.snapshot()
             while "phase one" not in snapshot["output"] and time.monotonic() < deadline:
@@ -790,7 +795,7 @@ class DashboardUnitTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "already restarting"):
             app.request_restart()
         with self.assertRaisesRegex(RuntimeError, "restarting"):
-            app.start_operation("portal", "enable")
+            app.start_operation("portal", "enable", safety_opt_in="portal-arm")
 
     @unittest.skipIf(os.name == "nt", "POSIX fixture CLI")
     def test_demo_check_uses_only_read_only_cli_and_rejects_unconfigured_demos(self) -> None:
@@ -998,19 +1003,38 @@ class DashboardHttpTests(unittest.TestCase):
         self.assertEqual(status, 409)
         self.assertIn("ao", payload["error"])
 
-    def test_allowlisted_enable_operation_is_accepted(self) -> None:
+    def test_safety_gated_enable_requires_and_accepts_explicit_acknowledgement(self) -> None:
+        status, payload = self.request(
+            "/api/addons/portal/enable",
+            method="POST",
+            body={},
+            token=self.app.session_token,
+            origin=self.app.origin,
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("safety review", payload["error"])
+        status, payload = self.request(
+            "/api/addons/portal/enable",
+            method="POST",
+            body={"confirm_safety": True, "password": "must-not-be-accepted"},
+            token=self.app.session_token,
+            origin=self.app.origin,
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("acknowledgement flags only", payload["error"])
         original = self.app.start_operation
-        self.app.start_operation = lambda addon, action, **_kwargs: {
-            "id": "fixture",
-            "addon": addon,
-            "action": action,
-            "status": "running",
-        }
+        captured: dict[str, object] = {}
+
+        def start_operation(addon: str, action: str, **kwargs: object) -> dict[str, object]:
+            captured.update(kwargs)
+            return {"id": "fixture", "addon": addon, "action": action, "status": "running"}
+
+        self.app.start_operation = start_operation
         try:
             status, payload = self.request(
                 "/api/addons/portal/enable",
                 method="POST",
-                body={},
+                body={"confirm_safety": True},
                 token=self.app.session_token,
                 origin=self.app.origin,
             )
@@ -1018,6 +1042,7 @@ class DashboardHttpTests(unittest.TestCase):
             self.app.start_operation = original
         self.assertEqual(status, 202)
         self.assertEqual(payload["addon"], "portal")
+        self.assertEqual(captured, {"eda_demo_opt_in": False, "safety_opt_in": "portal-arm"})
 
     def test_guarded_eda_demo_requires_and_accepts_explicit_acknowledgement(self) -> None:
         status, payload = self.request(
@@ -1065,7 +1090,7 @@ class DashboardHttpTests(unittest.TestCase):
             token=self.app.session_token, origin=self.app.origin,
         )
         self.assertEqual(status, 400)
-        self.assertIn("accepts confirmation only", payload["error"])
+        self.assertIn("acknowledgement flags only", payload["error"])
 
         original = self.app.start_operation
         captured: dict[str, object] = {}

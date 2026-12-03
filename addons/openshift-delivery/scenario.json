@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "openshift-delivery",
   "summary": "Installs owned OpenShift GitOps and Pipelines operator subscriptions for an optional delivery proof of concept.",
+  "safety": {"maturity": "guarded", "confirmation": "enable", "notice": "Installs cluster operator subscriptions. It creates no application workload, but adds delivery control-plane components and requires a reviewed resource and access plan."},
   "lifecycle": {
     "enable": "deploy.sh",
     "disable": "deploy.sh --delete",

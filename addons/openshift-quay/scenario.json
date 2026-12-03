@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "openshift-quay",
   "summary": "Installs an owned Red Hat Quay Operator subscription as an optional registry proof-of-concept prerequisite.",
+  "safety": {"maturity": "guarded", "confirmation": "enable", "notice": "Installs a cluster operator subscription. It creates no registry instance or credentials, but adds cluster-level registry management capability."},
   "lifecycle": {
     "enable": "deploy.sh",
     "disable": "deploy.sh --delete",

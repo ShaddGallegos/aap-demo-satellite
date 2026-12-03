@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "name": "ao",
   "summary": "Installs the Automation Orchestrator operator and its owned local resources.",
+  "safety": {"maturity": "stable", "confirmation": "none", "notice": "Creates only owned local orchestration resources; workflows remain inactive until explicitly launched or triggered."},
   "lifecycle": {"enable": "deploy.sh", "disable": "deploy.sh --delete", "idempotency": "Reconciles the owned operator resources, catalog, and AutomationOrchestrator custom resource.", "failure_boundary": "Stops before applying workload resources when the cluster, catalog, storage, or pull-secret prerequisites are unavailable."},
   "dependencies": {"addons": ["eda", "mcp-server", "ollama"], "services": ["Kubernetes API", "OLM", "AAP controller API"]},
   "compatibility": {"conflicts": []},

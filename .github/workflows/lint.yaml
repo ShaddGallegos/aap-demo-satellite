@@ -60,6 +60,7 @@ jobs:
           bash test/test-vmware-cloud-preflight.sh
           bash test/test-bash-completion.sh
           bash test/test-secret-handling.sh
+          bash test/test-feature-gate.sh
           python test/test-fleet-rhc.py
           python test/test-dashboard.py
 

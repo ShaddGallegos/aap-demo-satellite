@@ -549,6 +549,22 @@ p {
   line-height: 1.55;
 }
 
+.addon-safety {
+  margin: -4px 0 18px;
+  padding: 9px 10px;
+  border-left: 3px solid #4c586b;
+  color: var(--muted);
+  background: rgb(255 255 255 / 3%);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.addon-safety.warning {
+  border-left-color: #f0ab00;
+  color: #f7d07a;
+  background: rgb(240 171 0 / 8%);
+}
+
 .addon-meta {
   margin: auto 0 18px;
   color: var(--muted);
