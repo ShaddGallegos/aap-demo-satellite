@@ -917,16 +917,8 @@ input:focus-visible {
   min-width: 0;
 }
 
-.product-label,
 .topbar-context {
   margin: 0;
-}
-
-.product-label {
-  color: #fff;
-  font-family: "Red Hat Display", "RedHatDisplay", "Red Hat Text", sans-serif;
-  font-size: 1rem;
-  font-weight: 700;
 }
 
 .topbar-context {
