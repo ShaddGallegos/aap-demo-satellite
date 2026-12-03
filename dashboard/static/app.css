@@ -856,3 +856,471 @@ footer {
   height: calc(100vh - 180px);
   min-height: 240px;
 }
+
+/*
+ * Red Hat / PatternFly-inspired local dashboard treatment.
+ * The dashboard intentionally has no remote font, asset, or analytics request:
+ * Red Hat font names are used when installed and retain accessible system
+ * fallbacks for an offline local environment.
+ */
+:root {
+  --bg: #f2f2f2;
+  --surface: #fff;
+  --surface-raised: #fff;
+  --border: #c7c7c7;
+  --text: #151515;
+  --muted: #4d4d4d;
+  --red: #ee0000;
+  --red-bright: #a60000;
+  --green: #3e8635;
+  --yellow: #795600;
+  --blue: #0066cc;
+  --shadow: none;
+}
+
+body {
+  color: var(--text);
+  background: var(--bg);
+  font-family: "Red Hat Text", "RedHatText", "Noto Sans", "Segoe UI", sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+button,
+input {
+  font-family: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 3px solid #0066cc;
+  outline-offset: 2px;
+}
+
+.shell {
+  width: min(1600px, 100%);
+  padding: 0 32px;
+}
+
+.topbar {
+  min-height: 116px;
+  margin: 0 -32px;
+  padding: 20px 32px;
+  border: 0;
+  border-bottom: 4px solid var(--red);
+  color: #fff;
+  background: #151515;
+}
+
+.topbar-identity {
+  min-width: 0;
+}
+
+.product-label,
+.topbar-context {
+  margin: 0;
+}
+
+.product-label {
+  color: #fff;
+  font-family: "Red Hat Display", "RedHatDisplay", "Red Hat Text", sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.topbar-context {
+  color: #c7c7c7;
+  font-size: 0.875rem;
+}
+
+.topbar h1,
+h2,
+h3 {
+  font-family: "Red Hat Display", "RedHatDisplay", "Red Hat Text", sans-serif;
+}
+
+.topbar h1 {
+  margin: 2px 0;
+  color: #fff;
+  font-size: clamp(1.45rem, 2.5vw, 2rem);
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
+.topbar-actions {
+  gap: 12px;
+}
+
+.topbar-actions .muted {
+  color: #c7c7c7;
+  font-size: 0.875rem;
+}
+
+.topbar .button.secondary {
+  border-color: #8c8c8c;
+  color: #fff;
+  background: transparent;
+}
+
+.topbar .button.secondary:hover {
+  border-color: #fff;
+  background: #383838;
+}
+
+.view-menu {
+  margin: 0 -32px 32px;
+  padding: 0 32px;
+  border-bottom: 1px solid var(--border);
+  background: #fff;
+}
+
+.category-filter {
+  gap: 0;
+  margin-bottom: 24px;
+  padding-bottom: 0;
+}
+
+.filter-button {
+  min-height: 48px;
+  padding: 12px 16px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  color: #383838;
+  background: transparent;
+  font-weight: 600;
+}
+
+.filter-button:hover {
+  border-color: #8c8c8c;
+  background: #f2f2f2;
+}
+
+.filter-button.active {
+  border-color: var(--red);
+  color: #151515;
+  background: #fff;
+}
+
+.hero {
+  min-height: 0;
+  margin: 0 0 32px;
+  padding: 24px 0 22px;
+  border: 0;
+  border-top: 4px solid var(--red);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.hero::after {
+  display: none;
+}
+
+.hero h2 {
+  margin: 10px 0 8px;
+  font-size: clamp(2.25rem, 4vw, 3.5rem);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+}
+
+.eyebrow {
+  margin-bottom: 6px;
+  color: #4d4d4d;
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.summary-grid {
+  gap: 16px;
+}
+
+.summary-card,
+.panel,
+.addon-card,
+.operation-panel,
+.capacity-panel {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.summary-card,
+.capacity-panel,
+.platform-plans-panel,
+.mail-panel,
+.panel,
+.addon-card,
+.operation-panel {
+  border-radius: 0;
+}
+
+.summary-card {
+  padding: 20px;
+  border-top: 3px solid #8c8c8c;
+}
+
+.summary-card.warning {
+  border-color: #f0ab00;
+  background: #fff;
+}
+
+.summary-card.critical {
+  border-color: #c9190b;
+  background: #fff;
+}
+
+.summary-card span,
+.addon-card .category,
+.pill {
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.summary-card span {
+  color: #4d4d4d;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.summary-card strong {
+  color: #151515;
+  font-family: "Red Hat Display", "RedHatDisplay", sans-serif;
+  font-size: 1.75rem;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
+.capacity-panel,
+.platform-plans-panel,
+.mail-panel {
+  margin-top: 24px;
+  padding: 24px;
+}
+
+.capacity-grid {
+  gap: 16px;
+}
+
+.panel-heading {
+  padding: 0 0 20px;
+}
+
+.panel-heading h2,
+.section-heading h2 {
+  font-size: 2rem;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
+.pill {
+  border-radius: 0;
+  color: #383838;
+  background: #f2f2f2;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.pill.running {
+  border-color: #3e8635;
+  color: #1e4f18;
+  background: #e9f7e7;
+}
+
+.pill.enabled {
+  border-color: #0066cc;
+  color: #004080;
+  background: #e7f1fa;
+}
+
+.pill.degraded,
+.pill.running-operation {
+  border-color: #f0ab00;
+  color: #5f4500;
+  background: #fff6b8;
+}
+
+.button {
+  min-height: 40px;
+  border-radius: 0;
+  color: #151515;
+  background: #fff;
+  font-weight: 600;
+}
+
+.button.primary {
+  border-color: #c9190b;
+  background: #c9190b;
+}
+
+.button.primary:hover {
+  border-color: #a30000;
+  background: #a30000;
+}
+
+.button.secondary:hover,
+.button.danger:hover {
+  border-color: #151515;
+  background: #f2f2f2;
+}
+
+.button.danger {
+  border-color: #c9190b;
+  color: #a30000;
+}
+
+.addon-grid {
+  gap: 24px;
+}
+
+.addon-card {
+  min-height: 0;
+  padding: 24px;
+}
+
+.addon-card:hover {
+  border-color: #8c8c8c;
+  transform: none;
+}
+
+.addon-card .category {
+  margin: 12px 0 8px;
+  color: #4d4d4d;
+  font-size: 0.875rem;
+}
+
+.addon-card .description,
+.workbook-content,
+.demo-map-note {
+  color: #383838;
+}
+
+.addon-safety {
+  border-left-color: #0066cc;
+  color: #383838;
+  background: #e7f1fa;
+  font-size: 0.875rem;
+}
+
+.addon-safety.warning {
+  border-left-color: #f0ab00;
+  color: #383838;
+  background: #fff6b8;
+}
+
+.addon-capacity {
+  color: #383838;
+}
+
+.section-heading {
+  margin: 48px 0 24px;
+}
+
+.legend,
+.route-name,
+.namespace-count {
+  color: #4d4d4d;
+}
+
+.demo-notice,
+.workbook-content section,
+.patch-lab-caveat {
+  border-left-color: #0066cc;
+  color: #383838;
+  background: #e7f1fa;
+}
+
+.patch-lab-caveat {
+  border-color: #f0ab00;
+  border-left-width: 3px;
+  background: #fff6b8;
+}
+
+.glossary-entry,
+.demo-map,
+.patch-lab-grid section,
+.blueprint-form section,
+.mail-item,
+.mail-message {
+  border-radius: 0;
+  color: #151515;
+  background: #fff;
+}
+
+.connection-diagram,
+.blueprint-preview,
+.operation-details pre {
+  border-radius: 0;
+  color: #fff;
+  background: #151515;
+  font-family: "Red Hat Mono", "RedHatMono", ui-monospace, monospace;
+}
+
+.route-row,
+.namespace-row {
+  padding: 16px 0;
+}
+
+.route-row a,
+.fleet-v2-name {
+  color: #0066cc;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.route-row a:hover {
+  color: #004080;
+}
+
+.operation-panel {
+  margin-top: 24px;
+  padding: 24px;
+  border-top: 4px solid #0066cc;
+}
+
+.progress-track {
+  border-radius: 0;
+  background: #c7c7c7;
+}
+
+.progress-track span {
+  background: #0066cc;
+}
+
+.alert {
+  border-color: #c9190b;
+  border-radius: 0;
+  color: #151515;
+  background: #fce3e3;
+}
+
+footer {
+  border-top-color: #8c8c8c;
+  color: #4d4d4d;
+  font-size: 0.875rem;
+}
+
+@media (max-width: 680px) {
+  .shell {
+    padding: 0 16px;
+  }
+
+  .topbar,
+  .view-menu {
+    margin-right: -16px;
+    margin-left: -16px;
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .filter-button {
+    min-height: 44px;
+    padding: 10px 12px;
+  }
+}
