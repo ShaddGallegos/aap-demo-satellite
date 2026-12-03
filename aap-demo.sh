@@ -2234,6 +2234,11 @@ _full_demo_verify_existing_pah_storage() {
 cmd_full_demo() {
   local caller_quiet="${QUIET:-false}" profile='aap-demo create --ansible'
   local ADDONS="mcp-server,setup-pah,product-demos,ollama,eda,ao,fleet"
+  # Consent is deliberately per-run state, never persisted with credentials or
+  # dashboard settings.  Full-demo enters quiet mode for its long, unattended
+  # phases, so collect the scoped acknowledgement before doing so and pass only
+  # that acknowledgement to the Lightspeed phase.
+  local AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:-}"
   local cluster_state
   if [ "${FULL_DEMO_GITEA:-false}" = true ]; then
     _full_demo_gitea_preflight || return 1
@@ -2409,6 +2414,19 @@ cmd_full_demo() {
     return 1
   fi
   echo "✓ Automation Hub authentication: valid"
+
+  # Lightspeed is a preview feature.  Its addon correctly requires explicit
+  # acknowledgement, but the workflow below intentionally enables QUIET=true
+  # so that prerequisite phases cannot block on an unseen prompt.  Review it
+  # while the caller can still respond, then retain the exact feature name only
+  # for this function's child commands.  Non-interactive use still requires an
+  # explicit AAP_DEMO_FEATURE_CONSENT=lightspeed from the caller.
+  if [ "${FULL_DEMO_LIGHTSPEED:-false}" = true ] \
+    && ! _aap_demo_feature_consent_has lightspeed; then
+    aap_demo_addon_safety_gate "${SCRIPT_DIR}/addons/lightspeed/scenario.json" || return 1
+    AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:+${AAP_DEMO_FEATURE_CONSENT},}lightspeed"
+  fi
+  export AAP_DEMO_FEATURE_CONSENT
 
   # Determine non-mutating branches before recording the workflow plan.  The
   # plan is intentionally phase names only: it gives the dashboard an honest

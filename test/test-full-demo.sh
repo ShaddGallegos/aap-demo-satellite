@@ -9,6 +9,15 @@ LOG_FILE=$(mktemp)
 AAP_DEMO_DIR=$(mktemp -d)
 trap 'rm -f "$LOG_FILE" "$LOG_FILE.output"; rm -rf "$AAP_DEMO_DIR"' EXIT
 source "$REPO_ROOT/includes/workflow-journal.sh"
+# The full-demo function is extracted instead of sourcing aap-demo.sh, so load
+# the consent parser here and replace its interactive contract gate with a
+# deterministic acceptance recorder. This lets the test prove consent is
+# gathered before QUIET=true phases and forwarded only within the workflow.
+source "$REPO_ROOT/includes/feature-gate.sh"
+
+aap_demo_addon_safety_gate() {
+  printf 'safety gate %s quiet=%s\n' "$1" "${QUIET:-false}" >>"$LOG_FILE"
+}
 
 cmd_create() {
   printf 'create quiet=%s addons=%s\n' "$QUIET" "$ADDONS" >>"$LOG_FILE"
@@ -33,6 +42,9 @@ cmd_deploy() {
 
 cmd_enable() {
   printf 'enable %s provider=%s\n' "$1" "${AO_LLM_PROVIDER:-unset}" >>"$LOG_FILE"
+  if [ "$1" = lightspeed ]; then
+    printf 'lightspeed consent=%s\n' "${AAP_DEMO_FEATURE_CONSENT:-}" >>"$LOG_FILE"
+  fi
 }
 
 cmd_fleet() {
@@ -413,8 +425,11 @@ create --lightwell|create|true|true|true|true|true
 EOF
 
 : >"$LOG_FILE"
-FULL_DEMO_LIGHTSPEED=true cmd_full_demo >"$LOG_FILE.output"
+FULL_DEMO_LIGHTSPEED=true AAP_DEMO_FEATURE_CONSENT='' cmd_full_demo >"$LOG_FILE.output"
 grep -Fxq 'enable lightspeed provider=unset' "$LOG_FILE"
+grep -Fxq 'lightspeed consent=lightspeed' "$LOG_FILE"
+grep -Fxq "safety gate $REPO_ROOT/addons/lightspeed/scenario.json quiet=false" "$LOG_FILE"
+awk '/^safety gate .*lightspeed\/scenario\.json quiet=false$/ {gate=NR} /^create quiet=true/ {if (!gate || NR < gate) exit 1}' "$LOG_FILE"
 awk '/^enable ao / {ao=NR} /^enable lightspeed / {if(!ao || NR<ao) exit 1; lightspeed=NR} /^enable fleet / {if(!lightspeed || NR<lightspeed) exit 1}' "$LOG_FILE"
 
 : >"$LOG_FILE"
