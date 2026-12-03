@@ -192,6 +192,13 @@ class LightwellTests(unittest.TestCase):
                 self.assertEqual(self.api.writes, [])
                 self.assertEqual(self.ao.writes, [])
 
+    def test_missing_managed_inventory_explains_safe_prepare_action(self) -> None:
+        self.api.records.pop(("inventories", "Lightwell CI/CD"))
+        with self.assertRaisesRegex(RuntimeError, "LIGHTWELL_APP_NODE=<node>.*--prepare"):
+            self.provision()
+        self.assertEqual(self.api.writes, [])
+        self.assertEqual(self.ao.writes, [])
+
     def test_client_retries_transient_get_without_retrying_writes(self) -> None:
         class Parent:
             calls: list[tuple[str, str]] = []

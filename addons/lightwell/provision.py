@@ -97,6 +97,12 @@ def configuration() -> dict[str, str]:
 def require(api: Any, resource: str, name: str) -> dict[str, Any]:
     record = api.find(resource, name)
     if not record:
+        if resource == "inventories" and name == "Lightwell CI/CD":
+            raise RuntimeError(
+                "Required AAP inventories record is missing: Lightwell CI/CD. "
+                "Prepare one deliberately selected, 4-GiB Fleet application host first: "
+                "LIGHTWELL_APP_NODE=<node> aap-demo enable lightwell --prepare"
+            )
         raise RuntimeError(f"Required AAP {resource} record is missing: {name}")
     return record
 
