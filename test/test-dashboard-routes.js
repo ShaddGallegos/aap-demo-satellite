@@ -81,6 +81,7 @@ assert.match(demoHtml, /href="https:\/\/git.example.test"/);
 assert.match(demoHtml, /Gitea CI &lt;fixture&gt;/);
 assert.match(demoHtml, /does not prove runtime health/);
 assert.match(demoHtml, /Check integrations \(read-only\)/);
+assert.match(demoHtml, /Prepare managed local lab/);
 assert.match(demoHtml, /opens a demo PR for manual review and merge/);
 assert.doesNotMatch(demoHtml, /Admitted|data-launch/);
 context.selectView("demos");

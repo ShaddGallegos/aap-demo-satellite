@@ -546,8 +546,12 @@ class PreparationTests(unittest.TestCase):
 
     def test_full_demo_reuses_only_marked_host_or_reconstructs_one(self) -> None:
         source = (ROOT / "aap-demo.sh").read_text()
+        helper = source.split("_aap_demo_lightwell_ensure_application_node() {", 1)[1].split("\n}\n", 1)[0]
         function = source.split("_full_demo_lightwell_enable() {", 1)[1].split("\n}\n", 1)[0]
         script = (
+            "_aap_demo_lightwell_ensure_application_node() {"
+            + helper
+            + "\n}\n"
             "_full_demo_lightwell_enable() {"
             + function
             + "\n}\n"
@@ -612,6 +616,35 @@ _full_demo_lightwell_enable
             (self.root / "fleet/node-5/lightwell-owner").read_text().strip(), self.module.MARKER
         )
         self.assertFalse((self.root / "config.json").exists())
+
+    def test_managed_prepare_allocates_one_owned_node_without_an_index(self) -> None:
+        source = (ROOT / "aap-demo.sh").read_text()
+        helper = source.split("_aap_demo_lightwell_ensure_application_node() {", 1)[1].split("\n}\n", 1)[0]
+        script = (
+            "_aap_demo_lightwell_ensure_application_node() {"
+            + helper
+            + "\n}\n"
+            + """
+_err() { echo "$*" >&2; }
+cmd_fleet() {
+  test "$1" = add && test "$2" = 1 && test "$3" = --image && test "$4" = rhel9
+  test "$FLEET_NODE_MEM" = 4096
+  FLEET_CREATED_INDICES=(5)
+  mkdir -p "$AAP_DEMO_DIR/fleet/node-5"
+}
+_aap_demo_lightwell_ensure_application_node
+test "$LIGHTWELL_APP_NODE" = 5
+test "$(cat "$AAP_DEMO_DIR/fleet/node-5/lightwell-owner")" = 'Managed by aap-demo lightwell'
+"""
+        )
+        environment = dict(os.environ)
+        environment.pop("LIGHTWELL_APP_NODE", None)
+        environment["AAP_DEMO_LIGHTWELL_DIR"] = str(self.root / "new-state")
+        result = subprocess.run(
+            ["bash", "-euc", script], env=environment, capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Preparing one dedicated 4096-MiB", result.stdout)
 
 
 @unittest.skipIf(os.name == "nt", "Bash-only addon lifecycle")

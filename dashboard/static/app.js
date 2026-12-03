@@ -688,6 +688,9 @@ function renderDemos(payload) {
     ? "This scenario requires explicit PRODUCT_DEMOS_ENABLE_EDA=true and external event-source prerequisites. It does not create Kafka, cloud resources, credentials, event sources, or rulebook activations."
     : "Select a domain and review inventory, credentials, and launch inputs in AAP. " +
       "Cloud and other external demos may need separately approved resources.";
+  const managedPrepare = demo.id === "lightwell"
+    ? `<button class="button secondary" type="button" data-lightwell-prepare ${busy || demo.supported === false ? "disabled" : ""}>Prepare managed local lab</button>`
+    : "";
   elements.demoContent.innerHTML = `
     <div class="panel-heading">
       <h3>${escapeHtml(demo.name)}</h3>
@@ -704,6 +707,7 @@ function renderDemos(payload) {
         ${busy || !demo.enabled || demo.supported === false ? "disabled" : ""}>
         Check integrations (read-only)
       </button>
+      ${managedPrepare}
       ${links.map((link) => `<a class="button secondary" href="${escapeHtml(link.url)}"
         target="_blank" rel="noopener noreferrer">${escapeHtml(link.name)}</a>`).join("")}
     </div>
@@ -715,6 +719,10 @@ function renderDemos(payload) {
   elements.demoContent.querySelector("[data-demo-check]").addEventListener("click", () => {
     checkDemo(demo.id);
   });
+  const prepareButton = elements.demoContent.querySelector("[data-lightwell-prepare]");
+  if (prepareButton) {
+    prepareButton.addEventListener("click", () => toggleAddon("lightwell", "prepare"));
+  }
 }
 
 function stateLabel(addonState) {
@@ -973,6 +981,16 @@ async function toggleAddon(addonId, action) {
       return;
     }
   }
+  const lightwellPrepareOptIn = addonId === "lightwell" && action === "prepare";
+  if (lightwellPrepareOptIn) {
+    const confirmed = window.confirm(
+      "Prepare the managed local Lightwell lab? If no previously owned application host exists, this creates exactly one dedicated 4-GiB RHEL Fleet VM, then configures the owned Gitea/OpenFlake services and AAP records. " +
+      "Generated credentials stay in the encrypted local Vault. It does not launch the application setup or CI/CD deployment jobs.",
+    );
+    if (!confirmed) {
+      return;
+    }
+  }
   const edaDemoOptIn = addonId === "product-demo-eda" && action === "enable";
   if (edaDemoOptIn) {
     const confirmed = window.confirm(
@@ -1030,15 +1048,18 @@ async function toggleAddon(addonId, action) {
       clearTimeout(state.dismissTimer);
       state.dismissTimer = null;
     }
+    const requestBody = lightwellPrepareOptIn
+      ? {confirm_lightwell_prepare: true}
+      : {
+          confirm: action === "disable",
+          confirm_eda_prerequisites: edaDemoOptIn,
+          confirm_servicenow_demo_prepare: serviceNowDemoOptIn,
+          confirm_windows_operations_prepare: windowsOperationsOptIn,
+          confirm_winpe_recovery_prepare: winpeRecoveryOptIn,
+        };
     await api(`/api/addons/${encodeURIComponent(addonId)}/${action}`, {
       method: "POST",
-      body: JSON.stringify({
-        confirm: action === "disable",
-        confirm_eda_prerequisites: edaDemoOptIn,
-        confirm_servicenow_demo_prepare: serviceNowDemoOptIn,
-        confirm_windows_operations_prepare: windowsOperationsOptIn,
-        confirm_winpe_recovery_prepare: winpeRecoveryOptIn,
-      }),
+      body: JSON.stringify(requestBody),
     });
     await refresh();
     startOperationPolling();

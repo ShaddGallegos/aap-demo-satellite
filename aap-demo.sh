@@ -2083,10 +2083,33 @@ _full_demo_lightwell_preflight() {
   fi
 }
 
-_full_demo_lightwell_enable() {
+_aap_demo_lightwell_ensure_application_node() {
   local configuration="${AAP_DEMO_LIGHTWELL_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/aap-demo/lightwell}/config.json"
-  local marker='Managed by aap-demo lightwell' index node
+  local marker='Managed by aap-demo lightwell' index node image memory managed_profile="${1:-false}"
   index=""
+  image="${LIGHTWELL_FLEET_IMAGE:-${FLEET_IMAGE:-rhel9}}"
+  memory="${LIGHTWELL_FLEET_NODE_MEM:-4096}"
+
+  if [ "$managed_profile" != true ] && [ -n "${LIGHTWELL_APP_NODE:-}" ]; then
+    [[ "$LIGHTWELL_APP_NODE" =~ ^[1-9][0-9]*$ ]] || {
+      _err "LIGHTWELL_APP_NODE must be a positive Fleet node index"
+      return 2
+    }
+    # An explicitly selected node remains supported for a reviewed external
+    # choice. prepare.py validates its metadata, memory, ownership and AAP
+    # registration before changing any AAP record.
+    return 0
+  fi
+
+  [ "${FLEET_BACKEND:-qemu}" = qemu ] || {
+    _err "Automatic Lightwell host preparation requires the local QEMU Fleet backend"
+    echo "  The managed Lightwell host needs native local Fleet metadata and strict SSH trust."
+    return 1
+  }
+  [[ "$memory" =~ ^[1-9][0-9]*$ ]] && [ "$memory" -ge 4096 ] || {
+    _err "LIGHTWELL_FLEET_NODE_MEM must be at least 4096 MiB"
+    return 2
+  }
 
   if [ -f "$configuration" ]; then
     [ "$(jq -er '.owner' "$configuration")" = "$marker" ] || {
@@ -2112,7 +2135,8 @@ _full_demo_lightwell_enable() {
   fi
 
   if [ -z "$index" ]; then
-    FLEET_NODE_MEM=4096 cmd_fleet add 1 --image rhel9 || return 1
+    echo "Preparing one dedicated ${memory}-MiB Lightwell Fleet application node..."
+    FLEET_NODE_MEM="$memory" cmd_fleet add 1 --image "$image" || return 1
     [ "${#FLEET_CREATED_INDICES[@]}" -eq 1 ] || {
       _err "Expected exactly one newly created Lightwell application node"
       return 1
@@ -2131,7 +2155,13 @@ _full_demo_lightwell_enable() {
       ) || return 1
     fi
   fi
-  LIGHTWELL_APP_NODE="$index" cmd_enable lightwell --prepare
+  LIGHTWELL_APP_NODE="$index"
+  export LIGHTWELL_APP_NODE
+}
+
+_full_demo_lightwell_enable() {
+  _aap_demo_lightwell_ensure_application_node true || return 1
+  cmd_enable lightwell --prepare
 }
 
 _full_demo_gitea_preflight() {
@@ -3553,6 +3583,12 @@ cmd_enable() {
   if [ "$addon" = "lightwell" ] && [ "$_skip_addon_save" != true ]; then
     # --prepare is a Lightwell-only argument; do not pass it to AO.
     _ensure_addon_dependency ao || return 1
+    if [ "$subcmd" = "--prepare" ]; then
+      # A normal enable can bind an operator-prepared external service. The
+      # explicit managed-local prepare path owns node selection itself: it
+      # reuses only a marked host or creates exactly one dedicated 4-GiB host.
+      _aap_demo_lightwell_ensure_application_node || return 1
+    fi
   fi
   if [ "$addon" = "servicenow-ai-remediation" ] && [ "$_skip_addon_save" != true ] \
     && [ "${SERVICENOW_AI_DEMO_PREPARE:-false}" = true ]; then

@@ -47,13 +47,22 @@ aap-demo create --lightwell
 # Equivalent explicit form:
 aap-demo create --full-demo --lightwell
 
-# Or prepare a manually selected application host after AAP/AO already exist:
+# Or prepare the managed local lab after AAP/AO already exist. The command
+# reuses only a previously owned application node, or creates exactly one
+# dedicated 4-GiB RHEL Fleet node and records its identity automatically:
 aap-demo enable gitea
-FLEET_NODE_MEM=4096 aap-demo fleet add 1 --image rhel9
-
-# Replace 4 with the index of the dedicated node just created.
-LIGHTWELL_APP_NODE=4 aap-demo enable lightwell --prepare
+aap-demo enable lightwell --prepare
 ```
+
+The dashboard provides the same explicit action at **Demos → Lightwell CI/CD
+→ Prepare managed local lab**. It confirms the VM/service/AAP-record changes
+before starting and never asks for or displays a credential value. To use a
+deliberately pre-existing host instead, set `LIGHTWELL_APP_NODE` to its index;
+the command still verifies native Fleet metadata, minimum memory, strict SSH
+trust, ownership, and AAP registration before it changes AAP resources.
+For a different local image or a larger application node, set the non-secret
+`LIGHTWELL_FLEET_IMAGE` and `LIGHTWELL_FLEET_NODE_MEM` settings; the latter
+must be at least `4096` MiB.
 
 Preparation runs pinned OpenFlake/PostgreSQL containers and a repository-scoped
 Gitea runner on the independent Gitea VM, outside CRC. The runner is an
@@ -119,7 +128,8 @@ preflight alone is not sufficient justification to uninstall a working lab.
 Reinstall also needs retained media, credentials, service configuration, and
 a reconstructible dedicated application host. For owned local preparation,
 full-demo reuses only a marked application node or creates one new 4 GiB node,
-then recreates the AAP/AO resources with `--prepare`. Reconstructing that node
+then recreates the AAP/AO resources with `--prepare`. The standalone managed
+prepare command follows the same allocation and ownership rules. Reconstructing that node
 does not establish its entitlement, application setup, or pipeline acceptance.
 
 Optional environment overrides are `LIGHTWELL_INVENTORY`,

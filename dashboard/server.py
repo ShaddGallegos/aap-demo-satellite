@@ -1049,9 +1049,14 @@ class DashboardApp:
         self, addon_id: str, action: str, *, eda_demo_opt_in: bool = False,
         servicenow_demo_opt_in: bool = False, windows_operations_opt_in: bool = False,
         winpe_recovery_opt_in: bool = False, rhel_leapp_opt_in: bool = False,
+        lightwell_prepare_opt_in: bool = False,
     ) -> dict[str, Any]:
-        if addon_id not in self.addons or action not in {"enable", "disable", "check"}:
+        if addon_id not in self.addons or action not in {"enable", "disable", "check", "prepare"}:
             raise ValueError("Unsupported dashboard operation")
+        if action == "prepare" and addon_id != "lightwell":
+            raise ValueError("Only the managed Lightwell lab has a dashboard prepare action")
+        if action == "prepare" and not lightwell_prepare_opt_in:
+            raise ValueError("Lightwell preparation requires explicit acknowledgement")
         if addon_id == "product-demo-eda" and action == "enable" and not eda_demo_opt_in:
             raise ValueError("EDA demo enablement requires explicit prerequisite acknowledgement")
         if (
@@ -1097,7 +1102,8 @@ class DashboardApp:
             self.operation.status = "running"
             self.operation.message = (
                 "Checking enabled integrations (read-only)"
-                if action == "check" else f"{action.title()}ing {addon_id}"
+                if action == "check" else "Preparing managed Lightwell services and host"
+                if action == "prepare" else f"{action.title()}ing {addon_id}"
             )
             self.operation.output = ""
             self.operation.started_at = time.time()
@@ -1105,7 +1111,8 @@ class DashboardApp:
         thread = threading.Thread(
             target=self._execute_operation,
             args=(operation_id, addon_id, action, eda_demo_opt_in, servicenow_demo_opt_in,
-                  windows_operations_opt_in, winpe_recovery_opt_in, rhel_leapp_opt_in),
+                  windows_operations_opt_in, winpe_recovery_opt_in, rhel_leapp_opt_in,
+                  lightwell_prepare_opt_in),
             daemon=True,
         )
         thread.start()
@@ -1123,6 +1130,7 @@ class DashboardApp:
         self, operation_id: str, addon_id: str, action: str, eda_demo_opt_in: bool = False,
         servicenow_demo_opt_in: bool = False, windows_operations_opt_in: bool = False,
         winpe_recovery_opt_in: bool = False, rhel_leapp_opt_in: bool = False,
+        lightwell_prepare_opt_in: bool = False,
     ) -> None:
         process: subprocess.Popen[str] | None = None
         output_lines: list[str] = []
@@ -1159,6 +1167,7 @@ class DashboardApp:
                 environment["WINPE_RECOVERY_LAB_PREPARE"] = "true"
             process = subprocess.Popen(
                 self.cli_command("check-integrations", "--json") if action == "check"
+                else self.cli_command("enable", addon_id, "--prepare") if action == "prepare"
                 else self.cli_command(action, addon_id),
                 cwd=self.repo_root,
                 env=environment,
@@ -1451,7 +1460,7 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
                 self.json_response(HTTPStatus.ACCEPTED, operation)
                 return
 
-            match = re.fullmatch(r"/api/addons/([a-z0-9-]+)/(enable|disable)", urlparse(self.path).path)
+            match = re.fullmatch(r"/api/addons/([a-z0-9-]+)/(enable|disable|prepare)", urlparse(self.path).path)
             if not match:
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
@@ -1463,6 +1472,27 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
                 self.json_response(
                     HTTPStatus.BAD_REQUEST,
                     {"error": "Disable confirmation is required"},
+                )
+                return
+            lightwell_prepare_opt_in = (
+                addon_id == "lightwell"
+                and action == "prepare"
+                and body.get("confirm_lightwell_prepare") is True
+            )
+            if (
+                addon_id == "lightwell"
+                and action == "prepare"
+                and not set(body).issubset({"confirm_lightwell_prepare"})
+            ):
+                self.json_response(
+                    HTTPStatus.BAD_REQUEST,
+                    {"error": "Managed Lightwell preparation accepts confirmation only; credentials stay in the encrypted Vault"},
+                )
+                return
+            if addon_id == "lightwell" and action == "prepare" and not lightwell_prepare_opt_in:
+                self.json_response(
+                    HTTPStatus.BAD_REQUEST,
+                    {"error": "Confirm managed Lightwell preparation before creating or reusing its dedicated host"},
                 )
                 return
             eda_demo_opt_in = (
@@ -1566,6 +1596,8 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
                     operation_kwargs["windows_operations_opt_in"] = True
                 if winpe_recovery_opt_in:
                     operation_kwargs["winpe_recovery_opt_in"] = True
+                if lightwell_prepare_opt_in:
+                    operation_kwargs["lightwell_prepare_opt_in"] = True
                 operation = app.start_operation(addon_id, action, **operation_kwargs)
             except RuntimeError as error:
                 self.json_response(HTTPStatus.CONFLICT, {"error": str(error)})

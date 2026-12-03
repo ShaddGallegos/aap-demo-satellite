@@ -817,6 +817,15 @@ class DashboardUnitTests(unittest.TestCase):
             snapshot = app.operation.snapshot()
             self.assertEqual(snapshot["status"], "succeeded", snapshot)
             self.assertEqual(snapshot["output"].splitlines(), ["check-integrations", "--json"])
+            app.start_operation("lightwell", "prepare", lightwell_prepare_opt_in=True)
+            deadline = time.monotonic() + 2
+            while app.operation.snapshot()["status"] == "running" and time.monotonic() < deadline:
+                time.sleep(0.02)
+            snapshot = app.operation.snapshot()
+            self.assertEqual(snapshot["status"], "succeeded", snapshot)
+            self.assertEqual(snapshot["output"].splitlines(), ["enable", "lightwell", "--prepare"])
+        with self.assertRaisesRegex(ValueError, "explicit acknowledgement"):
+            app.start_operation("lightwell", "prepare")
 
 
 @unittest.skipIf(
@@ -1042,6 +1051,41 @@ class DashboardHttpTests(unittest.TestCase):
         self.assertEqual(status, 202)
         self.assertEqual(payload["addon"], "product-demo-eda")
         self.assertEqual(captured, {"eda_demo_opt_in": True})
+
+    def test_lightwell_managed_prepare_requires_and_accepts_explicit_acknowledgement(self) -> None:
+        status, payload = self.request(
+            "/api/addons/lightwell/prepare", method="POST", body={},
+            token=self.app.session_token, origin=self.app.origin,
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("Confirm managed Lightwell preparation", payload["error"])
+        status, payload = self.request(
+            "/api/addons/lightwell/prepare", method="POST",
+            body={"confirm_lightwell_prepare": True, "password": "must-not-be-accepted"},
+            token=self.app.session_token, origin=self.app.origin,
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("accepts confirmation only", payload["error"])
+
+        original = self.app.start_operation
+        captured: dict[str, object] = {}
+
+        def start_operation(addon: str, action: str, **kwargs: object) -> dict[str, object]:
+            captured.update(kwargs)
+            return {"id": "fixture", "addon": addon, "action": action, "status": "running"}
+
+        self.app.start_operation = start_operation
+        try:
+            status, payload = self.request(
+                "/api/addons/lightwell/prepare", method="POST",
+                body={"confirm_lightwell_prepare": True},
+                token=self.app.session_token, origin=self.app.origin,
+            )
+        finally:
+            self.app.start_operation = original
+        self.assertEqual(status, 202)
+        self.assertEqual(payload["action"], "prepare")
+        self.assertEqual(captured, {"eda_demo_opt_in": False, "lightwell_prepare_opt_in": True})
 
     def test_guarded_servicenow_demo_requires_and_accepts_explicit_acknowledgement(self) -> None:
         status, payload = self.request(
