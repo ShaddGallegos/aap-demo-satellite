@@ -19,6 +19,27 @@ a ticket, or make a billable change.
 
 ## Start with a profile
 
+### Dashboard builder (recommended)
+
+Open the local dashboard and choose **Platform plans**. The guided builder lets
+you select a foundation, choose Single-node OpenShift or MicroShift, click to
+add optional capabilities, and drag selected capabilities into a preferred
+review order. It asks only for the plan name, description, customer ID,
+operator, approval contact, and cost center. Those accountability labels are
+saved locally but are redacted from later dashboard reads.
+
+The browser never accepts a password, token, private key, pull secret, cloud
+key, or credential-reference value. Credential references are derived from the
+selected profile, and the saved JSON is mode `0600` beneath
+`~/.aap-demo/environments/`. **Save local platform plan** does not validate
+credentials, create a cluster, contact a provider, or launch a lifecycle
+operation.
+
+Review the redacted preview and save it, then use the plan commands below when
+you want command-line evidence as part of an approval record.
+
+### Command line
+
 ```bash
 aap-demo environment profiles
 aap-demo environment init local-lightwell ~/.aap-demo/environments/local-lightwell.json

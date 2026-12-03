@@ -46,6 +46,48 @@ TERMINAL_IDLE_SECONDS = 300
 INVENTORY_CACHE_TTL_SECONDS = 30
 VAULT_HELPER_TIMEOUT_SECONDS = 30
 
+# These are intentionally plan-only profiles.  Values that identify an owner
+# are accepted only while writing the local file and are never returned by the
+# dashboard API.  Credential *references* are derived here rather than entered
+# in the browser, so the dashboard never becomes a place to paste a secret.
+ENVIRONMENT_BLUEPRINT_PROFILES: dict[str, dict[str, Any]] = {
+    "local-lightwell": {
+        "title": "Local Lightwell learning lab",
+        "description": "A local, reviewable Lightwell foundation with optional platform add-ons.",
+        "name": "local-lightwell-sno",
+        "plan_description": "Approved local Lightwell learning environment",
+        "create_profile": "lightwell",
+        "credential_refs": {
+            "redhat_pull_secret_ref": "aap_demo.redhat.pull_secret",
+            "redhat_account_ref": "aap_demo.redhat.account_number",
+        },
+        "optional_addons": ["openshift-delivery", "openshift-security", "openshift-quay", "openshift-acm"],
+    },
+    "governed-platform": {
+        "title": "Governed platform foundation",
+        "description": "A local AAP foundation for policy, identity, delivery, and observability learning.",
+        "name": "governed-platform-sno",
+        "plan_description": "Local platform foundation for supply-chain, observability, and self-service demonstrations",
+        "create_profile": "ansible",
+        "credential_refs": {"redhat_pull_secret_ref": "aap_demo.redhat.pull_secret"},
+        "optional_addons": ["openshift-delivery", "openshift-security", "openshift-quay", "openshift-acm", "opa", "keycloak"],
+    },
+}
+def environment_blueprint_profiles() -> list[dict[str, Any]]:
+    """Return browser-safe profile metadata, without references or templates."""
+    return [
+        {
+            "id": profile_id,
+            "title": definition["title"],
+            "description": definition["description"],
+            "name": definition["name"],
+            "plan_description": definition["plan_description"],
+            "create_profile": definition["create_profile"],
+            "optional_addons": list(definition["optional_addons"]),
+        }
+        for profile_id, definition in ENVIRONMENT_BLUEPRINT_PROFILES.items()
+    ]
+
 
 def _terminate_process_group(process: subprocess.Popen[Any]) -> None:
     try:
@@ -639,6 +681,106 @@ class DashboardApp:
     def _reports_root() -> Path:
         return Path(os.environ.get("AAP_DEMO_DIR", Path.home() / ".aap-demo")) / "reports"
 
+    @staticmethod
+    def _blueprints_root() -> Path:
+        return Path(os.environ.get("AAP_DEMO_DIR", Path.home() / ".aap-demo")) / "environments"
+
+    @staticmethod
+    def _blueprint_text(value: Any, label: str, maximum: int) -> str:
+        if not isinstance(value, str):
+            raise ValueError(f"{label} must be plain text")
+        value = value.strip()
+        if not value or len(value) > maximum or any(ord(char) < 32 for char in value):
+            raise ValueError(f"{label} must be between 1 and {maximum} printable characters")
+        return value
+
+    def save_environment_blueprint(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Create one local, non-secret blueprint without running a lifecycle action."""
+        allowed = {"profile", "name", "description", "customer_id", "operator",
+                   "approval_contact", "cost_center", "cluster_preset", "optional_addons"}
+        unexpected = set(body) - allowed
+        if unexpected:
+            raise ValueError("Blueprint request contains unsupported fields")
+        profile_id = body.get("profile")
+        definition = ENVIRONMENT_BLUEPRINT_PROFILES.get(profile_id)
+        if definition is None:
+            raise ValueError("Choose a supported environment profile")
+        values = {
+            "name": self._blueprint_text(body.get("name"), "Plan name", 80),
+            "description": self._blueprint_text(body.get("description"), "Description", 300),
+            "customer_id": self._blueprint_text(body.get("customer_id"), "Customer ID", 160),
+            "operator": self._blueprint_text(body.get("operator"), "Operator", 160),
+            "approval_contact": self._blueprint_text(body.get("approval_contact"), "Approval contact", 160),
+            "cost_center": self._blueprint_text(body.get("cost_center"), "Cost center", 160),
+        }
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}", values["name"]):
+            raise ValueError("Plan name may use letters, numbers, spaces, dots, underscores, and hyphens")
+        preset = body.get("cluster_preset")
+        if preset not in {"openshift", "microshift"}:
+            raise ValueError("Choose Single-node OpenShift or MicroShift")
+        optional_addons = body.get("optional_addons")
+        if not isinstance(optional_addons, list) or any(
+            not isinstance(addon, str) or addon not in definition["optional_addons"]
+            for addon in optional_addons
+        ):
+            raise ValueError("Choose optional add-ons from the selected profile")
+        if len(optional_addons) != len(set(optional_addons)):
+            raise ValueError("Choose each optional add-on only once")
+
+        document = {
+            "schema_version": 1,
+            "name": values["name"],
+            "description": values["description"],
+            "provider": {"kind": "local"},
+            "cluster": {"preset": preset, "ownership": "aap-demo"},
+            "intent": {"create_profile": definition["create_profile"], "optional_addons": optional_addons},
+            "ownership": {
+                "customer_id": values["customer_id"], "operator": values["operator"],
+                "approval_contact": values["approval_contact"], "cost_center": values["cost_center"],
+            },
+            "credential_refs": definition["credential_refs"],
+            "governance": {
+                "change_approval_required": True, "external_actions_allowed": False,
+                "evidence_retention": "redacted-local",
+            },
+            "lifecycle": {"teardown": "operator-approved", "data_classification": "disposable-lab"},
+        }
+        filename = re.sub(r"[^a-z0-9]+", "-", values["name"].lower()).strip("-") + ".json"
+        root = self._blueprints_root()
+        if root.is_symlink():
+            raise RuntimeError("Environment blueprint directory must not be a symbolic link")
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if root.is_symlink() or not root.is_dir():
+            raise RuntimeError("Environment blueprint directory is not safe")
+        os.chmod(root, 0o700)
+        destination = root / filename
+        if destination.exists() or destination.is_symlink():
+            raise RuntimeError("A plan with this name already exists; choose a new name")
+        descriptor, temporary_name = tempfile.mkstemp(prefix=".blueprint.", dir=root)
+        temporary = Path(temporary_name)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                json.dump(document, stream, indent=2)
+                stream.write("\n")
+            os.chmod(temporary, 0o600)
+            # A hard link is an atomic no-overwrite publish within this
+            # directory.  `replace()` would let a concurrent dashboard request
+            # overwrite a reviewed plan after the earlier existence check.
+            try:
+                os.link(temporary, destination)
+            except FileExistsError as error:
+                raise RuntimeError("A plan with this name already exists; choose a new name") from error
+        finally:
+            temporary.unlink(missing_ok=True)
+        return {
+            "saved": True,
+            "name": values["name"],
+            "cluster_preset": preset,
+            "create_profile": definition["create_profile"],
+            "optional_addons": len(optional_addons),
+            "approval_required": True,
+        }
+
     def report_preferences(self) -> dict[str, bool]:
         path = self._reports_root() / "preferences.json"
         if not path.exists():
@@ -890,6 +1032,7 @@ class DashboardApp:
             "lightwell_services": lightwell_services() if "lightwell" in enabled else [],
             "gitea_services": gitea_services() if "gitea" in enabled else [],
             "environment_blueprints": environment_blueprints(),
+            "environment_blueprint_profiles": environment_blueprint_profiles(),
             "workflow": workflow_summary(),
         }
 
@@ -1242,6 +1385,15 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
                     self.json_response(HTTPStatus.BAD_REQUEST, {"error": str(error)})
                 except OSError:
                     self.json_response(HTTPStatus.CONFLICT, {"error": "Cannot save report preferences"})
+                return
+
+            if urlparse(self.path).path == "/api/environment-blueprints":
+                try:
+                    self.json_response(HTTPStatus.CREATED, app.save_environment_blueprint(body))
+                except ValueError as error:
+                    self.json_response(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+                except (RuntimeError, OSError) as error:
+                    self.json_response(HTTPStatus.CONFLICT, {"error": str(error)})
                 return
 
             fleet_power = re.fullmatch(r"/api/fleet/([1-9][0-9]*)/power", urlparse(self.path).path)

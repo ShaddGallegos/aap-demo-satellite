@@ -9,6 +9,7 @@ import os
 import re
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -495,6 +496,37 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertNotIn("ownership", result[0])
         self.assertNotIn("credential_refs", result[0])
 
+    def test_dashboard_saves_a_complete_non_secret_blueprint_locally(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, {"AAP_DEMO_DIR": directory}
+        ):
+            app = dashboard.DashboardApp(REPO_ROOT, 0)
+            saved = app.save_environment_blueprint({
+                "profile": "local-lightwell",
+                "name": "Customer learning lab",
+                "description": "A reviewed disposable learning plan",
+                "customer_id": "customer-42",
+                "operator": "Demo Operator",
+                "approval_contact": "Approver",
+                "cost_center": "Training",
+                "cluster_preset": "microshift",
+                "optional_addons": ["openshift-quay"],
+            })
+            path = Path(directory) / "environments" / "customer-learning-lab.json"
+            document = json.loads(path.read_text(encoding="utf-8"))
+            self.assertTrue(saved["saved"])
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            self.assertEqual(document["cluster"]["preset"], "microshift")
+            self.assertEqual(document["credential_refs"]["redhat_pull_secret_ref"], "aap_demo.redhat.pull_secret")
+            self.assertTrue(document["governance"]["change_approval_required"])
+            self.assertFalse(document["governance"]["external_actions_allowed"])
+            self.assertNotIn("credential_refs", saved)
+            self.assertNotIn("ownership", saved)
+            validation = app.run_cli("environment", "validate", str(path))
+            self.assertEqual(validation.returncode, 0, validation.stderr)
+            with self.assertRaisesRegex(ValueError, "unsupported fields"):
+                app.save_environment_blueprint({"profile": "local-lightwell", "token": "never"})
+
     def test_workflow_summary_exposes_only_validated_progress(self) -> None:
         with tempfile.TemporaryDirectory() as directory, patch.dict(
             os.environ, {"AAP_DEMO_DIR": directory}
@@ -724,6 +756,9 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertIn("Projected recommendation", script)
         self.assertIn('id="environment-os"', markup)
         self.assertIn('id="restart-button"', markup)
+        self.assertIn('data-view="platform-plans"', markup)
+        self.assertIn('id="blueprint-builder"', markup)
+        self.assertIn('id="open-blueprint-builder"', markup)
         self.assertIn("workbooks, glossary, and connection maps", markup)
         self.assertIn("Host OS:", script)
         self.assertIn("CRC guest OS:", script)
@@ -732,6 +767,9 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertIn("const glossaryTerms", script)
         self.assertIn("const demoMaps", script)
         self.assertIn("Maps are architectural learning aids", script)
+        self.assertIn("Save local platform plan", script)
+        self.assertIn('"/api/environment-blueprints"', script)
+        self.assertIn("dragstart", script)
 
     def test_host_os_falls_back_for_non_linux_inventory(self) -> None:
         app = dashboard.DashboardApp(REPO_ROOT, 0)
@@ -912,6 +950,26 @@ class DashboardHttpTests(unittest.TestCase):
             origin="http://attacker.invalid",
         )
         self.assertEqual(status, 403)
+
+    def test_blueprint_builder_requires_session_and_saves_only_a_redacted_summary(self) -> None:
+        body = {
+            "profile": "governed-platform", "name": "Dashboard plan",
+            "description": "A safe plan created locally", "customer_id": "customer-42",
+            "operator": "Demo Operator", "approval_contact": "Approver", "cost_center": "Training",
+            "cluster_preset": "openshift", "optional_addons": ["opa"],
+        }
+        status, _ = self.request("/api/environment-blueprints", method="POST", body=body)
+        self.assertEqual(status, 403)
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"AAP_DEMO_DIR": directory}):
+            status, payload = self.request(
+                "/api/environment-blueprints", method="POST", body=body,
+                token=self.app.session_token, origin=self.app.origin,
+            )
+            self.assertEqual(status, 201)
+            self.assertTrue(payload["saved"])
+            self.assertNotIn("ownership", payload)
+            self.assertNotIn("credential_refs", payload)
+            self.assertTrue((Path(directory) / "environments" / "dashboard-plan.json").is_file())
 
     def test_disable_requires_confirmation_and_protects_dependencies(self) -> None:
         status, _ = self.request(

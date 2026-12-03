@@ -28,6 +28,8 @@
         <nav id="view-menu" class="category-filter view-menu" aria-label="Dashboard sections">
           <button class="filter-button active" type="button" data-view="overview"
             aria-controls="overview-view" aria-pressed="true">Overview</button>
+          <button class="filter-button" type="button" data-view="platform-plans"
+            aria-controls="platform-plans-view" aria-pressed="false">Platform plans</button>
           <button class="filter-button" type="button" data-view="demos"
             aria-controls="demos-view" aria-pressed="false">Demos</button>
           <button class="filter-button" type="button" data-view="howto"
@@ -82,6 +84,7 @@
           </div>
           <div id="blueprint-grid" class="capacity-grid"></div>
           <p id="blueprint-message" class="capacity-message muted" role="status"></p>
+          <button id="open-blueprint-builder" class="button secondary" type="button">Build a platform plan</button>
         </section>
 
         <section id="workflow-panel" class="capacity-panel panel" aria-labelledby="workflow-heading">
@@ -96,6 +99,17 @@
           <p id="workflow-message" class="capacity-message muted" role="status"></p>
         </section>
         </div>
+
+        <section id="platform-plans-view" data-view-panel="platform-plans" class="platform-plans-panel panel" hidden aria-labelledby="platform-plans-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">GUIDED, LOCAL-ONLY PLANNING</p>
+              <h2 id="platform-plans-heading">Build an environment blueprint</h2>
+              <p class="muted">Choose a foundation, add optional capabilities, and save a reviewable plan. This never asks for a password, token, key, or pull secret, and it does not start a deployment.</p>
+            </div>
+          </div>
+          <div id="blueprint-builder" aria-live="polite"></div>
+        </section>
 
         <section id="operation-panel" class="operation-panel hidden" aria-live="polite">
           <div class="operation-heading">

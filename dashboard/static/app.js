@@ -15,6 +15,8 @@ const state = {
   refreshing: false,
   mail: {messages: []},
   selectedMail: null,
+  blueprintDraft: null,
+  draggingBlueprintAddon: null,
 };
 
 const elements = {
@@ -23,6 +25,8 @@ const elements = {
   blueprintMessage: document.querySelector("#blueprint-message"),
   blueprintPanel: document.querySelector("#blueprint-panel"),
   blueprintStatus: document.querySelector("#blueprint-status"),
+  blueprintBuilder: document.querySelector("#blueprint-builder"),
+  openBlueprintBuilder: document.querySelector("#open-blueprint-builder"),
   workflowGrid: document.querySelector("#workflow-grid"),
   workflowMessage: document.querySelector("#workflow-message"),
   workflowPanel: document.querySelector("#workflow-panel"),
@@ -203,7 +207,7 @@ function renderBlueprints(blueprints) {
   if (!items.length) {
     elements.blueprintGrid.innerHTML = "";
     elements.blueprintMessage.textContent =
-      "Create a reviewable, non-secret platform plan with `aap-demo environment init local-lightwell ~/.aap-demo/environments/local-lightwell.json`. The dashboard shows no ownership or credential-reference values.";
+      "Build a reviewable, non-secret platform plan with the guided Platform plans menu. The dashboard never displays ownership or credential-reference values after saving.";
     return;
   }
   elements.blueprintGrid.innerHTML = items.map((blueprint) =>
@@ -215,6 +219,132 @@ function renderBlueprints(blueprints) {
   ).join("");
   elements.blueprintMessage.textContent =
     "Blueprints are local plans only. Review `aap-demo environment plan FILE` with the named approver before running any separate lifecycle command.";
+}
+
+function blueprintProfile(profiles) {
+  return profiles.find((profile) => profile.id === state.blueprintDraft?.profile) || profiles[0];
+}
+
+function blueprintPreview(profile) {
+  if (!profile || !state.blueprintDraft) {
+    return "Choose a foundation to begin.";
+  }
+  return JSON.stringify({
+    schema_version: 1,
+    name: state.blueprintDraft.name || profile.name,
+    description: state.blueprintDraft.description || profile.plan_description,
+    provider: {kind: "local"},
+    cluster: {preset: state.blueprintDraft.cluster_preset, ownership: "aap-demo"},
+    intent: {create_profile: profile.create_profile, optional_addons: state.blueprintDraft.optional_addons},
+    ownership: "[entered locally; redacted from dashboard]",
+    credential_refs: "[derived reference names; redacted from dashboard]",
+    governance: {change_approval_required: true, external_actions_allowed: false, evidence_retention: "redacted-local"},
+  }, null, 2);
+}
+
+function renderBlueprintPreview(profile) {
+  const preview = elements.blueprintBuilder.querySelector("#blueprint-preview");
+  if (preview) {
+    preview.textContent = blueprintPreview(profile);
+  }
+}
+
+function renderBlueprintBuilder(profiles) {
+  const safeProfiles = Array.isArray(profiles) ? profiles : [];
+  if (!safeProfiles.length) {
+    elements.blueprintBuilder.innerHTML = "<p class=\"muted\">Platform plan profiles are unavailable until the dashboard receives its local catalog.</p>";
+    return;
+  }
+  let profile = blueprintProfile(safeProfiles);
+  if (!state.blueprintDraft || !profile || state.blueprintDraft.profile !== profile.id) {
+    profile = safeProfiles[0];
+    state.blueprintDraft = {
+      profile: profile.id, name: profile.name, description: profile.plan_description,
+      customer_id: "", operator: "", approval_contact: "", cost_center: "",
+      cluster_preset: "openshift", optional_addons: [...profile.optional_addons],
+    };
+  }
+  const draft = state.blueprintDraft;
+  const available = profile.optional_addons.filter((addon) => !draft.optional_addons.includes(addon));
+  const field = (id, label, value, hint = "") => `
+    <label class="blueprint-field" for="blueprint-${id}"><span>${escapeHtml(label)}</span>
+      <input id="blueprint-${id}" data-blueprint-field="${id}" maxlength="${id === "description" ? "300" : id === "name" ? "80" : "160"}" value="${escapeHtml(value)}" required>
+      ${hint ? `<small>${escapeHtml(hint)}</small>` : ""}
+    </label>`;
+  const addonButton = (addon) => `<button class="blueprint-addon" type="button" data-blueprint-addon="${escapeHtml(addon)}">Add ${escapeHtml(addon)}</button>`;
+  elements.blueprintBuilder.innerHTML = `
+    <div class="blueprint-profile-grid" role="radiogroup" aria-label="Platform foundation">
+      ${safeProfiles.map((item) => `<button class="blueprint-profile ${item.id === profile.id ? "active" : ""}" type="button" data-blueprint-profile="${escapeHtml(item.id)}" aria-pressed="${item.id === profile.id}"><strong>${escapeHtml(item.title)}</strong><span>${escapeHtml(item.description)}</span></button>`).join("")}
+    </div>
+    <form id="blueprint-form" class="blueprint-form">
+      <section><h3>1. Name the plan</h3><div class="blueprint-fields">
+        ${field("name", "Plan name", draft.name, "Saved only under ~/.aap-demo/environments/")}
+        ${field("description", "What is this for?", draft.description)}
+      </div></section>
+      <section><h3>2. Choose the local cluster</h3><div class="blueprint-choice-row">
+        <button class="blueprint-choice ${draft.cluster_preset === "openshift" ? "active" : ""}" type="button" data-blueprint-preset="openshift" aria-pressed="${draft.cluster_preset === "openshift"}">Single-node OpenShift</button>
+        <button class="blueprint-choice ${draft.cluster_preset === "microshift" ? "active" : ""}" type="button" data-blueprint-preset="microshift" aria-pressed="${draft.cluster_preset === "microshift"}">MicroShift</button>
+      </div></section>
+      <section><h3>3. Add optional capabilities</h3><p class="muted">Click to add. You can also drag selected items to organize your review order; order does not change what will run.</p>
+        <div class="blueprint-addon-row">${available.map(addonButton).join("") || "<span class=\"muted\">All available options selected.</span>"}</div>
+        <div id="blueprint-selected-addons" class="blueprint-selected-addons" aria-label="Selected optional add-ons">${draft.optional_addons.map((addon) => `<div class="blueprint-chip" draggable="true" data-selected-addon="${escapeHtml(addon)}"><span>${escapeHtml(addon)}</span><button type="button" data-remove-addon="${escapeHtml(addon)}" aria-label="Remove ${escapeHtml(addon)}">×</button></div>`).join("") || "<span class=\"muted\">No optional capabilities selected.</span>"}</div>
+      </section>
+      <section><h3>4. Assign accountability</h3><p class="muted">These labels are required for review. They are not credentials and will be redacted after saving.</p><div class="blueprint-fields">
+        ${field("customer_id", "Customer ID", draft.customer_id)}
+        ${field("operator", "Operator", draft.operator)}
+        ${field("approval_contact", "Approval contact", draft.approval_contact)}
+        ${field("cost_center", "Cost center", draft.cost_center)}
+      </div></section>
+      <section><h3>5. Review and save</h3><p class="muted">Preview excludes accountability labels and credential-reference names. Saving creates a mode-600 local plan only; it does not validate credentials or deploy anything.</p><pre id="blueprint-preview" class="blueprint-preview"></pre><button class="button primary" type="submit">Save local platform plan</button></section>
+    </form>`;
+  renderBlueprintPreview(profile);
+  elements.blueprintBuilder.querySelectorAll("[data-blueprint-profile]").forEach((button) => button.addEventListener("click", () => {
+    const next = safeProfiles.find((item) => item.id === button.dataset.blueprintProfile);
+    if (!next) return;
+    state.blueprintDraft = {...state.blueprintDraft, profile: next.id, name: next.name, description: next.plan_description, optional_addons: [...next.optional_addons]};
+    renderBlueprintBuilder(safeProfiles);
+  }));
+  elements.blueprintBuilder.querySelectorAll("[data-blueprint-field]").forEach((input) => input.addEventListener("input", () => {
+    state.blueprintDraft[input.dataset.blueprintField] = input.value;
+    renderBlueprintPreview(profile);
+  }));
+  elements.blueprintBuilder.querySelectorAll("[data-blueprint-preset]").forEach((button) => button.addEventListener("click", () => {
+    state.blueprintDraft.cluster_preset = button.dataset.blueprintPreset;
+    renderBlueprintBuilder(safeProfiles);
+  }));
+  elements.blueprintBuilder.querySelectorAll("[data-blueprint-addon], [data-remove-addon]").forEach((button) => button.addEventListener("click", () => {
+    const addon = button.dataset.blueprintAddon || button.dataset.removeAddon;
+    state.blueprintDraft.optional_addons = button.dataset.removeAddon
+      ? state.blueprintDraft.optional_addons.filter((item) => item !== addon)
+      : [...state.blueprintDraft.optional_addons, addon];
+    renderBlueprintBuilder(safeProfiles);
+  }));
+  elements.blueprintBuilder.querySelectorAll("[data-selected-addon]").forEach((chip) => {
+    chip.addEventListener("dragstart", () => { state.draggingBlueprintAddon = chip.dataset.selectedAddon; });
+    chip.addEventListener("dragover", (event) => event.preventDefault());
+    chip.addEventListener("drop", (event) => {
+      event.preventDefault();
+      const from = state.blueprintDraft.optional_addons.indexOf(state.draggingBlueprintAddon);
+      const to = state.blueprintDraft.optional_addons.indexOf(chip.dataset.selectedAddon);
+      if (from >= 0 && to >= 0 && from !== to) {
+        const reordered = [...state.blueprintDraft.optional_addons];
+        reordered.splice(to, 0, reordered.splice(from, 1)[0]);
+        state.blueprintDraft.optional_addons = reordered;
+        renderBlueprintBuilder(safeProfiles);
+      }
+    });
+  });
+  elements.blueprintBuilder.querySelector("#blueprint-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      const saved = await api("/api/environment-blueprints", {method: "POST", body: JSON.stringify(state.blueprintDraft)});
+      showAlert(`Saved local plan '${saved.name}'. Review it with the named approver before running any separate lifecycle command.`);
+      await refresh();
+      selectView("overview");
+    } catch (error) {
+      showAlert(error.message);
+    }
+  });
 }
 
 function renderWorkflow(workflow) {
@@ -277,7 +407,7 @@ function renderCategories(addons) {
 }
 
 function selectView(view) {
-  if (!["overview", "demos", "howto", "patch-labs", "readiness", "addons", "access", "mail"].includes(view)) {
+  if (!["overview", "platform-plans", "demos", "howto", "patch-labs", "readiness", "addons", "access", "mail"].includes(view)) {
     return;
   }
   state.activeView = view;
@@ -788,6 +918,7 @@ function render(payload) {
   renderSummary(payload.inventory);
   renderCapacity(payload.inventory);
   renderBlueprints(payload.environment_blueprints);
+  renderBlueprintBuilder(payload.environment_blueprint_profiles);
   renderWorkflow(payload.workflow);
   renderCategories(payload.addons);
   renderAddons(payload.addons);
@@ -999,6 +1130,8 @@ async function restartDashboard() {
 elements.viewMenu.querySelectorAll("button[data-view]").forEach((button) => {
   button.addEventListener("click", () => selectView(button.dataset.view));
 });
+
+elements.openBlueprintBuilder.addEventListener("click", () => selectView("platform-plans"));
 
 function startOperationPolling() {
   if (state.polling) {
