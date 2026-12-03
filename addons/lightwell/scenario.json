@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "name": "lightwell",
   "summary": "Prepares the owned Lightwell CI/CD simulation with approval-gated Automation Orchestrator wiring.",
-  "lifecycle": {"enable": "deploy.sh", "disable": "deploy.sh --delete", "idempotency": "Managed prepare reuses only its marked application node or creates exactly one 4-GiB node; it reuses the owned repository, runner, AAP inventory, credentials, and workflow without resetting user branch content.", "failure_boundary": "Stops before changing CI/CD wiring when the managed Fleet node, Gitea service, AAP API, or ownership checks fail."},
+  "lifecycle": {"enable": "deploy.sh", "disable": "deploy.sh --delete", "idempotency": "Managed prepare reconciles the owned Gitea service, reuses only its marked application node or creates exactly one 4-GiB node; it reuses the owned repository, runner, AAP inventory, credentials, and workflow without resetting user branch content.", "failure_boundary": "Stops before changing CI/CD wiring when the managed Fleet node, Gitea service, AAP API, or ownership checks fail."},
   "dependencies": {"addons": ["ao", "fleet", "gitea"], "services": ["AAP controller API", "local Gitea API", "OpenFlake change API"]},
   "compatibility": {"conflicts": []},
   "inputs": [{"name": "LIGHTWELL_APP_NODE", "source": "environment:LIGHTWELL_APP_NODE", "required": false, "secret": false}, {"name": "LIGHTWELL_FLEET_IMAGE", "source": "environment:LIGHTWELL_FLEET_IMAGE", "required": false, "secret": false}, {"name": "LIGHTWELL_FLEET_NODE_MEM", "source": "environment:LIGHTWELL_FLEET_NODE_MEM", "required": false, "secret": false}],

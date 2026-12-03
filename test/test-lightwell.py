@@ -646,6 +646,17 @@ test "$(cat "$AAP_DEMO_DIR/fleet/node-5/lightwell-owner")" = 'Managed by aap-dem
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Preparing one dedicated 4096-MiB", result.stdout)
 
+    def test_managed_prepare_reconciles_gitea_before_lightwell_dependencies(self) -> None:
+        source = (ROOT / "aap-demo.sh").read_text()
+        block = source.split('if [ "$addon" = "lightwell"', 1)[1].split(
+            'if [ "$addon" = "servicenow-ai-remediation"', 1
+        )[0]
+        self.assertIn('_ensure_addon_dependency gitea || return 1', block)
+        self.assertLess(
+            block.index('_ensure_addon_dependency gitea || return 1'),
+            block.index('_aap_demo_lightwell_ensure_application_node || return 1'),
+        )
+
 
 @unittest.skipIf(os.name == "nt", "Bash-only addon lifecycle")
 class DeployLifecycleTests(unittest.TestCase):

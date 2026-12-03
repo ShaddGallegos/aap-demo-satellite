@@ -48,9 +48,9 @@ aap-demo create --lightwell
 aap-demo create --full-demo --lightwell
 
 # Or prepare the managed local lab after AAP/AO already exist. The command
-# reuses only a previously owned application node, or creates exactly one
-# dedicated 4-GiB RHEL Fleet node and records its identity automatically:
-aap-demo enable gitea
+# reconciles the owned Gitea service, reuses only a previously owned application
+# node, or creates exactly one dedicated 4-GiB RHEL Fleet node and records its
+# identity automatically:
 aap-demo enable lightwell --prepare
 ```
 

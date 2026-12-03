@@ -3582,13 +3582,15 @@ cmd_enable() {
   fi
   if [ "$addon" = "lightwell" ] && [ "$_skip_addon_save" != true ]; then
     # --prepare is a Lightwell-only argument; do not pass it to AO.
-    _ensure_addon_dependency ao || return 1
     if [ "$subcmd" = "--prepare" ]; then
       # A normal enable can bind an operator-prepared external service. The
       # explicit managed-local prepare path owns node selection itself: it
-      # reuses only a marked host or creates exactly one dedicated 4-GiB host.
+      # reconciles the independent Gitea service, then reuses only a marked
+      # host or creates exactly one dedicated 4-GiB host.
+      _ensure_addon_dependency gitea || return 1
       _aap_demo_lightwell_ensure_application_node || return 1
     fi
+    _ensure_addon_dependency ao || return 1
   fi
   if [ "$addon" = "servicenow-ai-remediation" ] && [ "$_skip_addon_save" != true ] \
     && [ "${SERVICENOW_AI_DEMO_PREPARE:-false}" = true ]; then
