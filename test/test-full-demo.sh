@@ -5,6 +5,10 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 AAP_DEMO_SH="$REPO_ROOT/aap-demo.sh"
+# cmd_full_demo resolves add-on contracts through the main CLI's SCRIPT_DIR.
+# This unit test extracts that function, so mirror the production value after
+# deriving the test directory above.
+SCRIPT_DIR="$REPO_ROOT"
 LOG_FILE=$(mktemp)
 AAP_DEMO_DIR=$(mktemp -d)
 trap 'rm -f "$LOG_FILE" "$LOG_FILE.output"; rm -rf "$AAP_DEMO_DIR"' EXIT
@@ -76,8 +80,15 @@ aap_demo_vault_get() {
     aap_demo.redhat.cdn_password) printf 'test-cdn-password' ;;
     aap_demo.redhat.registry_username) printf 'test-registry-user' ;;
     aap_demo.redhat.registry_token) printf 'test-registry-token' ;;
+    aap_demo.safety.feature_consents)
+      [ -n "${VAULT_FEATURE_CONSENTS:-}" ] && printf '%s' "$VAULT_FEATURE_CONSENTS"
+      ;;
     *) return 1 ;;
   esac
+}
+
+aap_demo_vault_set() {
+  printf 'vault set %s=%s\n' "$1" "$2" >>"$LOG_FILE"
 }
 
 _full_demo_flatpak_registry_credentials_valid() {
@@ -429,8 +440,25 @@ FULL_DEMO_LIGHTSPEED=true AAP_DEMO_FEATURE_CONSENT='' cmd_full_demo >"$LOG_FILE.
 grep -Fxq 'enable lightspeed provider=unset' "$LOG_FILE"
 grep -Fxq 'lightspeed consent=lightspeed' "$LOG_FILE"
 grep -Fxq "safety gate $REPO_ROOT/addons/lightspeed/scenario.json quiet=false" "$LOG_FILE"
+grep -Fxq 'vault set aap_demo.safety.feature_consents=lightspeed' "$LOG_FILE"
 awk '/^safety gate .*lightspeed\/scenario\.json quiet=false$/ {gate=NR} /^create quiet=true/ {if (!gate || NR < gate) exit 1}' "$LOG_FILE"
 awk '/^enable ao / {ao=NR} /^enable lightspeed / {if(!ao || NR<ao) exit 1; lightspeed=NR} /^enable fleet / {if(!lightspeed || NR<lightspeed) exit 1}' "$LOG_FILE"
+
+: >"$LOG_FILE"
+FULL_DEMO_LIGHTSPEED=true VAULT_FEATURE_CONSENTS=lightspeed cmd_full_demo >"$LOG_FILE.output"
+grep -Fxq 'lightspeed consent=lightspeed' "$LOG_FILE"
+if grep -q '^safety gate ' "$LOG_FILE" || grep -q '^vault set ' "$LOG_FILE"; then
+  echo "FAIL: retained Lightspeed consent was prompted for or rewritten"
+  exit 1
+fi
+
+: >"$LOG_FILE"
+FULL_DEMO_LIGHTSPEED=true AAP_DEMO_FEATURE_CONSENT=lightspeed cmd_full_demo >"$LOG_FILE.output"
+grep -Fxq 'lightspeed consent=lightspeed' "$LOG_FILE"
+if grep -q '^safety gate ' "$LOG_FILE" || grep -q '^vault set ' "$LOG_FILE"; then
+  echo "FAIL: temporary Lightspeed consent was persisted"
+  exit 1
+fi
 
 : >"$LOG_FILE"
 FULL_DEMO_GITEA=true cmd_full_demo >"$LOG_FILE.output"

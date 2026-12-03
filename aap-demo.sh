@@ -137,6 +137,10 @@ NAMESPACE="${NAMESPACE:-aap-operator}"
 QUIET="${QUIET:-false}"
 FORCE="${FORCE:-false}"
 FLEET_BACKEND="${FLEET_BACKEND:-qemu}"
+# A comma-separated, feature-specific override for non-interactive workflows.
+# Interactive full-demo acknowledgement is retained in the encrypted Vault;
+# this environment value is intentionally ephemeral and takes precedence.
+AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:-}"
 _AAP_DEMO_KUBECONFIG_FROM_ENV="${KUBECONFIG+x}"
 
 # Config file for persistent settings
@@ -2234,12 +2238,11 @@ _full_demo_verify_existing_pah_storage() {
 cmd_full_demo() {
   local caller_quiet="${QUIET:-false}" profile='aap-demo create --ansible'
   local ADDONS="mcp-server,setup-pah,product-demos,ollama,eda,ao,fleet"
-  # Consent is deliberately per-run state, never persisted with credentials or
-  # dashboard settings.  Full-demo enters quiet mode for its long, unattended
-  # phases, so collect the scoped acknowledgement before doing so and pass only
-  # that acknowledgement to the Lightspeed phase.
+  # Consent is safe metadata, not a credential. It is retained in the shared
+  # encrypted Vault only after an interactive acknowledgement, then used solely
+  # as the exact feature scope for child workflow commands.
   local AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:-}"
-  local cluster_state
+  local cluster_state vaulted_feature_consents=""
   if [ "${FULL_DEMO_GITEA:-false}" = true ]; then
     _full_demo_gitea_preflight || return 1
     ADDONS+=",gitea"
@@ -2415,15 +2418,23 @@ cmd_full_demo() {
   fi
   echo "✓ Automation Hub authentication: valid"
 
-  # Lightspeed is a preview feature.  Its addon correctly requires explicit
-  # acknowledgement, but the workflow below intentionally enables QUIET=true
-  # so that prerequisite phases cannot block on an unseen prompt.  Review it
-  # while the caller can still respond, then retain the exact feature name only
-  # for this function's child commands.  Non-interactive use still requires an
-  # explicit AAP_DEMO_FEATURE_CONSENT=lightspeed from the caller.
+  # Lightspeed is a preview feature. The workflow below intentionally enables
+  # QUIET=true so prerequisite phases cannot block on an unseen prompt. Read a
+  # previous operator decision from the encrypted Vault, then review and save
+  # the exact feature only while the caller can still respond. A supplied
+  # environment value remains a one-run CI override and is never saved.
+  vaulted_feature_consents=$(aap_demo_vault_get 'aap_demo.safety.feature_consents' 2>/dev/null || true)
+  if [ -n "$vaulted_feature_consents" ]; then
+    AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:+${AAP_DEMO_FEATURE_CONSENT},}${vaulted_feature_consents}"
+  fi
   if [ "${FULL_DEMO_LIGHTSPEED:-false}" = true ] \
     && ! _aap_demo_feature_consent_has lightspeed; then
     aap_demo_addon_safety_gate "${SCRIPT_DIR}/addons/lightspeed/scenario.json" || return 1
+    aap_demo_vault_set 'aap_demo.safety.feature_consents' \
+      "${vaulted_feature_consents:+${vaulted_feature_consents},}lightspeed" || {
+        echo "ERROR: Could not retain the Lightspeed safety acknowledgement in the encrypted Vault." >&2
+        return 1
+      }
     AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:+${AAP_DEMO_FEATURE_CONSENT},}lightspeed"
   fi
   export AAP_DEMO_FEATURE_CONSENT

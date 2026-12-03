@@ -27,9 +27,18 @@ boundary in plain language. It never contains a credential value.
 The dashboard shows the label and notice on every add-on card. For an
 experimental or preview add-on, selecting **Enable** displays its notice and
 asks for confirmation. The local dashboard API enforces the same confirmation;
-a crafted browser request cannot skip it. The acknowledgement is used only for
-that one child process and is never saved in a file, returned by the dashboard,
-or treated as a general bypass.
+a crafted browser request cannot skip it. Dashboard acknowledgements are used
+only for that child process, are never returned by the dashboard, and are never
+treated as a general bypass.
+
+For a full-demo profile, the interactive CLI saves an affirmative Lightspeed
+preview acknowledgement as safe metadata at
+`aap_demo.safety.feature_consents` in the encrypted shared Vault. This makes a
+later retry or recovery non-interactive without silently broadening consent.
+Only the exact feature name is retained; `all`, wildcards, and generic boolean
+values never grant consent. `aap-demo maintenance uninstall --apply
+--reconfigure` removes this aap-demo metadata, and `--zero` removes the whole
+Vault as documented by its explicit reset flow.
 
 The CLI prints the same review and accepts only `yes` or `y`. `no`, Enter, or
 end of input stops before the add-on deploy script runs.
@@ -51,6 +60,10 @@ selects the ARM community-image path, it requires the separate
 ```bash
 AAP_DEMO_FEATURE_CONSENT=portal-arm aap-demo enable portal
 ```
+
+`AAP_DEMO_FEATURE_CONSENT` is a temporary process override, intended for
+reviewed CI or an approved one-off command. It is declared by the CLI but is
+not written to the Vault merely because it was supplied in an environment.
 
 ## What a safety acknowledgement does not do
 
