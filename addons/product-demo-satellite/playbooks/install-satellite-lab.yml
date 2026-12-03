@@ -2,9 +2,18 @@
 - name: Install Satellite demo resources without legacy content setup
   hosts: localhost
   gather_facts: false
-  vars_files:
-    - satellite/setup.yml
   tasks:
+    - name: Retrieve the pinned upstream Satellite resource definition
+      ansible.builtin.get_url:
+        url: https://raw.githubusercontent.com/ansible/product-demos/90dea07d34d9bf5bf59acd7b6927ab576c0cddf4/satellite/setup.yml
+        dest: /tmp/aap-demo-satellite-setup.yml
+        mode: "0600"
+        checksum: sha256:cf0af1186fe53d5e43423954592e6a192f34f224e699eac644523e4836f207ae
+
+    - name: Load the pinned upstream Satellite resource definition
+      ansible.builtin.include_vars:
+        file: /tmp/aap-demo-satellite-setup.yml
+
     - name: Snapshot upstream Satellite resources for the local reconciliation
       ansible.builtin.set_fact:
         satellite_lab_controller_credentials: "{{ controller_credentials | default([]) }}"

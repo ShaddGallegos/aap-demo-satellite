@@ -288,11 +288,13 @@ else
   fail "execution_credential_is_namespaced_short_lived_and_refreshed_before_satellite_job"
 fi
 
-if grep -Fq 'for attempt in $(seq 1 5)' "$LIB_SH" \
-  && grep -Fq 'Waiting for controller task pod/project path' "$LIB_SH"; then
-  pass "overlay_retries_controller_task_pod_handoff"
+if grep -Fq 'apd_ensure_satellite_overlay_project' "${REPO_ROOT}/addons/product-demo-satellite/lib.sh" \
+  && grep -Fq 'scm_update_on_launch:true' "${REPO_ROOT}/addons/product-demo-satellite/lib.sh" \
+  && grep -Fq 'projects/${project_id}/update/' "${REPO_ROOT}/addons/product-demo-satellite/lib.sh" \
+  && ! grep -Fq 'apd_overlay_project_playbook "$APD_PROJECT_ID"' "${REPO_ROOT}/addons/product-demo-satellite/lib.sh"; then
+  pass "satellite_overlay_uses_managed_scm_project"
 else
-  fail "overlay_retries_controller_task_pod_handoff"
+  fail "satellite_overlay_uses_managed_scm_project"
 fi
 
 saved_home="${HOME:-}"

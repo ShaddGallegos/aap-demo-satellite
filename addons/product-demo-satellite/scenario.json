@@ -5,12 +5,12 @@
   "lifecycle": {
     "enable": "deploy.sh",
     "disable": "deploy.sh --delete",
-    "idempotency": "Reuses APD resources, overlays owned playbooks in the retained bootstrap project, and reconciles only managed templates and credentials.",
-    "failure_boundary": "If local playbook staging fails, the addon stops before changing Satellite credentials."
+    "idempotency": "Reuses APD resources and reconciles a managed SCM project for the versioned local Satellite playbooks before updating only managed templates and credentials.",
+    "failure_boundary": "If managed Satellite project synchronization fails, the addon stops before changing Satellite credentials."
   },
   "dependencies": {
     "addons": ["product-demos-base"],
-    "services": ["AAP controller API", "Satellite API", "AAP controller task pod"]
+    "services": ["AAP controller API", "Satellite API", "managed Git SCM source"]
   },
   "compatibility": {"conflicts": []},
   "inputs": [
@@ -37,6 +37,18 @@
       "source": "environment:SAT_ORG",
       "required": false,
       "secret": false
+    },
+    {
+      "name": "APD_SATELLITE_OVERLAY_REPOSITORY",
+      "source": "environment:APD_SATELLITE_OVERLAY_REPOSITORY",
+      "required": false,
+      "secret": false
+    },
+    {
+      "name": "APD_SATELLITE_OVERLAY_REF",
+      "source": "environment:APD_SATELLITE_OVERLAY_REF",
+      "required": false,
+      "secret": false
     }
   ],
   "resources": {
@@ -54,7 +66,7 @@
   },
   "readiness": [
     "AAP controller API is reachable and authenticated.",
-    "The APD bootstrap project has a retained task-pod checkout.",
+    "The managed Satellite overlay project synchronizes successfully.",
     "A unique RHEL9 or RHEL10 Satellite content profile is published.",
     "Satellite setup completes with managed credentials before Fleet registration or inventory synchronization."
   ],

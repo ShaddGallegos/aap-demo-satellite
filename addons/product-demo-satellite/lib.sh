@@ -76,25 +76,95 @@ apd_satellite_template() {
   ' <<<"$response"
 }
 
+apd_satellite_overlay_repository() {
+  if [ -n "${APD_SATELLITE_OVERLAY_REPOSITORY:-}" ]; then
+    printf '%s\n' "$APD_SATELLITE_OVERLAY_REPOSITORY"
+    return 0
+  fi
+  git -C "${APD_SATELLITE_DIR}/../.." remote get-url origin 2>/dev/null
+}
+
+apd_satellite_overlay_ref() {
+  if [ -n "${APD_SATELLITE_OVERLAY_REF:-}" ]; then
+    printf '%s\n' "$APD_SATELLITE_OVERLAY_REF"
+    return 0
+  fi
+  git -C "${APD_SATELLITE_DIR}/../.." branch --show-current 2>/dev/null
+}
+
+apd_wait_for_project_update() {
+  local update_id="$1" attempt response status
+  for attempt in $(seq 1 120); do
+    response=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
+      "${AAP_API}/project_updates/${update_id}/") || return 1
+    status=$(jq -r '.status // empty' <<<"$response") || return 1
+    case "$status" in
+      successful) return 0 ;;
+      failed | error | canceled)
+        echo "ERROR: Satellite overlay project sync ${update_id} ended as ${status}." >&2
+        return 1
+        ;;
+    esac
+    sleep 2
+  done
+  echo "ERROR: Timed out waiting for Satellite overlay project sync ${update_id}." >&2
+  return 1
+}
+
+apd_ensure_satellite_overlay_project() {
+  local org_id repository ref response project_id update_id payload
+  org_id=$(apd_apd_org_id) || return 1
+  repository=$(apd_satellite_overlay_repository) || {
+    echo "ERROR: Cannot determine a managed repository for Satellite overlay playbooks." >&2
+    return 1
+  }
+  ref=$(apd_satellite_overlay_ref) || {
+    echo "ERROR: Cannot determine the current Satellite overlay revision." >&2
+    return 1
+  }
+  case "$repository" in
+    https://*) ;;
+    *)
+      echo "ERROR: Satellite overlay repository must be a verified HTTPS Git URL." >&2
+      return 2
+      ;;
+  esac
+  case "$ref" in
+    '' | *[!A-Za-z0-9._/-]*)
+      echo "ERROR: Satellite overlay ref contains unsupported characters." >&2
+      return 2
+      ;;
+  esac
+
+  response=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
+    "${AAP_API}/projects/?name=AAP%20Demo%20Satellite%20Overlay&organization=${org_id}") || return 1
+  project_id=$(jq -er 'if .count == 1 then .results[0].id elif .count == 0 then empty else error("duplicate Satellite overlay projects") end' <<<"$response") || return 1
+  payload=$(jq -cn --arg name 'AAP Demo Satellite Overlay' --arg repo "$repository" \
+    --arg ref "$ref" --argjson organization "$org_id" '{name:$name, organization:$organization, scm_type:"git", scm_url:$repo, scm_branch:$ref, scm_clean:true, scm_update_on_launch:true, scm_delete_on_update:true}') || return 1
+  if [ -z "$project_id" ]; then
+    project_id=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
+      -H 'Content-Type: application/json' -d "$payload" "${AAP_API}/projects/" | jq -er '.id') || return 1
+    echo "  ✓ Created managed Satellite overlay project (id: ${project_id})"
+  else
+    curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X PATCH \
+      -H 'Content-Type: application/json' -d "$payload" "${AAP_API}/projects/${project_id}/" >/dev/null || return 1
+    echo "  ✓ Reconciled managed Satellite overlay project (id: ${project_id})"
+  fi
+  update_id=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
+    "${AAP_API}/projects/${project_id}/update/" | jq -er '.id') || return 1
+  echo "  Synchronizing managed Satellite overlay project..."
+  apd_wait_for_project_update "$update_id" || return 1
+  APD_SATELLITE_OVERLAY_PROJECT_ID="$project_id"
+  export APD_SATELLITE_OVERLAY_PROJECT_ID
+}
+
 apd_stage_satellite_lab_playbooks() {
-  local playbook org_id
+  local org_id
   org_id=$(apd_apd_org_id) || return 1
   APD_SATELLITE_PROJECT_ID=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
     "${AAP_API}/projects/?name=Ansible%20Product%20Demos&organization=${org_id}" \
     | jq -er 'if .count == 1 then .results[0].id else error("Expected one APD project") end') || return 1
-  apd_overlay_project_playbook "$APD_PROJECT_ID" \
-    "$APD_SATELLITE_DIR/playbooks/install-satellite-lab.yml" install-satellite-lab.yml || return 1
-  apd_register_project_playbooks "$APD_PROJECT_ID" install-satellite-lab.yml || return 1
-  # AAP 2.7 indexes a synchronized SCM project but does not retain its
-  # checkout on the controller task volume. The aap-demo-owned bootstrap
-  # project does retain its checkout, so it is the stable home for local
-  # overlays. Keep APD_SATELLITE_PROJECT_ID for unmodified upstream templates.
-  for playbook in setup-satellite-lab.yml register-satellite-lab.yml; do
-    apd_overlay_project_playbook "$APD_PROJECT_ID" \
-      "$APD_SATELLITE_DIR/playbooks/$playbook" "$playbook" || return 1
-  done
-  apd_register_project_playbooks "$APD_PROJECT_ID" \
-    setup-satellite-lab.yml register-satellite-lab.yml || return 1
+  apd_ensure_satellite_overlay_project
 }
 
 apd_install_satellite_lab() {
@@ -106,9 +176,10 @@ apd_install_satellite_lab() {
   APD_SATELLITE_LAB_PLAYBOOKS_STAGED=false
   apd_stage_satellite_lab_playbooks || return 1
   APD_SATELLITE_LAB_PLAYBOOKS_STAGED=true
-  template_id=$(apd_ensure_domain_job_template satellite "$APD_PROJECT_ID" "$APD_EE_ID" "$APD_CRED_ID") || return 1
+  template_id=$(apd_ensure_domain_job_template satellite "$APD_SATELLITE_OVERLAY_PROJECT_ID" "$APD_EE_ID" "$APD_CRED_ID") || return 1
   curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X PATCH \
-    -H "Content-Type: application/json" -d '{"playbook":"install-satellite-lab.yml"}' \
+    -H "Content-Type: application/json" \
+    -d '{"playbook":"addons/product-demo-satellite/playbooks/install-satellite-lab.yml"}' \
     "${AAP_API}/job_templates/${template_id}/" >/dev/null || return 1
   # The base APD import may have replaced the container-group credential.
   # Refresh it immediately before the controller schedules this lab job.
@@ -135,24 +206,26 @@ apd_configure_satellite_lab_templates() {
     # The unmodified Satellite templates remain in their canonical APD project.
     case "$name" in
       "SETUP | Satellite" | "LINUX | Register with Satellite")
-        template=$(apd_satellite_template "$name" "$APD_PROJECT_ID" "$APD_SATELLITE_PROJECT_ID") || return 1
+        template=$(apd_satellite_template "$name" "$APD_SATELLITE_OVERLAY_PROJECT_ID" "$APD_SATELLITE_PROJECT_ID") || return 1
         ;;
       *)
         template=$(apd_satellite_template "$name" "$APD_SATELLITE_PROJECT_ID" "$APD_PROJECT_ID") || return 1
         ;;
     esac
     payload=$(jq -cn --argjson template "$template" --argjson profile "$APD_SATELLITE_LAB" \
-      --argjson project "$APD_SATELLITE_PROJECT_ID" --argjson bootstrap "$APD_PROJECT_ID" \
+      --argjson project "$APD_SATELLITE_PROJECT_ID" --argjson bootstrap "$APD_SATELLITE_OVERLAY_PROJECT_ID" \
       --argjson ee "$APD_EE_ID" --arg ca "$ca" '
       ($template.extra_vars | if . == "" then {} else fromjson end) as $vars
       | {extra_vars: ($vars + {organization: $profile.organization.name})}
       | if $template.name == "SETUP | Satellite" then
-          . + {project: $bootstrap, execution_environment: $ee, playbook: "setup-satellite-lab.yml",
+          . + {project: $bootstrap, execution_environment: $ee,
+            playbook: "addons/product-demo-satellite/playbooks/setup-satellite-lab.yml",
             extra_vars: {satellite_organization: $profile.organization.name,
               satellite_lab_content_views: $profile.content_views,
               satellite_lab_environments: $profile.environments}}
         elif $template.name == "LINUX | Register with Satellite" then
-          . + {project: $bootstrap, execution_environment: $ee, playbook: "register-satellite-lab.yml",
+          . + {project: $bootstrap, execution_environment: $ee,
+            playbook: "addons/product-demo-satellite/playbooks/register-satellite-lab.yml",
             extra_vars: ($vars + {org_id: $profile.organization.label, env: "DEV", satellite_lab_ca_pem: $ca})}
         elif $template.name == "SATELLITE | Publish Content View Version" then
           .extra_vars += {env: "DEV", lifecycle_environment: "DEV"}
