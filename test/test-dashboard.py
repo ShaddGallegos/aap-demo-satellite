@@ -749,7 +749,7 @@ class DashboardUnitTests(unittest.TestCase):
     def test_dashboard_capacity_markup_and_rendering(self) -> None:
         markup = (REPO_ROOT / "dashboard/static/index.html").read_text(encoding="utf-8")
         script = (REPO_ROOT / "dashboard/static/app.js").read_text(encoding="utf-8")
-        self.assertIn("<h1>Ansible Automation Platform - Single Node/Micro Shift Demo</h1>", markup)
+        self.assertIn("<h1>RedHat Management</h1>", markup)
         self.assertIn("<h2>Environment Overview</h2>", markup)
         self.assertIn('id="capacity-panel"', markup)
         self.assertIn('role="status"', markup)
