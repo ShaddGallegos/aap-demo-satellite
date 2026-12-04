@@ -13,6 +13,10 @@ const state = {
   dismissTimer: null,
   restarting: false,
   refreshing: false,
+  logsRefreshing: false,
+  logs: {records: [], scope: ""},
+  logSource: "all",
+  logSeverity: "all",
   mail: {messages: []},
   selectedMail: null,
   blueprintDraft: null,
@@ -30,6 +34,7 @@ const elements = {
   workflowGrid: document.querySelector("#workflow-grid"),
   workflowMessage: document.querySelector("#workflow-message"),
   workflowPanel: document.querySelector("#workflow-panel"),
+  workflowLogs: document.querySelector("#workflow-logs"),
   workflowStatus: document.querySelector("#workflow-status"),
   addonGrid: document.querySelector("#addon-grid"),
   categoryFilter: document.querySelector("#category-filter"),
@@ -49,6 +54,12 @@ const elements = {
   clusterSummary: document.querySelector("#cluster-summary"),
   environmentOs: document.querySelector("#environment-os"),
   lastUpdated: document.querySelector("#last-updated"),
+  logsList: document.querySelector("#logs-list"),
+  logsRefresh: document.querySelector("#logs-refresh"),
+  logsScope: document.querySelector("#logs-scope"),
+  logsSeverityFilter: document.querySelector("#logs-severity-filter"),
+  logsSourceFilter: document.querySelector("#logs-source-filter"),
+  logsSummary: document.querySelector("#logs-summary"),
   mailContent: document.querySelector("#mail-content"),
   mailList: document.querySelector("#mail-list"),
   mailSubject: document.querySelector("#mail-subject"),
@@ -355,6 +366,7 @@ function renderWorkflow(workflow) {
     elements.workflowGrid.innerHTML = "";
     elements.workflowMessage.textContent =
       "No local aap-demo workflow journal has been recorded yet. Workflow progress appears here after a tracked create or recovery operation starts.";
+    elements.workflowLogs.classList.add("hidden");
     return;
   }
   const interrupted = workflow.stale === true;
@@ -367,13 +379,18 @@ function renderWorkflow(workflow) {
     .map((word) => word ? `${word[0].toUpperCase()}${word.slice(1)}` : word)
     .join(" ");
   const milestones = nextPhases.filter((phase) => ["satellite", "satellite-demo", "lightwell"].includes(phase));
+  const failedPhase = typeof workflow.failed_phase === "string" ? workflow.failed_phase : null;
+  const failureRecordedAt = typeof workflow.finished === "string" ? workflow.finished : null;
   elements.workflowPanel.classList.toggle("warning", workflow.status === "failed");
   elements.workflowStatus.className = `pill ${tone}`;
-  elements.workflowStatus.textContent = interrupted ? "interrupted" : workflow.status;
+  elements.workflowStatus.textContent = interrupted ? "interrupted" : workflow.status === "failed" ? "failure recorded" : workflow.status;
+  elements.workflowLogs.classList.toggle("hidden", workflow.status !== "failed" && !interrupted);
   elements.workflowGrid.innerHTML = [
     summaryCard("Workflow", workflow.workflow),
     summaryCard("Current phase", current, workflow.status === "failed" ? "critical" : ""),
     summaryCard("Completed phases", `${workflow.completed_phases}/${workflow.planned_total || workflow.total_phases}`),
+    ...(workflow.status === "failed" && failedPhase ? [summaryCard("Failed phase", phaseLabel(failedPhase), "critical")] : []),
+    ...(workflow.status === "failed" && failureRecordedAt ? [summaryCard("Failure recorded", failureRecordedAt, "critical")] : []),
     ...(nextPhases.length ? [summaryCard("Next planned phase", phaseLabel(nextPhases[0]))] : []),
     ...(milestones.length ? [summaryCard("Upcoming milestones", milestones.map(phaseLabel).join(" → "))] : []),
   ].join("");
@@ -382,7 +399,7 @@ function renderWorkflow(workflow) {
     : workflow.status === "running"
     ? `This is a local progress observation. ${nextPhases.length ? `Planned remaining phases: ${nextPhases.map(phaseLabel).join(" → ")}. ` : ""}It does not start, cancel, or alter the workflow.`
     : workflow.status === "failed"
-    ? "The workflow stopped. Review its terminal output and the retained local journal before retrying a targeted phase."
+    ? `The latest recorded workflow failed${failedPhase ? ` in ${phaseLabel(failedPhase)}` : ""}${failureRecordedAt ? ` at ${failureRecordedAt}` : ""}. Open failure diagnostics for troubleshooting and report-ready evidence before explicitly retrying a targeted phase.`
     : recovered
     ? "A targeted retry repaired the failed phase. The original workflow remains an audit record; remaining planned phases were not started automatically."
     : "The latest local workflow completed. This status does not independently prove every external integration is currently healthy.";
@@ -407,7 +424,7 @@ function renderCategories(addons) {
 }
 
 function selectView(view) {
-  if (!["overview", "platform-plans", "demos", "howto", "patch-labs", "readiness", "addons", "access", "mail"].includes(view)) {
+  if (!["overview", "platform-plans", "demos", "howto", "patch-labs", "readiness", "logs", "addons", "access", "mail"].includes(view)) {
     return;
   }
   state.activeView = view;
@@ -419,6 +436,7 @@ function selectView(view) {
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   });
+  if (view === "logs") refreshLogs();
 }
 
 const workbooks = [
@@ -487,6 +505,103 @@ const workbooks = [
   },
 ];
 
+// Keep the learning guidance beside the dashboard rather than implying that an
+// addon's configured state is proof that an external scenario can run. These
+// cards turn the ordered instructions into an explicit prepare, verify, and
+// stop loop without exposing secrets or starting work.
+const workbookGuidance = {
+  "getting-started": {
+    goal: "Establish a trustworthy starting point before opening or launching a demo.",
+    time: "About 10 minutes",
+    scope: "Read-only checks; opening a native service is the first action outside this workbook.",
+    ready: "The local cluster is running, and you can sign in to AAP with an operator-approved account.",
+    checkpoints: ["The latest dashboard workflow has no failed phase.", "Demo readiness identifies the add-ons required for the scenario you chose.", "Integration evidence distinguishes passed, failed, disabled, and not-tested checks."],
+    blocked: "If the cluster is stopped, start it and refresh the dashboard. If a required add-on is not configured or needs attention, resolve that readiness item before launching a template.",
+    stop: "Stop here when evidence is incomplete; no job needs to be launched to investigate readiness.",
+    next: {view: "demos", label: "Choose a demo"},
+  },
+  "product-demos": {
+    goal: "Choose one bounded domain template and learn its inputs before a deliberate launch.",
+    time: "About 20–30 minutes for one template",
+    scope: "Template review is read-only; a job begins only from native AAP controls.",
+    ready: "Product Demos is configured, AAP is reachable, and an operator has selected a disposable or approved target inventory.",
+    checkpoints: ["The selected template has a known inventory, credential, execution environment, and survey input set.", "The job output identifies the selected target and reports a terminal status.", "You can explain which AO workflow node corresponds to the AAP template, when AO is in use."],
+    blocked: "If a credential, execution environment, or external target is missing, do not substitute a broader credential. Return to Demo readiness and have the scenario owner prepare the missing dependency.",
+    stop: "After the first domain, record its outcome and return to a known-good state before trying another domain.",
+    next: {view: "readiness", label: "Check demo readiness"},
+  },
+  lightwell: {
+    goal: "Follow one owned pull request through CI, review, and a human promotion decision.",
+    time: "About 30 minutes after the lab is prepared",
+    scope: "The simulation may create a demo pull request only after a deliberate AAP launch; it never authorizes a merge.",
+    ready: "The owned Gitea repository and scoped runner are available, OpenFlake is configured, and a dedicated Fleet application host is healthy.",
+    checkpoints: ["The PR belongs to the expected owned repository and branch.", "CI records its result without using a privileged runner.", "The AO workflow presents a named human approval boundary before promotion."],
+    blocked: "If the repository, runner, or application host differs from the expected owned lab resource, stop. Use the read-only integration check and correct the prepared service rather than reviewing an unexpected PR.",
+    stop: "Reject or leave an unreviewed PR open; do not merge it to continue the exercise.",
+    next: {view: "demos", label: "Open demo controls"},
+  },
+  "event-driven": {
+    goal: "Trace one harmless, approved event to a defined non-production action and its audit trail.",
+    time: "About 30 minutes after the event source is prepared",
+    scope: "External event infrastructure and activation creation remain outside this dashboard.",
+    ready: "An operator has prepared an approved event source, rulebook, decision environment, and explicitly non-production target.",
+    checkpoints: ["A harmless test event appears in the activation log.", "The rulebook match, approval, AAP job, and result can be correlated in the audit trail.", "The proposed playbook has been reviewed in source control before approval."],
+    blocked: "If no event arrives or the activation is unavailable, verify the external event source and rulebook prerequisites. Do not create credentials, brokers, or an activation solely to bypass this checkpoint.",
+    stop: "Stop after the observation exercise if the target or approval boundary is unclear; do not run remediation.",
+    next: {view: "demos", label: "Open guarded EDA demo"},
+  },
+  satellite: {
+    goal: "Confirm Satellite lifecycle evidence in order before using an AAP inventory or remediation template.",
+    time: "About 30–45 minutes, excluding content synchronization",
+    scope: "Checks are read-only until a native AAP launch against a disposable host.",
+    ready: "Satellite is healthy, its credentials remain in the encrypted Vault, entitled content is synchronized, and a test host can check in.",
+    checkpoints: ["Content and synchronization state are current before registration.", "The managed test host checks in and the AAP inventory source synchronizes.", "The selected SCAP profile matches the target RHEL version before any policy assignment."],
+    blocked: "If content sync, host check-in, or inventory synchronization fails, correct that stage first. Opening Satellite or seeing a configured record is not success evidence.",
+    stop: "Keep compliance policy assignment and remediation out of scope until the disposable-host evidence is complete.",
+    next: {view: "demos", label: "Open Satellite demo controls"},
+  },
+  "rhel-leapp": {
+    goal: "Build evidence for one supported, approval-gated RHEL major-version hop.",
+    time: "Plan time varies; schedule a maintenance window for any changing job",
+    scope: "Assessment is evidence gathering; the rebooting upgrade is a separately approved native AAP job.",
+    ready: "The host is entitled on a supported consecutive upgrade path, recovery and application-validation evidence exist, and the exact target minor release is approved.",
+    checkpoints: ["The protected Leapp report has no unresolved inhibitor before upgrade.", "A named human approves this host, target, recovery plan, compliance baseline, and reboot.", "Post-upgrade validation records service and compliance outcomes without exposing full host reports."],
+    blocked: "Resolve every pre-upgrade inhibitor and answerfile change, then rerun assessment. Do not use a survey, AO, or MCP prompt to introduce arbitrary remediation commands.",
+    stop: "Stop for review on a failed service or compliance result; plan a later hop only after fresh evidence and approval.",
+    next: {view: "patch-labs", label: "Review the Leapp patch lab"},
+  },
+  "windows-operations": {
+    goal: "Collect Windows health evidence before requesting a scoped patch or service-recovery change.",
+    time: "About 20 minutes for health evidence",
+    scope: "The packaged health check is read-only; change jobs need explicit approval and maintenance-window values.",
+    ready: "The lab assets are in an owned private AAP project with a least-privilege Vault-backed credential and trusted PSRP or WinRM TLS.",
+    checkpoints: ["The health check completes against a disposable target.", "The change request names its target and maintenance window.", "Only allow-listed W3SVC or WinRM recovery is in scope."],
+    blocked: "If TLS or credential scope is not trusted, stop and correct it. Do not fall back to Basic WinRM, an insecure TLS bypass, or project variables for secrets.",
+    stop: "Do not supply change variables until the reviewer approves the target and maintenance window.",
+    next: {view: "patch-labs", label: "Review Windows patch planning"},
+  },
+  "windows-winpe": {
+    goal: "Prepare and document a provider-neutral recovery decision without changing a VM.",
+    time: "About 15–20 minutes",
+    scope: "The supplied preflight is local and cannot create media, upload it, or change a VM.",
+    ready: "A change ID, exact target, provider, trusted transport, and tested rollback reference are recorded.",
+    checkpoints: ["The local preflight completes without contacting the provider.", "Recovery evidence names the approved target and rollback path.", "The post-recovery health check is attached to the change after an independently approved action."],
+    blocked: "If a provider action is needed, pause this workbook and obtain a separately reviewed provider implementation; never place provider credentials in source control or project variables.",
+    stop: "End after preflight when authorization or rollback evidence is absent.",
+    next: {view: "readiness", label: "Check lab readiness"},
+  },
+  infrastructure: {
+    goal: "Review one infrastructure template and bound any later provider action to a sandbox and cleanup plan.",
+    time: "About 20 minutes before any provider launch",
+    scope: "This workbook and template import create no cloud, broker, network, or managed-host resources.",
+    ready: "A sandbox account, explicit ownership tags, budget limit, scoped network, reviewed credential, and cleanup owner are available.",
+    checkpoints: ["Every survey field and credential attachment has an identified owner and expected value.", "Created resources are visible in the provider console with the agreed tags.", "The resource inventory and cleanup decision are recorded after the single launch."],
+    blocked: "If quotas, tags, network scope, budget, or cleanup ownership are unknown, do not launch. Resolve those provider prerequisites with the resource owner.",
+    stop: "Destroy or retain resources only through the approved lifecycle workflow; do not treat successful job output as cleanup evidence.",
+    next: {view: "demos", label: "Open Infrastructure demo controls"},
+  },
+};
+
 const glossaryTerms = [
   {term: "Ansible Automation Platform (AAP)", synopsis: "Red Hat's automation platform.", definition: "A product family for automation control, content, and event-driven automation.", role: "It is the central automation experience used by these scenarios."},
   {term: "Automation Controller", synopsis: "AAP's job-control service.", definition: "The service that stores inventories, projects, credentials, templates, and job history.", role: "It launches approved automation and records job output."},
@@ -533,6 +648,18 @@ function renderDemoMaps(workbook) {
   return `<h3>${escapeHtml(workbook.title)}</h3><p>${escapeHtml(workbook.synopsis)}</p><p class="muted">→ is an intended controlled connection. ⇢ marks an optional or external dependency. Human approval always means an operator decision.</p><div class="demo-map-grid">${workbook.maps.map((map) => `<section class="demo-map"><h4>${escapeHtml(map.title)}</h4><p>${escapeHtml(map.synopsis)}</p><pre class="connection-diagram" role="img" aria-label="${escapeHtml(`${map.title} connection diagram`)}">${escapeHtml(map.diagram)}</pre><p class="demo-map-note">${escapeHtml(map.note)}</p></section>`).join("")}</div><p class="muted">Maps are architectural learning aids. They do not certify that a service is installed, healthy, subscribed, or authorized.</p>`;
 }
 
+function renderLearningGuidance(guidance) {
+  if (!guidance) return "";
+  const destinations = [{view: "readiness", label: "Open demo readiness"}];
+  if (guidance.next.view !== "readiness") destinations.push(guidance.next);
+  return `<section class="workbook-goal"><h4>Goal</h4><p>${escapeHtml(guidance.goal)}</p></section>
+    <section><h4>Before you start</h4><dl class="workbook-meta"><div><dt>Time</dt><dd>${escapeHtml(guidance.time)}</dd></div><div><dt>Scope</dt><dd>${escapeHtml(guidance.scope)}</dd></div><div><dt>Ready when</dt><dd>${escapeHtml(guidance.ready)}</dd></div></dl></section>
+    <section><h4>Success checkpoints</h4><ul>${guidance.checkpoints.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></section>
+    <section class="workbook-recovery"><h4>If you are blocked</h4><p>${escapeHtml(guidance.blocked)}</p></section>
+    <section class="workbook-stop"><h4>Safe stop point</h4><p>${escapeHtml(guidance.stop)}</p></section>
+    <div class="workbook-actions" aria-label="Workbook next steps">${destinations.map((destination) => `<button class="button secondary" type="button" data-workbook-view="${escapeHtml(destination.view)}">${escapeHtml(destination.label)}</button>`).join("")}</div>`;
+}
+
 function renderWorkbooks() {
   if (!workbooks.some((workbook) => workbook.id === state.activeWorkbook)) state.activeWorkbook = workbooks[0].id;
   elements.workbookMenu.innerHTML = workbooks.map((workbook) => `<button class="filter-button ${workbook.id === state.activeWorkbook ? "active" : ""}" type="button" data-workbook="${escapeHtml(workbook.id)}" aria-pressed="${workbook.id === state.activeWorkbook}">${escapeHtml(workbook.title)}</button>`).join("");
@@ -546,7 +673,10 @@ function renderWorkbooks() {
     elements.workbookContent.innerHTML = renderDemoMaps(workbook);
     return;
   }
-  elements.workbookContent.innerHTML = `<h3>${escapeHtml(workbook.title)}</h3><section><h4>Synopsis</h4><p>${escapeHtml(workbook.synopsis)}</p></section><section><h4>Line-by-line how to</h4><ol>${workbook.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol></section><section><h4>Caveats and notes</h4><ul>${workbook.caveats.map((note) => `<li>${escapeHtml(note)}</li>`).join("")}</ul></section><section><h4>What to look for</h4><ul>${workbook.lookFor.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></section><p class="muted">Workbook guidance is informational. Use native AAP, AO, Gitea, Satellite, or cloud controls for any launch or approval.</p>`;
+  elements.workbookContent.innerHTML = `<h3>${escapeHtml(workbook.title)}</h3>${renderLearningGuidance(workbookGuidance[workbook.id])}<section><h4>Synopsis</h4><p>${escapeHtml(workbook.synopsis)}</p></section><section><h4>Line-by-line how to</h4><ol>${workbook.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol></section><section><h4>Caveats and notes</h4><ul>${workbook.caveats.map((note) => `<li>${escapeHtml(note)}</li>`).join("")}</ul></section><section><h4>What to look for</h4><ul>${workbook.lookFor.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></section><p class="muted">Workbook guidance is informational. Use native AAP, AO, Gitea, Satellite, or cloud controls for any launch or approval.</p>`;
+  elements.workbookContent.querySelectorAll("button[data-workbook-view]").forEach((button) => {
+    button.addEventListener("click", () => selectView(button.dataset.workbookView));
+  });
 }
 
 const patchLabs = [
@@ -600,12 +730,80 @@ function renderReadiness(payload) {
       <span class="pill ${row.state === "ready" ? "running" : row.state === "configured" ? "enabled" : row.state === "not-configured" ? "disabled" : "degraded"}">${escapeHtml(row.state === "ready" ? "Ready" : row.state === "configured" ? "Configured" : row.state === "not-configured" ? "Not configured" : row.state === "blocked" ? "Blocked" : "Needs attention")}</span></div>`).join("");
 }
 
+function logSeverityLabel(severity) {
+  return {info: "Info", warning: "Warning", error: "Error", failure: "Failure"}[severity] || "Info";
+}
+
+function logSeverityClass(severity) {
+  return ["info", "warning", "error", "failure"].includes(severity) ? severity : "info";
+}
+
+function logTriage(record, severity) {
+  if (!["error", "failure"].includes(severity)) return "";
+  const guidance = record.guidance || "Review the source, timestamp, and message above. Run aap-demo status --json to collect current local state before retrying.";
+  const reportGuidance = record.report_guidance || "For a GitHub issue, include the source, timestamp, severity, redacted message, aap-demo version, and relevant redacted status evidence. Never include passwords, tokens, pull secrets, private keys, or organization-specific URLs.";
+  return `<section class="log-triage" aria-label="Troubleshooting and reporting guidance"><h3>Next step</h3><p>${escapeHtml(guidance)}</p><h3>Report-ready evidence</h3><p>${escapeHtml(reportGuidance)}</p></section>`;
+}
+
+function renderLogs(payload) {
+  const records = Array.isArray(payload?.records) ? payload.records : [];
+  const sources = [...new Set(records.map((record) => String(record.source || "Local dashboard")))].sort();
+  if (state.logSource !== "all" && !sources.includes(state.logSource)) state.logSource = "all";
+  elements.logsScope.textContent = payload?.scope || "No local diagnostic evidence is available.";
+  elements.logsSourceFilter.innerHTML = `<option value="all">All sources</option>${sources.map((source) => `<option value="${escapeHtml(source)}">${escapeHtml(source)}</option>`).join("")}`;
+  elements.logsSourceFilter.value = state.logSource;
+  elements.logsSeverityFilter.value = state.logSeverity;
+  const visible = records.filter((record) =>
+    (state.logSource === "all" || record.source === state.logSource) &&
+    (state.logSeverity === "all" || record.severity === state.logSeverity),
+  );
+  const totals = ["warning", "error", "failure"].map((severity) => ({
+    severity,
+    count: records.filter((record) => record.severity === severity).length,
+  }));
+  elements.logsSummary.innerHTML = `${visible.length} visible of ${records.length} records. ${totals.map(({severity, count}) => `<button class="log-count ${severity} ${state.logSeverity === severity ? "active" : ""}" type="button" data-log-severity="${severity}" aria-pressed="${state.logSeverity === severity}">${count} ${logSeverityLabel(severity).toLowerCase()}${count === 1 ? "" : "s"}</button>`).join(" ")}`;
+  elements.logsList.innerHTML = visible.length ? visible.map((record) => {
+    const severity = logSeverityClass(record.severity);
+    const node = record.node || "Local dashboard host";
+    return `<article class="log-entry ${severity}"><header><span class="log-severity ${severity}">${escapeHtml(logSeverityLabel(severity))}</span><span class="log-source">${escapeHtml(record.source || "Local dashboard")}</span><span class="log-node">Node: ${escapeHtml(node)}</span><time>${escapeHtml(record.timestamp || "Observed now")}</time></header><pre>${escapeHtml(record.message || "No detail provided.")}</pre>${logTriage(record, severity)}</article>`;
+  }).join("") : '<p class="empty-state">No log records match these filters.</p>';
+  elements.logsSourceFilter.onchange = () => {
+    state.logSource = elements.logsSourceFilter.value;
+    renderLogs(state.logs);
+  };
+  elements.logsSeverityFilter.onchange = () => {
+    state.logSeverity = elements.logsSeverityFilter.value;
+    renderLogs(state.logs);
+  };
+  elements.logsSummary.querySelectorAll("button[data-log-severity]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.logSeverity = state.logSeverity === button.dataset.logSeverity ? "all" : button.dataset.logSeverity;
+      renderLogs(state.logs);
+    });
+  });
+}
+
+async function refreshLogs() {
+  if (state.logsRefreshing) return;
+  state.logsRefreshing = true;
+  elements.logsRefresh.disabled = true;
+  try {
+    state.logs = await api("/api/logs");
+    renderLogs(state.logs);
+  } catch (error) {
+    showAlert(error.message);
+  } finally {
+    state.logsRefreshing = false;
+    elements.logsRefresh.disabled = false;
+  }
+}
+
 function renderMail(mail) {
   const messages = Array.isArray(mail?.messages) ? mail.messages : [];
   if (!messages.length) {
-    elements.mailList.innerHTML = '<p class="empty-state">No captured local messages yet.</p>';
-    elements.mailSubject.textContent = "No message selected";
-    elements.mailContent.textContent = "Run ‘aap-demo reports send’ to capture a weekly report locally.";
+    elements.mailList.innerHTML = '<p class="empty-state">No project notifications have been captured locally yet.</p>';
+    elements.mailSubject.textContent = "No notification selected";
+    elements.mailContent.textContent = "Run ‘aap-demo reports send’ to route a weekly report here; supported project notices also appear in this inbox.";
     return;
   }
   if (!messages.some((message) => message.id === state.selectedMail)) {
@@ -626,8 +824,8 @@ function renderMail(mail) {
       } catch (error) { showAlert(error.message); }
     });
   });
-  elements.mailSubject.textContent = selected?.subject || "Captured message";
-  elements.mailContent.textContent = selected?.text || "Select this message to load its plain-text content.";
+  elements.mailSubject.textContent = selected?.subject || "Project notification";
+  elements.mailContent.textContent = selected?.text || "Select a notification to load its plain-text content.";
 }
 
 function renderDemos(payload) {
@@ -807,7 +1005,7 @@ function renderRoutes(routes, fleet = [], fleetV2 = [], externalServices = []) {
     .map(
       (route) => `
         <div class="route-row">
-          <div>
+          <div class="route-main">
             <a href="${escapeHtml(route.url)}" target="_blank" rel="noreferrer">${escapeHtml(route.url)}</a>
             <span class="route-name">${escapeHtml(route.namespace)} / ${escapeHtml(route.name)}</span>
           </div>
@@ -816,14 +1014,14 @@ function renderRoutes(routes, fleet = [], fleetV2 = [], externalServices = []) {
     )
     .join("") + externalServices.map((service) => `
       <div class="route-row">
-        <div>
+        <div class="route-main">
           <a href="${escapeHtml(service.url)}" target="_blank" rel="noopener noreferrer">Open Gitea</a>
           <span class="route-name">${escapeHtml(service.name)}</span>
         </div>
         <span class="pill">External VM</span>
       </div>`).join("") + fleet.map((node) => `
       <div class="route-row">
-        <div>
+        <div class="route-main">
           <a href="/terminal?node=${encodeURIComponent(node.index)}" target="_blank" rel="noopener noreferrer">
             ${escapeHtml(node.hostname)} - SSH terminal
           </a>
@@ -841,7 +1039,7 @@ function renderRoutes(routes, fleet = [], fleetV2 = [], externalServices = []) {
         <span class="pill ${node.state === "running" ? "running" : "disabled"}">${escapeHtml(node.state)}</span>
       </div>`).join("") + fleetV2.map((node) => `
       <div class="route-row">
-        <div>
+        <div class="route-main">
           <span class="fleet-v2-name">${escapeHtml(node.name)}</span>
           <span class="route-name">Kubernetes-native fleet · ${escapeHtml(node.namespace)}
             / pod IP ${escapeHtml(node.pod_ip || "pending")}</span>
@@ -948,6 +1146,7 @@ function render(payload) {
   renderDemos(payload);
   renderWorkbooks();
   renderReadiness(payload);
+  renderLogs(state.logs);
   renderRoutes(
     payload.inventory.routes, payload.inventory.fleet || [], payload.inventory.fleet_v2 || [],
     payload.gitea_services || [],
@@ -972,6 +1171,7 @@ async function refresh(fresh = false) {
   try {
     const payload = await api(fresh ? "/api/status?fresh=1" : "/api/status");
     state.mail = await api("/api/mail").catch(() => ({messages: []}));
+    state.logs = await api("/api/logs").catch(() => ({records: [], scope: "Local log evidence is temporarily unavailable."}));
     clearAlert();
     render(payload);
   } catch (error) {
@@ -1202,13 +1402,15 @@ function startOperationPolling() {
 }
 
 async function initialize() {
+  const requestedView = new URLSearchParams(window.location?.search || "").get("view");
+  if (requestedView) selectView(requestedView);
   try {
     const session = await api("/api/session");
     state.sessionToken = session.token;
     const preferences = await api("/api/report-preferences");
     if (!preferences.configured) {
       const captureEnabled = window.confirm(
-        "Set up the local weekly-report capture mailbox? It stores sanitized reports only on this computer and never sends email externally.",
+        "Set up the Local Capture Mailbox? It stores sanitized reports and project notifications only on this computer and never sends email externally.",
       );
       await api("/api/report-preferences", {
         method: "POST", body: JSON.stringify({capture_enabled: captureEnabled}),
@@ -1226,6 +1428,11 @@ async function initialize() {
         refresh();
       }
     }, 45000);
+    window.setInterval(() => {
+      if (state.activeView === "logs") {
+        refreshLogs();
+      }
+    }, 5000);
   } catch (error) {
     showAlert(error.message);
   }
@@ -1233,6 +1440,8 @@ async function initialize() {
 
 elements.refreshButton.addEventListener("click", () => refresh(true));
 elements.restartButton.addEventListener("click", restartDashboard);
+elements.logsRefresh.addEventListener("click", refreshLogs);
+elements.workflowLogs.addEventListener("click", () => selectView("logs"));
 elements.operationDismiss.addEventListener("click", () => {
   const operation = state.payload?.operation;
   if (operation) {

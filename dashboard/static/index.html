@@ -38,12 +38,14 @@
             aria-controls="patch-labs-view" aria-pressed="false">Patch Labs</button>
           <button class="filter-button" type="button" data-view="readiness"
             aria-controls="readiness-view" aria-pressed="false">Demo readiness</button>
+          <button class="filter-button" type="button" data-view="logs"
+            aria-controls="logs-view" aria-pressed="false">Logs</button>
           <button class="filter-button" type="button" data-view="addons"
             aria-controls="addons-view" aria-pressed="false">Add-ons</button>
           <button class="filter-button" type="button" data-view="access"
             aria-controls="access-view" aria-pressed="false">Services and Fleet</button>
           <button class="filter-button" type="button" data-view="mail"
-            aria-controls="mail-view" aria-pressed="false">Local mail</button>
+            aria-controls="mail-view" aria-pressed="false">Notifications</button>
         </nav>
 
         <div id="overview-view" data-view-panel="overview">
@@ -96,6 +98,7 @@
           </div>
           <div id="workflow-grid" class="capacity-grid"></div>
           <p id="workflow-message" class="capacity-message muted" role="status"></p>
+          <button id="workflow-logs" class="button secondary hidden" type="button">Open failure diagnostics</button>
         </section>
         </div>
 
@@ -175,6 +178,23 @@
           <div id="readiness-list" class="namespace-list" aria-live="polite"></div>
         </section>
 
+        <section id="logs-view" data-view-panel="logs" class="logs-panel panel" hidden aria-labelledby="logs-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Live local diagnostics</p>
+              <h2 id="logs-heading">Logs</h2>
+              <p id="logs-scope" class="muted">Loading redacted local diagnostic evidence…</p>
+            </div>
+            <button id="logs-refresh" class="button secondary" type="button">Refresh logs</button>
+          </div>
+          <div class="logs-toolbar" aria-label="Log filters">
+            <label>Source<select id="logs-source-filter"><option value="all">All sources</option></select></label>
+            <label>Severity<select id="logs-severity-filter"><option value="all">All severities</option><option value="warning">Warning</option><option value="error">Error</option><option value="failure">Failure</option><option value="info">Info</option></select></label>
+          </div>
+          <p id="logs-summary" class="logs-summary" role="status">No log evidence loaded.</p>
+          <div id="logs-list" class="logs-list" aria-live="polite"></div>
+        </section>
+
         <div id="addons-view" data-view-panel="addons" hidden>
         <section class="section-heading">
           <div>
@@ -220,15 +240,15 @@
           <div class="panel-heading">
             <div>
               <p class="eyebrow">Local capture mailbox</p>
-              <h2 id="mail-heading">Weekly health messages</h2>
-              <p class="muted">Messages are local only. No SMTP relay or external delivery is configured.</p>
+              <h2 id="mail-heading">Project notifications</h2>
+              <p class="muted">Local-only inbox for project-generated notices and captured email. No SMTP relay or external delivery is configured.</p>
             </div>
           </div>
           <div class="mail-layout">
             <div id="mail-list" class="mail-list" aria-label="Captured messages"></div>
-            <article class="mail-message"><h3 id="mail-subject">Select a message</h3><pre id="mail-content"></pre></article>
+            <article class="mail-message"><h3 id="mail-subject">Select a notification</h3><pre id="mail-content"></pre></article>
           </div>
-          <p class="muted">Create one with <code>aap-demo reports send</code>. Preferences are asked once and reset by a reconfigure or zero reset.</p>
+          <p class="muted">Weekly reports and supported project notices are routed here. Create a report with <code>aap-demo reports send</code>; report-capture preferences apply only to reports and reset with <code>aap-demo reports --reconfigure</code>.</p>
         </section>
       </main>
 

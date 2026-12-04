@@ -81,12 +81,22 @@ workflow_warning() {
   local type="${1:-warning}" message
   shift || true
   message="$*"
-  case "$type" in warning | improvement) ;; *) return 2 ;; esac
+  case "$type" in warning | improvement | capacity-deferred) ;; *) return 2 ;; esac
   [ -n "$message" ] || return 2
   _workflow_write --arg type "$type" --arg message "$message" \
     --arg time "$(date -u +%FT%TZ)" \
     '.warnings += [{type:$type, message:$message, time:$time}]' || return 1
   printf '%s: %s\n' "${type^}" "$message" >&2
+}
+
+workflow_phase_deferred() {
+  local name="$1" message="$2"
+  [[ "$name" =~ ^[a-z0-9-]{1,64}$ ]] || return 2
+  [ -n "$message" ] || return 2
+  _workflow_write --arg name "$name" --arg time "$(date -u +%FT%TZ)" \
+    '.phases += [{name:$name, started:$time, status:"deferred", finished:$time}]' || return 1
+  workflow_warning capacity-deferred "$message" || return 1
+  printf '  ↷ %s deferred: %s\n' "$name" "$message" >&2
 }
 
 workflow_report() {

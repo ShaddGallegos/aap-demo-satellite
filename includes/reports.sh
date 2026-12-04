@@ -65,7 +65,7 @@ _reports_capture_email() {
   eml="$outbox/${timestamp}.eml"
   {
     printf 'From: aap-demo local reports <reports@localhost>\n'
-    printf 'To: local capture mailbox\n'
+    printf 'To: Local Capture Mailbox\n'
     printf 'Subject: AAP Demo weekly health report\n'
     printf 'MIME-Version: 1.0\n'
     printf 'Content-Type: multipart/alternative; boundary="aap-demo-report"\n\n'
@@ -78,11 +78,37 @@ _reports_capture_email() {
   printf '%s\n' "$eml"
 }
 
+_reports_capture_notification() {
+  # Internal project notices are captured locally instead of being sent through
+  # a desktop notifier or a network mail relay. Callers provide safe status
+  # text only; credentials and other secret material never belong in a notice.
+  local subject="$1" body="$2" outbox eml message_id
+  case "$subject" in
+    *$'\r'* | *$'\n'*)
+      echo "ERROR: notification contains unsafe mail-header content" >&2
+      return 2
+      ;;
+  esac
+  _reports_prepare_dir || return 1
+  outbox="$(_reports_dir)/outbox"
+  message_id="$(date -u +%Y%m%dT%H%M%SZ)-$(printf '%04x%04x' "$RANDOM" "$RANDOM")"
+  eml="$outbox/${message_id}.eml"
+  {
+    printf 'From: aap-demo notifications <notifications@localhost>\n'
+    printf 'To: Local Capture Mailbox\n'
+    printf 'Subject: %s\n' "$subject"
+    printf 'MIME-Version: 1.0\n'
+    printf 'Content-Type: text/plain; charset=UTF-8\n\n'
+    printf '%s\n' "$body"
+  } | _reports_atomic_write "$eml" || return 1
+  printf '%s\n' "$eml"
+}
+
 _reports_send() {
   local report_dir eml
   report_dir=$(_reports_generate) || return 1
   eml=$(_reports_capture_email "$report_dir") || return 1
-  echo "✓ Report captured locally: $eml"
+  echo "✓ Report routed to Local Capture Mailbox: $eml"
   echo "  No network email was sent. Configure an approved SMTP relay in a future delivery phase."
 }
 
@@ -102,15 +128,15 @@ cmd_reports() {
     reconfigure)
       _reports_prepare_dir || return 1
       rm -f -- "$(_reports_dir)/preferences.json" || return 1
-      echo "✓ Local report-mail preferences cleared; the dashboard will ask once on its next visit."
+      echo "✓ Local capture mailbox preferences cleared; the dashboard will ask once on its next visit."
       ;;
     help | --help | -h)
       cat <<'EOF'
 Usage: aap-demo reports [generate|send] [--reconfigure]
 
 generate  Run sanitized, read-only health collection and create HTML/text reports.
-send      Generate the report and store an RFC 5322 .eml message in the local capture mailbox.
---reconfigure  Clear only the one-time local-mail preference; preserve captured reports.
+send      Generate the report and route its RFC 5322 .eml message to Local Capture Mailbox.
+--reconfigure  Clear only the one-time local-capture preference; preserve captured reports.
 
 No SMTP relay, recipient, schedule, LLM, MCP tool, repair, or vendor ticket is
 configured by this command. It cannot send mail off the local machine.

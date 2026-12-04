@@ -1,0 +1,3 @@
+interface:
+  display_name: "AAP Demo Automation"
+  short_description: "Build unattended aap-demo workflows safely"

@@ -126,9 +126,21 @@ class DashboardUnitTests(unittest.TestCase):
                 )
                 payload = app.mail_payload()
                 self.assertEqual(payload["messages"][0]["id"], "20261125T010203Z")
+                self.assertEqual(payload["messages"][0]["subject"], "ignored")
                 rendered = app.mail_message("20261125T010203Z")
+                self.assertEqual(rendered["subject"], "ignored")
                 self.assertNotIn("fixture-secret", rendered["text"])
                 self.assertIn("<script>ignored</script>", rendered["text"])
+                notification = outbox / "20261125T010204Z-deadbeef.eml"
+                notification.write_text(
+                    "Subject: Credential renewal required\nContent-Type: text/plain\n\n"
+                    "token=notification-secret\n",
+                    encoding="utf-8",
+                )
+                payload = app.mail_payload()
+                self.assertEqual(payload["messages"][0]["subject"], "Credential renewal required")
+                rendered = app.mail_message("20261125T010204Z-deadbeef")
+                self.assertNotIn("notification-secret", rendered["text"])
                 with self.assertRaises(ValueError):
                     app.mail_message("../outside")
 
@@ -708,14 +720,90 @@ class DashboardUnitTests(unittest.TestCase):
             "\x1b[0;31mAuthorization: Bearer secret-token\x1b[0m\n"
             "Password: secret-password\n"
             "token=another-token\n"
+            "api_key=api-key-secret\n"
+            "client_secret=client-secret-value\n"
+            "pull-secret=pull-secret-value\n"
+            "private_key=private-key-value\n"
+            "https://operator:url-secret@example.test/path\n"
             "aap-operator: admin / final-secret\x1b]0;terminal-title\x07"
         )
         redacted = dashboard.redact_output(output)
-        for secret in ("secret-token", "secret-password", "another-token", "final-secret"):
+        for secret in (
+            "secret-token", "secret-password", "another-token", "api-key-secret",
+            "client-secret-value", "pull-secret-value", "private-key-value", "url-secret",
+            "final-secret",
+        ):
             self.assertNotIn(secret, redacted)
-        self.assertGreaterEqual(redacted.count("******"), 4)
+        self.assertGreaterEqual(redacted.count("******"), 9)
         self.assertNotIn("\x1b", redacted)
         self.assertNotIn("terminal-title", redacted)
+
+    def test_logs_payload_is_bounded_and_redacts_local_dashboard_log(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir, patch.dict(
+            os.environ, {"AAP_DEMO_DIR": temp_dir}
+        ):
+            log_path = Path(temp_dir) / "dashboard.log"
+            log_path.write_text(
+                "WARNING: local readiness needs attention\n"
+                "ERROR: token=dashboard-log-secret\n"
+                "FAILED: password=dashboard-password-secret\n",
+                encoding="utf-8",
+            )
+            app = dashboard.DashboardApp(REPO_ROOT, 0)
+            inventory = fixture_inventory()
+            inventory["pods"][0]["node"] = "worker-east-1"
+            app.inventory = lambda: inventory
+            app.operation.status = "failed"
+            app.operation.addon = "lightwell"
+            app.operation.action = "check"
+            app.operation.message = "check failed"
+            app.operation.output = "Authorization: Bearer operation-secret"
+            payload = app.logs_payload()
+        rendered = json.dumps(payload)
+        self.assertIn("records", payload)
+        self.assertLessEqual(len(payload["records"]), dashboard.MAX_LOG_RECORDS)
+        self.assertIn("warning", {record["severity"] for record in payload["records"]})
+        self.assertIn("error", {record["severity"] for record in payload["records"]})
+        self.assertIn("failure", {record["severity"] for record in payload["records"]})
+        self.assertTrue(all(record.get("node") for record in payload["records"]))
+        workload = next(record for record in payload["records"]
+                        if record["source"] == "Workload: aap-operator/aap-mcp-server-abc")
+        self.assertEqual(workload["node"], "worker-east-1")
+        for secret in ("dashboard-log-secret", "dashboard-password-secret", "operation-secret"):
+            self.assertNotIn(secret, rendered)
+
+    def test_failed_workflow_logs_include_report_ready_triage(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir, patch.dict(
+            os.environ, {"AAP_DEMO_DIR": temp_dir}
+        ):
+            root = Path(temp_dir) / "workflow-journals"
+            root.mkdir()
+            (root / "full-demo.abcdef").write_text(json.dumps({
+                "workflow": "full-demo",
+                "status": "failed",
+                "started": "2026-12-04T18:00:00Z",
+                "finished": "2026-12-04T18:07:00Z",
+                "planned_phases": ["deploy", "satellite", "satellite-demo"],
+                "phases": [
+                    {"name": "deploy", "status": "succeeded"},
+                    {"name": "satellite", "status": "failed"},
+                ],
+                "warnings": ["token=must-not-be-exposed"],
+            }), encoding="utf-8")
+            app = dashboard.DashboardApp(REPO_ROOT, 0)
+            app.inventory = fixture_inventory
+            payload = app.logs_payload()
+
+        workflow_records = [record for record in payload["records"]
+                            if record["source"].startswith("Workflow")]
+        messages = "\n".join(record["message"] for record in workflow_records)
+        rendered = json.dumps(workflow_records)
+        self.assertIn("Progress: 1/3 planned phases completed.", messages)
+        self.assertIn("Phase satellite failed", messages)
+        self.assertIn("started 2026-12-04T18:00:00Z", messages)
+        self.assertIn("aap-demo version", rendered)
+        self.assertIn("aap-demo status --json", rendered)
+        self.assertNotIn("must-not-be-exposed", rendered)
 
     def test_operation_output_streams_before_completion(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -899,6 +987,13 @@ class DashboardHttpTests(unittest.TestCase):
         portal = next(addon for addon in payload["addons"] if addon["id"] == "portal")
         self.assertEqual(portal["projected_vm_disk_gib"], 170)
         self.assertEqual(portal["capacity_estimate"]["vm_gib"], 8)
+
+    def test_logs_are_available_as_redacted_local_evidence(self) -> None:
+        status, payload = self.request("/api/logs")
+        self.assertEqual(status, 200)
+        self.assertIn("Redacted local dashboard", payload["scope"])
+        self.assertTrue(payload["records"])
+        self.assertTrue({"timestamp", "source", "severity", "message"} <= payload["records"][0].keys())
 
     def test_fresh_status_requests_bypass_the_inventory_cache(self) -> None:
         calls: list[bool] = []

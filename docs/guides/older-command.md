@@ -252,7 +252,35 @@ cluster, VM, Satellite, and backup state before deciding whether to rerun.
 The journal never resumes or skips a phase automatically; a normal rerun uses
 the existing state checks, and some external operations can still have effects.
 
+### Automatic Product Demos CPU recovery
+
+When a retained optional workload leaves too little schedulable CPU for the
+Product Demos execution job, a Satellite or Lightwell profile automatically
+uses this scoped recovery. To opt out for one run:
+
+```bash
+AAP_DEMO_AUTO_SCALE_APD_CPU=false aap-demo create --lightwell --sno
+```
+
+The default checks the actual shortfall, reserves two CPUs for the host, stops
+and restarts CRC with only the required additional vCPUs, then verifies Product
+Demos capacity before continuing. It never deletes the cluster or scales down
+workloads. To retain the opt-out for this older command, add
+`AAP_DEMO_AUTO_SCALE_APD_CPU=false` to `~/.aap-demo/config`; an environment value
+for one run takes precedence. If the host cannot preserve two CPUs, or capacity
+is still insufficient after restart, Product Demos is recorded as **deferred**
+and the rest of the requested profile continues. A local Project notification
+and a warning in the dashboard Logs page name the deferral. Re-run
+`aap-demo enable product-demos` after capacity is available; other Product
+Demos errors still stop the workflow.
+
 ## What we are not doing
 
 We are not turning the older command off, and we are not listing features as deprecated. When a feature
 moves, its own page will say the new way to run it.
+
+## Edit history
+
+- `2026-12-04T17:36:33Z` — Requested by: user — Change: automatically increase or free OpenShift Local CPU capacity for Product Demos — Synopsis: Documented the explicit, non-destructive CRC CPU recovery opt-in for retained workload capacity shortfalls.
+- `2026-12-04T17:40:10Z` — Requested by: user — Change: let the install continue at lower capacity and notify the dashboard — Synopsis: Documented the CPU-only Product Demos deferral, local notification, and dashboard Logs warning.
+- `2026-12-04T17:43:57Z` — Requested by: user — Change: add AAP_DEMO_AUTO_SCALE_APD_CPU=true by default — Synopsis: Made automatic, bounded CRC CPU recovery the default and documented the explicit opt-out.

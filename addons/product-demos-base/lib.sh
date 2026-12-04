@@ -18,6 +18,11 @@ apd_execution_capacity_preflight() {
   local required="${APD_EXECUTION_CPU_REQUEST_MILLICORES:-250}"
   local nodes_file pods_file capacity best_node best_free jq_rc
 
+  APD_EXECUTION_CAPACITY_NODE=""
+  APD_EXECUTION_CAPACITY_FREE_M=""
+  APD_EXECUTION_CAPACITY_REQUIRED_M="$required"
+  APD_EXECUTION_CAPACITY_INSUFFICIENT=false
+
   if ! [[ "$required" =~ ^[1-9][0-9]*$ ]] || [ "$required" -gt 16000 ]; then
     echo "ERROR: APD_EXECUTION_CPU_REQUEST_MILLICORES must be an integer from 1 to 16000." >&2
     return 1
@@ -79,8 +84,11 @@ apd_execution_capacity_preflight() {
     echo "⚠ Skipping APD execution-capacity preflight: no schedulable cluster node was found." >&2
     return 0
   fi
+  APD_EXECUTION_CAPACITY_NODE="$best_node"
+  APD_EXECUTION_CAPACITY_FREE_M="$best_free"
 
   if [ "$best_free" -lt "$required" ]; then
+    APD_EXECUTION_CAPACITY_INSUFFICIENT=true
     echo "ERROR: Insufficient schedulable CPU for the Product Demos AAP execution job." >&2
     echo "  Best requested CPU capacity: ${best_free}m on node ${best_node}; APD needs ${required}m." >&2
     echo "  Run Product Demos before optional AI workloads, or increase the OpenShift Local CPU allocation, then retry." >&2

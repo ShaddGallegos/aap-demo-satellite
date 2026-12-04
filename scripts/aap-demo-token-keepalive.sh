@@ -6,6 +6,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 # shellcheck source=../includes/galaxy-auth.sh
 source "${REPO_ROOT}/includes/galaxy-auth.sh"
+# shellcheck source=../includes/reports.sh
+source "${REPO_ROOT}/includes/reports.sh"
 
 ACTION="${1:-status}"
 UNIT_NAME="aap-demo-token-keepalive"
@@ -23,17 +25,11 @@ log_result() {
 
 notify_invalid() {
   local message="$1"
-  case "$(uname -s)" in
-    Linux)
-      command -v notify-send >/dev/null 2>&1 \
-        && notify-send --urgency=critical "aap-demo offline token needs renewal" "$message" || true
-      ;;
-    Darwin)
-      command -v osascript >/dev/null 2>&1 \
-        && osascript -e "display notification \"${message//\"/\\\"}\" with title \"aap-demo offline token needs renewal\" sound name \"Basso\"" \
-          >/dev/null 2>&1 || true
-      ;;
-  esac
+  if _reports_capture_notification "AAP Demo credential renewal required" "$message" >/dev/null; then
+    log_result 1 "Credential-renewal notification routed to Local Capture Mailbox"
+  else
+    log_result 2 "Credential-renewal notification could not be captured locally"
+  fi
 }
 
 check_token() {

@@ -92,12 +92,14 @@ them in a config file. The [credential Vault guide](../credential-vault.md)
 explains where secret values belong.
 
 `AAP_DEMO_FEATURE_CONSENT` is a temporary, comma-separated list of reviewed
-experimental or preview feature IDs for an unattended run. It is never saved
-merely because it was supplied in an environment. After an interactive
-Lightspeed acknowledgement in a full-demo profile, the exact `lightspeed`
-decision is instead retained as `aap_demo.safety.feature_consents` in the
-encrypted Vault. See [Safety gates](../safety-gates.md); a broad value such as
-`true` or `all` is rejected.
+guarded, experimental, or preview feature IDs for an unattended run. It is
+never saved merely because it was supplied in an environment. Before quiet
+full-demo automation begins, one prompt reviews every outstanding requested
+scope, such as `lightspeed` and `satellite-manifest`; accepting it adds those
+exact scopes to the current workflow variable. An interactive acceptance is
+also retained as exact entries in `aap_demo.safety.feature_consents` in the
+encrypted Vault for later retries. See [Safety gates](../safety-gates.md); a
+broad value such as `true` or `all` is rejected.
 
 ## AAP version
 
@@ -180,3 +182,8 @@ record keys in `~/.aap-demo/fleet/known_hosts`, cross-guest aliases use
 standard `~/.ssh/known_hosts`. Later connections fail if a key changes. After
 independently verifying an intentional VM rebuild or host-key rotation, remove
 only that host's obsolete entry from the applicable file before reconnecting.
+
+## Edit history
+
+- `2026-12-04T18:01:08Z` — Requested by: user — Change: make automatic Satellite manifest setup continue through the full install — Synopsis: Documented the scoped pre-quiet acknowledgement and exact consent forwarding for automatic Satellite manifest preparation.
+- `2026-12-04T19:25:24Z` — Requested by: user — Change: collect full-demo consent once at the prompt stage and automate approved actions — Synopsis: Documented the one-time consolidated review and exact consent injection before quiet automation.

@@ -81,7 +81,8 @@ _aap_demo_inventory_fleet_v2() {
         name: .metadata.name,
         state: (.status.phase // "Unknown" | ascii_downcase),
         ready: ([.status.containerStatuses[]?.ready] | all),
-        pod_ip: (.status.podIP // null)
+        pod_ip: (.status.podIP // null),
+        node: (.spec.nodeName // null)
       }]' 2>/dev/null || printf '[]'
 }
 

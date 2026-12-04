@@ -137,6 +137,21 @@ unset TEST_CRONTAB_FAILURE
 "$REPO_ROOT/aap-demo.sh" credentials keepalive disable >/dev/null
 test "$(cat "$TEST_CRONTAB")" = '15 3 * * * echo unrelated-job'
 
+# Rejected credentials create a local notification instead of a desktop alert
+# or external email. The token value itself must never appear in the message.
+aap_demo_vault_set ah_offline_token rejected-token-fixture
+rc=0
+bash "$REPO_ROOT/scripts/aap-demo-token-keepalive.sh" run-hub >/dev/null || rc=$?
+test "$rc" -eq 1
+notification=$(find "$AAP_DEMO_DIR/reports/outbox" -name '*.eml' -print -quit)
+test -n "$notification"
+grep -Fq 'Subject: AAP Demo credential renewal required' "$notification"
+if grep -Fq 'rejected-token-fixture' "$notification"; then
+  echo "FAIL: local notification exposed token material" >&2
+  exit 1
+fi
+aap_demo_vault_set ah_offline_token automation-hub-fixture
+
 # No existing crontab is a valid first-time setup, not a read error.
 rm -f "$TEST_CRONTAB"
 bash "$REPO_ROOT/scripts/aap-demo-token-keepalive.sh" setup >/dev/null

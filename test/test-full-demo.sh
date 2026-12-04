@@ -19,8 +19,8 @@ source "$REPO_ROOT/includes/workflow-journal.sh"
 # gathered before QUIET=true phases and forwarded only within the workflow.
 source "$REPO_ROOT/includes/feature-gate.sh"
 
-aap_demo_addon_safety_gate() {
-  printf 'safety gate %s quiet=%s\n' "$1" "${QUIET:-false}" >>"$LOG_FILE"
+aap_demo_addon_safety_gate_batch() {
+  printf 'safety batch %s quiet=%s\n' "$*" "${QUIET:-false}" >>"$LOG_FILE"
 }
 
 cmd_create() {
@@ -131,9 +131,46 @@ _aap_demo_auto_console() {
 }
 
 # Overridable satellite helpers (mirror the defaults in aap-demo.sh).
+_full_demo_prepare_satellite_manifest() {
+  printf 'satellite manifest prepare consent=%s\n' "${AAP_DEMO_FEATURE_CONSENT:-}" >>"$LOG_FILE"
+  [ "${FAIL_SATELLITE_MANIFEST:-false}" != true ] || return 1
+  printf '%s' "$AAP_DEMO_DIR/satellite/manifest.zip"
+}
+
 _full_demo_satellite_build() {
-  printf 'satellite build-and-configure\n' >>"$LOG_FILE"
+  [ -n "${1:-}" ] || {
+    echo "FAIL: Satellite builder did not receive the prepared manifest" >&2
+    return 1
+  }
+  printf 'satellite build-and-configure with prepared manifest\n' >>"$LOG_FILE"
   [ "${FAIL_SATELLITE_BUILD:-false}" != true ]
+}
+
+_full_demo_apd_capacity_preflight() {
+  APD_EXECUTION_CAPACITY_INSUFFICIENT=false
+  if [ "${APD_CAPACITY_READY:-true}" = true ]; then
+    return 0
+  fi
+  printf 'product-demos capacity preflight\n' >>"$LOG_FILE"
+  APD_EXECUTION_CAPACITY_INSUFFICIENT=true
+  APD_EXECUTION_CAPACITY_FREE_M=59
+  APD_EXECUTION_CAPACITY_REQUIRED_M=250
+  APD_EXECUTION_CAPACITY_NODE=crc
+  return 1
+}
+
+_full_demo_auto_scale_apd_cpu() {
+  printf 'product-demos auto-scale CPU\n' >>"$LOG_FILE"
+  APD_CAPACITY_READY=true
+}
+
+_full_demo_defer_product_demos_for_capacity() {
+  printf 'product-demos deferred for CPU\n' >>"$LOG_FILE"
+  _reports_capture_notification "Product Demos deferred for CPU capacity" "fixture"
+}
+
+_reports_capture_notification() {
+  printf 'notification %s\n' "$1" >>"$LOG_FILE"
 }
 
 _full_demo_lightwell_preflight() {
@@ -157,6 +194,7 @@ FULL_DEMO_SATELLITE="${FULL_DEMO_SATELLITE:-false}"
 FULL_DEMO_GITEA="${FULL_DEMO_GITEA:-false}"
 FULL_DEMO_LIGHTSPEED="${FULL_DEMO_LIGHTSPEED:-false}"
 FULL_DEMO_LIGHTWELL="${FULL_DEMO_LIGHTWELL:-false}"
+AAP_DEMO_AUTO_SCALE_APD_CPU=true
 AAP_DEMO_SECRET_PROMPT_DEVICE="${AAP_DEMO_SECRET_PROMPT_DEVICE:-}"
 AAP_DEMO_SECRET_PROMPT_OUTPUT="${AAP_DEMO_SECRET_PROMPT_OUTPUT:-/dev/null}"
 eval "$full_demo_function"
@@ -216,6 +254,8 @@ FULL_DEMO_SATELLITE=true SATELLITE_VM_EXISTS=false cmd_full_demo >/dev/null
 cat >"$LOG_FILE.expected" <<'EOF'
 fleet auth status
 galaxy credentials
+safety batch /home/sgallego/GIT/aap-demo-satellite/addons/satellite-manifest/scenario.json quiet=false
+vault set aap_demo.safety.feature_consents=satellite-manifest
 create quiet=true addons=mcp-server,setup-pah,product-demos,ollama,eda,ao,fleet
 deploy skip_ao=true
 enable setup-pah provider=unset
@@ -228,7 +268,8 @@ enable fleet provider=unset
 fleet add 3 --image rhel9
 fleet start
 fleet register
-satellite build-and-configure
+satellite manifest prepare consent=satellite-manifest
+satellite build-and-configure with prepared manifest
 enable product-demo-satellite provider=unset
 wire
 system-info
@@ -245,10 +286,49 @@ if ! cmp -s "$LOG_FILE" "$LOG_FILE.expected"; then
 fi
 rm -f "$LOG_FILE.expected"
 
+# Satellite profiles create/download their manifest before builder work. The
+# builder receives that exact private file, while a caller-provided manifest is
+# treated as an intentional override and is not regenerated.
+satellite_manifest_functions=$(sed -n '/^_full_demo_prepare_satellite_manifest()/,/^_full_demo_lightwell_preflight() {/p' "$AAP_DEMO_SH" | sed '$d')
+(
+  manifest_test_dir=$(mktemp -d)
+  trap 'rm -rf "$manifest_test_dir"' EXIT
+  SCRIPT_DIR="$REPO_ROOT"
+  AAP_DEMO_DIR="$manifest_test_dir/state"
+  unset MANIFEST MANIFEST_DIR
+  manifest_calls="$manifest_test_dir/calls"
+  bash() {
+    if [ "$1" = "$SCRIPT_DIR/aap-demo.sh" ]; then
+      [ "$2" = enable ] && [ "$3" = satellite-manifest ] || return 1
+      mkdir -p "$AAP_DEMO_DIR/satellite"
+      printf 'signed manifest fixture' >"$AAP_DEMO_DIR/satellite/manifest.zip"
+      printf 'generate\n' >>"$manifest_calls"
+    elif [ "$1" = "$SCRIPT_DIR/satellite-lab/build-and-configure.sh" ]; then
+      [ "${MANIFEST:-}" = "$AAP_DEMO_DIR/satellite/manifest.zip" ] || return 1
+      printf 'build\n' >>"$manifest_calls"
+    else
+      return 1
+    fi
+  }
+  _err() { printf 'ERROR: %s\n' "$*" >&2; }
+  eval "$satellite_manifest_functions"
+  generated=$(_full_demo_prepare_satellite_manifest)
+  [ "$generated" = "$AAP_DEMO_DIR/satellite/manifest.zip" ]
+  _full_demo_satellite_build "$generated"
+  [ "$(tr '\n' ' ' <"$manifest_calls")" = 'generate build ' ]
+
+  printf 'operator supplied manifest' >"$manifest_test_dir/provided.zip"
+  MANIFEST="$manifest_test_dir/provided.zip"
+  : >"$manifest_calls"
+  provided=$(_full_demo_prepare_satellite_manifest)
+  [ "$provided" = "$MANIFEST" ]
+  [ ! -s "$manifest_calls" ]
+)
+
 # Existing VMs also enter the state-aware builder, which decides maintenance vs install.
 : >"$LOG_FILE"
 FULL_DEMO_SATELLITE=true SATELLITE_VM_EXISTS=true cmd_full_demo >/dev/null
-grep -Fxq 'satellite build-and-configure' "$LOG_FILE"
+grep -Fxq 'satellite build-and-configure with prepared manifest' "$LOG_FILE"
 grep -Fq 'enable product-demo-satellite' "$LOG_FILE" || {
   echo "FAIL: satellite demo content was not installed with an existing VM"
   exit 1
@@ -279,6 +359,36 @@ if grep -Fq 'enable product-demo-satellite' "$LOG_FILE" || grep -Fxq wire "$LOG_
   echo "FAIL: full demo continued after Satellite manifest failure"
   exit 1
 fi
+
+: >"$LOG_FILE"
+if FULL_DEMO_SATELLITE=true SATELLITE_VM_EXISTS=true FAIL_SATELLITE_MANIFEST=true \
+  cmd_full_demo >"$LOG_FILE.output" 2>&1; then
+  echo "FAIL: full demo reported success after automatic Satellite manifest preparation failed" >&2
+  exit 1
+fi
+grep -Fq 'ERROR: Satellite manifest preparation failed' "$LOG_FILE.output"
+if grep -Fq 'satellite build-and-configure' "$LOG_FILE" || grep -Fq 'enable product-demo-satellite' "$LOG_FILE"; then
+  echo "FAIL: full demo changed Satellite after automatic manifest preparation failed" >&2
+  exit 1
+fi
+
+: >"$LOG_FILE"
+AAP_DEMO_AUTO_SCALE_APD_CPU=true APD_CAPACITY_READY=false cmd_full_demo >/dev/null
+grep -Fxq 'product-demos capacity preflight' "$LOG_FILE"
+grep -Fxq 'product-demos auto-scale CPU' "$LOG_FILE"
+if ! awk '/product-demos auto-scale CPU/{scale=NR} /enable product-demos/{enable=NR} END {exit !(scale < enable)}' "$LOG_FILE"; then
+  echo "FAIL: Product Demos launched before approved CPU scaling completed" >&2
+  exit 1
+fi
+
+: >"$LOG_FILE"
+AAP_DEMO_AUTO_SCALE_APD_CPU=false APD_CAPACITY_READY=false cmd_full_demo >/dev/null
+grep -Fxq 'notification Product Demos deferred for CPU capacity' "$LOG_FILE"
+if grep -Fxq 'enable product-demos provider=unset' "$LOG_FILE"; then
+  echo "FAIL: full demo launched an unschedulable Product Demos job" >&2
+  exit 1
+fi
+grep -Fxq wire "$LOG_FILE"
 
 : >"$LOG_FILE"
 if FAIL_SERVICE_INSTALL=true cmd_full_demo >"$LOG_FILE.output" 2>&1; then
@@ -439,15 +549,15 @@ EOF
 FULL_DEMO_LIGHTSPEED=true AAP_DEMO_FEATURE_CONSENT='' cmd_full_demo >"$LOG_FILE.output"
 grep -Fxq 'enable lightspeed provider=unset' "$LOG_FILE"
 grep -Fxq 'lightspeed consent=lightspeed' "$LOG_FILE"
-grep -Fxq "safety gate $REPO_ROOT/addons/lightspeed/scenario.json quiet=false" "$LOG_FILE"
+grep -Fxq "safety batch $REPO_ROOT/addons/lightspeed/scenario.json quiet=false" "$LOG_FILE"
 grep -Fxq 'vault set aap_demo.safety.feature_consents=lightspeed' "$LOG_FILE"
-awk '/^safety gate .*lightspeed\/scenario\.json quiet=false$/ {gate=NR} /^create quiet=true/ {if (!gate || NR < gate) exit 1}' "$LOG_FILE"
+awk '/^safety batch .*lightspeed\/scenario\.json quiet=false$/ {gate=NR} /^create quiet=true/ {if (!gate || NR < gate) exit 1}' "$LOG_FILE"
 awk '/^enable ao / {ao=NR} /^enable lightspeed / {if(!ao || NR<ao) exit 1; lightspeed=NR} /^enable fleet / {if(!lightspeed || NR<lightspeed) exit 1}' "$LOG_FILE"
 
 : >"$LOG_FILE"
 FULL_DEMO_LIGHTSPEED=true VAULT_FEATURE_CONSENTS=lightspeed cmd_full_demo >"$LOG_FILE.output"
 grep -Fxq 'lightspeed consent=lightspeed' "$LOG_FILE"
-if grep -q '^safety gate ' "$LOG_FILE" || grep -q '^vault set ' "$LOG_FILE"; then
+if grep -q '^safety batch ' "$LOG_FILE" || grep -q '^vault set ' "$LOG_FILE"; then
   echo "FAIL: retained Lightspeed consent was prompted for or rewritten"
   exit 1
 fi
@@ -459,6 +569,33 @@ if grep -q '^safety gate ' "$LOG_FILE" || grep -q '^vault set ' "$LOG_FILE"; the
   echo "FAIL: temporary Lightspeed consent was persisted"
   exit 1
 fi
+
+: >"$LOG_FILE"
+FULL_DEMO_SATELLITE=true AAP_DEMO_FEATURE_CONSENT='' cmd_full_demo >"$LOG_FILE.output"
+grep -Fxq "safety batch $REPO_ROOT/addons/satellite-manifest/scenario.json quiet=false" "$LOG_FILE"
+grep -Fxq 'vault set aap_demo.safety.feature_consents=satellite-manifest' "$LOG_FILE"
+grep -Fxq 'satellite manifest prepare consent=satellite-manifest' "$LOG_FILE"
+awk '/^safety batch .*satellite-manifest\/scenario\.json quiet=false$/ {gate=NR} /^create quiet=true/ {if (!gate || NR < gate) exit 1}' "$LOG_FILE"
+
+: >"$LOG_FILE"
+FULL_DEMO_SATELLITE=true AAP_DEMO_FEATURE_CONSENT=satellite-manifest cmd_full_demo >"$LOG_FILE.output"
+grep -Fxq 'satellite manifest prepare consent=satellite-manifest' "$LOG_FILE"
+if grep -q '^safety batch .*satellite-manifest' "$LOG_FILE" || grep -q '^vault set ' "$LOG_FILE"; then
+  echo "FAIL: temporary Satellite manifest consent was prompted for or persisted"
+  exit 1
+fi
+
+: >"$LOG_FILE"
+FULL_DEMO_LIGHTWELL=true FULL_DEMO_SATELLITE=true FULL_DEMO_LIGHTSPEED=true \
+  AAP_DEMO_FEATURE_CONSENT='' cmd_full_demo >"$LOG_FILE.output"
+grep -Fxq 'vault set aap_demo.safety.feature_consents=lightspeed' "$LOG_FILE"
+grep -Fxq 'vault set aap_demo.safety.feature_consents=lightspeed,satellite-manifest' "$LOG_FILE"
+grep -Fxq 'satellite manifest prepare consent=lightspeed,satellite-manifest' "$LOG_FILE"
+grep -Fxq "safety batch $REPO_ROOT/addons/lightspeed/scenario.json $REPO_ROOT/addons/satellite-manifest/scenario.json quiet=false" "$LOG_FILE"
+[ "$(grep -c '^safety batch ' "$LOG_FILE")" -eq 1 ] || {
+  echo "FAIL: full-demo asked for more than one safety acknowledgement" >&2
+  exit 1
+}
 
 : >"$LOG_FILE"
 FULL_DEMO_GITEA=true cmd_full_demo >"$LOG_FILE.output"

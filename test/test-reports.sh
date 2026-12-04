@@ -36,11 +36,21 @@ grep -Fq 'API unavailable' "$report_dir/weekly-health-report.html"
 grep -Fq 'mcp-server' "$report_dir/weekly-health-report.html"
 
 _reports_send >"$TEST_DIR/send-output"
-eml=$(sed -n 's/^✓ Report captured locally: //p' "$TEST_DIR/send-output")
+eml=$(sed -n 's/^✓ Report routed to Local Capture Mailbox: //p' "$TEST_DIR/send-output")
 [ -f "$eml" ]
 [ "$(stat -c '%a' "$eml")" = 600 ]
 grep -Fq 'Content-Type: text/html' "$eml"
 grep -Fq 'API unavailable' "$eml"
+
+notification=$(_reports_capture_notification 'AAP Demo credential renewal required' 'Customer Portal token was rejected.')
+[ -f "$notification" ]
+[ "$(stat -c '%a' "$notification")" = 600 ]
+grep -Fq 'Subject: AAP Demo credential renewal required' "$notification"
+grep -Fq 'Customer Portal token was rejected.' "$notification"
+if _reports_capture_notification $'Unsafe\nBcc: outside@example.test' 'must not write' >/dev/null 2>&1; then
+  echo 'FAIL: notification capture accepted an unsafe mail header' >&2
+  exit 1
+fi
 
 printf '%s\n' '{"capture_enabled":false}' >"$AAP_DEMO_DIR/reports/preferences.json"
 if _reports_capture_email "$report_dir" >/dev/null 2>&1; then

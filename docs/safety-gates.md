@@ -31,12 +31,17 @@ a crafted browser request cannot skip it. Dashboard acknowledgements are used
 only for that child process, are never returned by the dashboard, and are never
 treated as a general bypass.
 
-For a full-demo profile, the interactive CLI saves an affirmative Lightspeed
-preview acknowledgement as safe metadata at
-`aap_demo.safety.feature_consents` in the encrypted shared Vault. This makes a
-later retry or recovery non-interactive without silently broadening consent.
-Only the exact feature name is retained; `all`, wildcards, and generic boolean
-values never grant consent. `aap-demo maintenance uninstall --apply
+For a full-demo profile, the interactive CLI presents every still-unapproved
+review together before quiet automation starts, then asks once whether to
+continue with the listed actions. For example, a Lightwell profile can show
+both the Lightspeed model installation notice and the Satellite subscription
+allocation/manifest-download notice in that single review. An affirmative
+answer saves each exact feature ID as safe metadata at
+`aap_demo.safety.feature_consents` in the encrypted shared Vault and adds it
+to the current workflow's `AAP_DEMO_FEATURE_CONSENT` value. This makes later
+retries and nested automatic steps non-interactive without silently broadening
+consent. Only the exact feature name is retained; `all`, wildcards, and generic
+boolean values never grant consent. `aap-demo maintenance uninstall --apply
 --reconfigure` removes this aap-demo metadata, and `--zero` removes the whole
 Vault as documented by its explicit reset flow.
 
@@ -77,3 +82,7 @@ Use the add-on's own guide to understand its additional gates. Examples include
 the per-job approval in the RHEL Leapp, Windows, Lightwell, and ServiceNow
 demonstrations, and the explicit `PRODUCT_DEMOS_ENABLE_EDA=true` opt-in for
 the EDA content package.
+
+## Edit history
+
+- `2026-12-04T19:25:24Z` — Requested by: user — Change: collect full-demo consent once at the prompt stage and automate approved actions — Synopsis: Documented the consolidated pre-quiet review, exact-scope persistence, and workflow-variable forwarding.

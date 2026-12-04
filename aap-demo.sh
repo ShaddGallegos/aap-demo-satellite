@@ -150,6 +150,7 @@ export AAP_DEMO_CONFIG AAP_DEMO_CONFIG_FILE
 
 # Load the saved non-secret settings after defaults, preserving explicit env.
 aap_demo_load_config
+AAP_DEMO_AUTO_SCALE_APD_CPU="${AAP_DEMO_AUTO_SCALE_APD_CPU:-true}"
 
 # shellcheck source=includes/aap-version.sh
 source "${SCRIPT_DIR}/includes/aap-version.sh"
@@ -2072,8 +2073,115 @@ cmd_create() {
   setup_kubeconfig
 }
 
+_full_demo_prepare_satellite_manifest() {
+  local manifest_path="${MANIFEST:-${MANIFEST_DIR:-${AAP_DEMO_DIR:-$HOME/.aap-demo}/satellite}/manifest.zip}"
+  if [ -n "${MANIFEST:-}" ]; then
+    [ -s "$manifest_path" ] || {
+      _err "Provided Satellite manifest is missing or empty: $manifest_path"
+      return 1
+    }
+    printf '%s' "$manifest_path"
+    return 0
+  fi
+
+  echo "▸ Preparing Satellite subscription manifest automatically..." >&2
+  # The manifest addon owns the existing Vault-backed offline-token flow. Its
+  # output is sent to stderr so this helper can return only the safe file path
+  # to the parent workflow without mixing it with progress output.
+  bash "${SCRIPT_DIR}/aap-demo.sh" enable satellite-manifest >&2 || return 1
+  [ -s "$manifest_path" ] || {
+    _err "Satellite manifest was not produced at $manifest_path"
+    return 1
+  }
+  printf '%s' "$manifest_path"
+}
+
 _full_demo_satellite_build() {
-  bash "${SCRIPT_DIR}/satellite-lab/build-and-configure.sh"
+  local manifest_path="${1:-}"
+  if [ -n "$manifest_path" ]; then
+    MANIFEST="$manifest_path" bash "${SCRIPT_DIR}/satellite-lab/build-and-configure.sh"
+  else
+    bash "${SCRIPT_DIR}/satellite-lab/build-and-configure.sh"
+  fi
+}
+
+_full_demo_apd_capacity_preflight() {
+  # Keep APD's scheduler-aware, per-node calculation in its owning addon.
+  # It reports only requested CPU, never workload data or credentials.
+  # shellcheck source=addons/product-demos-base/lib.sh
+  source "${SCRIPT_DIR}/addons/product-demos-base/lib.sh"
+  apd_execution_capacity_preflight
+}
+
+_full_demo_host_cpus() {
+  case "$(uname -s)" in
+    Darwin) sysctl -n hw.ncpu 2>/dev/null ;;
+    Linux) getconf _NPROCESSORS_ONLN 2>/dev/null || nproc 2>/dev/null ;;
+    *) return 1 ;;
+  esac
+}
+
+_full_demo_crc_configured_cpus() {
+  crc config view 2>/dev/null | awk '$1 == "-" && $2 == "cpus" {print $4; exit}'
+}
+
+_full_demo_auto_scale_apd_cpu() {
+  local current_cpus host_cpus max_cpus shortfall extra_cpus target_cpus
+  current_cpus=$(_full_demo_crc_configured_cpus) || true
+  host_cpus=$(_full_demo_host_cpus) || true
+  if ! [[ "$current_cpus" =~ ^[4-9][0-9]*$ ]] || ! [[ "$host_cpus" =~ ^[4-9][0-9]*$ ]]; then
+    _err "Cannot safely determine the current CRC or host CPU allocation; leaving the cluster unchanged."
+    return 1
+  fi
+  if ! [[ "${APD_EXECUTION_CAPACITY_FREE_M:-}" =~ ^-?[0-9]+$ ]] \
+    || ! [[ "${APD_EXECUTION_CAPACITY_REQUIRED_M:-}" =~ ^[1-9][0-9]*$ ]]; then
+    _err "Product Demos capacity evidence is unavailable; leaving the cluster unchanged."
+    return 1
+  fi
+  shortfall=$((APD_EXECUTION_CAPACITY_REQUIRED_M - APD_EXECUTION_CAPACITY_FREE_M))
+  [ "$shortfall" -gt 0 ] || return 0
+  extra_cpus=$(((shortfall + 999) / 1000))
+  target_cpus=$((current_cpus + extra_cpus))
+  # Always reserve two host CPUs for the desktop and local services. This is
+  # intentionally fixed rather than an unbounded tuning knob.
+  max_cpus=$((host_cpus - 2))
+  if [ "$target_cpus" -gt "$max_cpus" ]; then
+    _err "Product Demos needs ${shortfall}m more schedulable CPU, but raising CRC from ${current_cpus} to ${target_cpus} vCPUs would leave fewer than two host CPUs."
+    return 1
+  fi
+
+  echo "▸ Opt-in CPU scaling: Product Demos needs ${shortfall}m more requested CPU on ${APD_EXECUTION_CAPACITY_NODE}."
+  echo "  Restarting CRC with ${target_cpus} vCPUs (was ${current_cpus}; host has ${host_cpus})."
+  if ! crc stop; then
+    _err "Could not stop CRC for the approved CPU resize."
+    return 1
+  fi
+  if ! crc config set cpus "$target_cpus"; then
+    _err "Could not set CRC to ${target_cpus} vCPUs; restarting with the existing allocation."
+    crc start || true
+    return 1
+  fi
+  if ! crc start; then
+    _err "CRC did not restart after the CPU resize; restoring the previous ${current_cpus}-vCPU setting."
+    crc config set cpus "$current_cpus" || true
+    crc start || true
+    return 1
+  fi
+  setup_kubeconfig || return 1
+  kubectl wait --for=condition=Ready nodes --all --timeout="${AAP_START_TIMEOUT:-600}s" || return 1
+  echo "✓ CRC restarted with ${target_cpus} vCPUs; rechecking Product Demos capacity."
+}
+
+_full_demo_defer_product_demos_for_capacity() {
+  local free="${APD_EXECUTION_CAPACITY_FREE_M:-unknown}" required="${APD_EXECUTION_CAPACITY_REQUIRED_M:-250}"
+  local node="${APD_EXECUTION_CAPACITY_NODE:-the schedulable node}"
+  local message="Product Demos deferred: ${free}m schedulable CPU on ${node}; the AAP execution job requires ${required}m."
+  workflow_phase_deferred product-demos "$message" || return 1
+  _reports_capture_notification "Product Demos deferred for CPU capacity" \
+    "${message}
+
+The remaining aap-demo workflow continued, including Satellite when requested. Product Demos was not installed. Free capacity or keep AAP_DEMO_AUTO_SCALE_APD_CPU=true, then rerun aap-demo enable product-demos." >/dev/null \
+    || echo "WARNING: Could not capture the Product Demos capacity notice locally." >&2
 }
 
 _full_demo_lightwell_preflight() {
@@ -2243,6 +2351,7 @@ cmd_full_demo() {
   # as the exact feature scope for child workflow commands.
   local AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:-}"
   local cluster_state vaulted_feature_consents=""
+  local -a consent_features=() consent_contracts=()
   if [ "${FULL_DEMO_GITEA:-false}" = true ]; then
     _full_demo_gitea_preflight || return 1
     ADDONS+=",gitea"
@@ -2418,10 +2527,10 @@ cmd_full_demo() {
   fi
   echo "✓ Automation Hub authentication: valid"
 
-  # Lightspeed is a preview feature. The workflow below intentionally enables
-  # QUIET=true so prerequisite phases cannot block on an unseen prompt. Read a
-  # previous operator decision from the encrypted Vault, then review and save
-  # the exact feature only while the caller can still respond. A supplied
+  # Guarded and preview features must be reviewed while the caller can still
+  # respond: the workflow below deliberately enables QUIET=true. Read retained
+  # exact-scope decisions from the encrypted Vault, then collect and retain an
+  # interactive acknowledgement only for the requested feature. A supplied
   # environment value remains a one-run CI override and is never saved.
   vaulted_feature_consents=$(aap_demo_vault_get 'aap_demo.safety.feature_consents' 2>/dev/null || true)
   if [ -n "$vaulted_feature_consents" ]; then
@@ -2429,13 +2538,25 @@ cmd_full_demo() {
   fi
   if [ "${FULL_DEMO_LIGHTSPEED:-false}" = true ] \
     && ! _aap_demo_feature_consent_has lightspeed; then
-    aap_demo_addon_safety_gate "${SCRIPT_DIR}/addons/lightspeed/scenario.json" || return 1
-    aap_demo_vault_set 'aap_demo.safety.feature_consents' \
-      "${vaulted_feature_consents:+${vaulted_feature_consents},}lightspeed" || {
-        echo "ERROR: Could not retain the Lightspeed safety acknowledgement in the encrypted Vault." >&2
-        return 1
-      }
-    AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:+${AAP_DEMO_FEATURE_CONSENT},}lightspeed"
+    consent_features+=(lightspeed)
+    consent_contracts+=("${SCRIPT_DIR}/addons/lightspeed/scenario.json")
+  fi
+  if [ "${FULL_DEMO_SATELLITE:-false}" = true ] \
+    && ! _aap_demo_feature_consent_has satellite-manifest; then
+    consent_features+=(satellite-manifest)
+    consent_contracts+=("${SCRIPT_DIR}/addons/satellite-manifest/scenario.json")
+  fi
+  if [ "${#consent_features[@]}" -gt 0 ]; then
+    aap_demo_addon_safety_gate_batch "${consent_contracts[@]}" || return 1
+    local consent_feature
+    for consent_feature in "${consent_features[@]}"; do
+      vaulted_feature_consents="${vaulted_feature_consents:+${vaulted_feature_consents},}${consent_feature}"
+      AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:+${AAP_DEMO_FEATURE_CONSENT},}${consent_feature}"
+    done
+    aap_demo_vault_set 'aap_demo.safety.feature_consents' "$vaulted_feature_consents" || {
+      echo "ERROR: Could not retain the reviewed full-demo safety acknowledgements in the encrypted Vault." >&2
+      return 1
+    }
   fi
   export AAP_DEMO_FEATURE_CONSENT
 
@@ -2466,7 +2587,7 @@ cmd_full_demo() {
   fi
   workflow_plan+=(fleet-start fleet-register)
   if [ "$FULL_DEMO_SATELLITE" = true ]; then
-    workflow_plan+=(satellite satellite-demo)
+    workflow_plan+=(satellite-manifest satellite satellite-demo)
   fi
   workflow_plan+=(wiring)
   if [ "${FULL_DEMO_LIGHTWELL:-false}" = true ]; then
@@ -2502,8 +2623,25 @@ cmd_full_demo() {
   # optional AI services can consume enough requested CPU that its 250m job
   # pod remains Pending. It only needs AAP and Private Automation Hub, so
   # install it before those optional workloads.
-  PRODUCT_DEMOS_DOMAINS="${PRODUCT_DEMOS_DOMAINS:-linux windows network cloud}" \
-    workflow_phase product-demos cmd_enable product-demos || return 1
+  case "$AAP_DEMO_AUTO_SCALE_APD_CPU" in true | false) ;; *)
+    _err "AAP_DEMO_AUTO_SCALE_APD_CPU must be true or false; set it in ${AAP_DEMO_CONFIG} or as a one-run environment override."
+    return 1 ;;
+  esac
+  if _full_demo_apd_capacity_preflight; then
+    PRODUCT_DEMOS_DOMAINS="${PRODUCT_DEMOS_DOMAINS:-linux windows network cloud}" \
+      workflow_phase product-demos cmd_enable product-demos || return 1
+  elif [ "${APD_EXECUTION_CAPACITY_INSUFFICIENT:-false}" = true ] \
+    && [ "$AAP_DEMO_AUTO_SCALE_APD_CPU" = true ] \
+    && _full_demo_auto_scale_apd_cpu \
+    && _full_demo_apd_capacity_preflight; then
+    PRODUCT_DEMOS_DOMAINS="${PRODUCT_DEMOS_DOMAINS:-linux windows network cloud}" \
+      workflow_phase product-demos cmd_enable product-demos || return 1
+  elif [ "${APD_EXECUTION_CAPACITY_INSUFFICIENT:-false}" = true ]; then
+    _full_demo_defer_product_demos_for_capacity || return 1
+  else
+    _err "Product Demos capacity preflight could not complete safely."
+    return 1
+  fi
 
   workflow_phase ollama cmd_enable ollama || return 1
   workflow_phase eda cmd_enable eda || return 1
@@ -2533,9 +2671,16 @@ cmd_full_demo() {
 
   # The builder distinguishes installed Satellite from a VM awaiting installation.
   if [ "$FULL_DEMO_SATELLITE" = true ]; then
+    local satellite_manifest=""
     echo ""
-    echo "▸ Reconciling Satellite installation, maintenance, and subscription manifest..."
-    workflow_phase satellite _full_demo_satellite_build || {
+    echo "▸ Creating or refreshing the required Satellite subscription manifest..."
+    satellite_manifest=$(workflow_phase satellite-manifest _full_demo_prepare_satellite_manifest) || {
+      echo "ERROR: Satellite manifest preparation failed; the Satellite VM was not changed." >&2
+      return 1
+    }
+    echo ""
+    echo "▸ Reconciling Satellite installation and importing the prepared subscription manifest..."
+    workflow_phase satellite _full_demo_satellite_build "$satellite_manifest" || {
       echo "ERROR: Satellite Build and Configure failed" >&2
       return 1
     }

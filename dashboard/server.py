@@ -38,6 +38,9 @@ MAX_MAIL_BYTES = 1024 * 1024
 MAX_MAIL_TEXT_BYTES = 12000
 MAX_BLUEPRINT_BYTES = 128 * 1024
 MAX_WORKFLOW_JOURNAL_BYTES = 128 * 1024
+MAX_DASHBOARD_LOG_BYTES = 96 * 1024
+MAX_DASHBOARD_LOG_LINES = 160
+MAX_LOG_RECORDS = 400
 OPERATION_TIMEOUT_SECONDS = 3600
 TERMINAL_IDLE_SECONDS = 300
 # aap-demo status --json takes ~30s against a settling MicroShift cluster. A
@@ -45,6 +48,7 @@ TERMINAL_IDLE_SECONDS = 300
 # queue behind the in-flight one, so the UI sits on a stale/empty payload.
 INVENTORY_CACHE_TTL_SECONDS = 30
 VAULT_HELPER_TIMEOUT_SECONDS = 30
+WORKFLOW_TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 
 # These are intentionally plan-only profiles.  Values that identify an owner
 # are accepted only while writing the local file and are never returned by the
@@ -429,9 +433,9 @@ def environment_blueprints() -> list[dict[str, Any]]:
 def workflow_summary() -> dict[str, Any] | None:
     """Return a minimal, non-secret view of the newest local workflow journal.
 
-    Journals are written by the CLI.  Their environment, warnings, and any
-    future diagnostic fields stay local; the browser receives only validated
-    workflow/phase names, state, and timestamps needed for progress display.
+    Journals are written by the CLI.  Their environment, warnings, and command
+    output stay local; the browser receives only validated workflow/phase names,
+    state, and timestamps needed for progress and failure triage.
     """
     root = Path(os.environ.get("AAP_DEMO_DIR", Path.home() / ".aap-demo")) / "workflow-journals"
     if not root.is_dir() or root.is_symlink():
@@ -462,15 +466,15 @@ def workflow_summary() -> dict[str, Any] | None:
             phase_status = phase.get("status")
             if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9-]{1,64}", name):
                 return None
-            if phase_status not in {"running", "succeeded", "failed"}:
+            if phase_status not in {"running", "succeeded", "failed", "deferred"}:
                 return None
             safe_phases.append({"name": name, "status": phase_status})
         active = next((phase for phase in reversed(safe_phases) if phase["status"] == "running"), None)
+        failed_phase = next((phase["name"] for phase in reversed(safe_phases)
+                             if phase["status"] == "failed"), None)
         recovered_phase = None
         if status == "failed":
             recoveries = document.get("recoveries")
-            failed_phase = next((phase["name"] for phase in reversed(safe_phases)
-                                 if phase["status"] == "failed"), None)
             if isinstance(recoveries, list) and failed_phase:
                 for recovery in reversed(recoveries):
                     if (
@@ -484,13 +488,25 @@ def workflow_summary() -> dict[str, Any] | None:
         result = {
             "workflow": workflow,
             "status": "recovered" if recovered_phase else status,
-            "started": document.get("started") if isinstance(document.get("started"), str) else None,
-            "finished": document.get("finished") if isinstance(document.get("finished"), str) else None,
+            "started": document.get("started") if isinstance(document.get("started"), str)
+            and WORKFLOW_TIMESTAMP.fullmatch(document["started"]) else None,
+            "finished": document.get("finished") if isinstance(document.get("finished"), str)
+            and WORKFLOW_TIMESTAMP.fullmatch(document["finished"]) else None,
             "current_phase": active,
             "completed_phases": sum(phase["status"] == "succeeded" for phase in safe_phases)
             + (1 if recovered_phase else 0),
             "total_phases": len(safe_phases),
         }
+        warnings = document.get("warnings")
+        if isinstance(warnings, list) and len(warnings) <= 100:
+            warning_types = [warning.get("type") for warning in warnings
+                             if isinstance(warning, dict)
+                             and warning.get("type") in {"warning", "improvement", "capacity-deferred"}]
+            if warning_types:
+                result["warning_count"] = len(warning_types)
+                result["warning_types"] = sorted(set(warning_types))
+        if failed_phase and status == "failed":
+            result["failed_phase"] = failed_phase
         if recovered_phase:
             result["recovered_phase"] = recovered_phase
         process = document.get("process")
@@ -632,12 +648,33 @@ def redact_output(output: str) -> str:
         (re.compile(r"(?i)(authorization:\s*bearer\s+)\S+"), r"\1******"),
         (re.compile(r"(?i)(password\s*[:=]\s*)\S+"), r"\1******"),
         (re.compile(r"(?i)(token\s*[:=]\s*)\S+"), r"\1******"),
+        (re.compile(r"(?i)(api[ _-]?key\s*[:=]\s*)\S+"), r"\1******"),
+        (re.compile(r"(?i)(client[ _-]?secret\s*[:=]\s*)\S+"), r"\1******"),
+        (re.compile(r"(?i)(pull[ _-]?secret\s*[:=]\s*)\S+"), r"\1******"),
+        (re.compile(r"(?i)(private[ _-]?key\s*[:=]\s*)\S+"), r"\1******"),
+        (re.compile(r"(?i)(https?://[^\s:/@]+:)[^\s@]+@"), r"\1******@"),
         (re.compile(r"(?i)(admin\s*/\s*)\S+"), r"\1******"),
     ]
     redacted = output
     for pattern, replacement in patterns:
         redacted = pattern.sub(replacement, redacted)
     return redacted[-12000:]
+
+
+def log_severity(message: str) -> str:
+    """Classify a redacted diagnostic line for the local dashboard log view."""
+    normalized = message.lower()
+    if re.search(r"\b(fatal|critical|panic|failure|failed)\b", normalized):
+        return "failure"
+    if re.search(r"\b(error|exception|traceback)\b", normalized):
+        return "error"
+    if re.search(r"\b(warn|warning|degraded|attention|blocked|pending)\b", normalized):
+        return "warning"
+    return "info"
+
+
+def dashboard_log_path() -> Path:
+    return Path(os.environ.get("AAP_DEMO_DIR", Path.home() / ".aap-demo")) / "dashboard.log"
 
 
 @dataclass
@@ -827,31 +864,43 @@ class DashboardApp:
             temporary.unlink(missing_ok=True)
         return {"configured": True, "capture_enabled": capture_enabled}
 
+    @staticmethod
+    def _mail_subject(parsed: email.message.Message) -> str:
+        subject = redact_output(str(parsed.get("Subject", ""))).strip()
+        return subject[:200] or "AAP Demo project notification"
+
+    @staticmethod
+    def _mail_message_id(message_id: str) -> bool:
+        return re.fullmatch(r"[0-9]{8}T[0-9]{6}Z(?:-[a-f0-9]{8})?", message_id) is not None
+
     def mail_payload(self) -> dict[str, list[dict[str, str]]]:
         outbox = self._reports_root() / "outbox"
         if not outbox.is_dir():
             return {"messages": []}
         messages = []
         for path in sorted(outbox.glob("*.eml"), reverse=True)[:50]:
-            if not re.fullmatch(r"[0-9]{8}T[0-9]{6}Z\.eml", path.name):
+            if not self._mail_message_id(path.stem) or path.is_symlink():
                 continue
             try:
                 if path.stat().st_size > MAX_MAIL_BYTES:
                     continue
+                parsed = email.message_from_bytes(path.read_bytes(), policy=policy.default)
                 messages.append({
                     "id": path.stem,
-                    "subject": "AAP Demo weekly health report",
-                    "created": path.stem.replace("T", " ").removesuffix("Z") + " UTC",
+                    "subject": self._mail_subject(parsed),
+                    "created": path.stem[:15].replace("T", " ") + " UTC",
                 })
-            except OSError:
+            except (OSError, UnicodeError):
                 continue
         return {"messages": messages}
 
     def mail_message(self, message_id: str) -> dict[str, str]:
-        if not re.fullmatch(r"[0-9]{8}T[0-9]{6}Z", message_id):
+        if not self._mail_message_id(message_id):
             raise ValueError("Invalid local mail message ID")
         path = self._reports_root() / "outbox" / f"{message_id}.eml"
         try:
+            if path.is_symlink():
+                raise ValueError("message is not a regular local file")
             raw = path.read_bytes()
             if len(raw) > MAX_MAIL_BYTES:
                 raise ValueError("message is too large")
@@ -862,7 +911,7 @@ class DashboardApp:
                 raise ValueError("message has no text body")
             return {
                 "id": message_id,
-                "subject": "AAP Demo weekly health report",
+                "subject": self._mail_subject(parsed),
                 "text": redact_output(text)[:MAX_MAIL_TEXT_BYTES],
             }
         except (OSError, ValueError, UnicodeError) as error:
@@ -1047,6 +1096,218 @@ class DashboardApp:
             "environment_blueprints": environment_blueprints(),
             "environment_blueprint_profiles": environment_blueprint_profiles(),
             "workflow": workflow_summary(),
+        }
+
+    @staticmethod
+    def _log_record(
+        source: str, message: str, severity: str | None = None, *, guidance: str | None = None,
+        node: str | None = None,
+    ) -> dict[str, str]:
+        safe_message = redact_output(message).strip()[-1600:]
+        safe_source = redact_output(source).strip()[:120] or "Local dashboard"
+        safe_node = redact_output(node or platform.node()).strip()[:120] or "Local dashboard host"
+        resolved_severity = severity or log_severity(safe_message)
+        record = {
+            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "source": safe_source,
+            "node": safe_node,
+            "severity": resolved_severity,
+            "message": safe_message or "No detail provided.",
+        }
+        if resolved_severity in {"error", "failure"}:
+            record["guidance"] = redact_output(guidance or (
+                "Review the source, timestamp, and message above. Run `aap-demo status --json` "
+                "to collect the current local state before retrying."
+            )).strip()[:600]
+            record["report_guidance"] = (
+                "For a GitHub issue, include this source, timestamp, severity, redacted message, "
+                "the output of `aap-demo version`, and the relevant redacted `aap-demo status --json` evidence. "
+                "Never include passwords, tokens, pull secrets, private keys, or organization-specific URLs."
+            )
+        return record
+
+    def _dashboard_log_records(self) -> list[dict[str, str]]:
+        """Read only the bounded, local dashboard process log without following links."""
+        path = dashboard_log_path()
+        if path.is_symlink():
+            return [self._log_record("Dashboard server", "Dashboard log is a symlink and was not read.", "warning")]
+        try:
+            with path.open("rb") as stream:
+                stream.seek(0, os.SEEK_END)
+                size = stream.tell()
+                stream.seek(max(0, size - MAX_DASHBOARD_LOG_BYTES))
+                text = stream.read().decode("utf-8", errors="replace")
+        except FileNotFoundError:
+            return [self._log_record("Dashboard server", "No background dashboard log has been created yet.", "info")]
+        except OSError as error:
+            return [self._log_record("Dashboard server", f"Could not read the local dashboard log: {error}", "warning")]
+        return [
+            self._log_record("Dashboard server", line)
+            for line in text.splitlines()[-MAX_DASHBOARD_LOG_LINES:]
+            if line.strip()
+        ]
+
+    def logs_payload(self) -> dict[str, Any]:
+        """Return bounded, redacted diagnostics from the local dashboard's known systems.
+
+        This deliberately summarizes the status collector rather than reading arbitrary
+        host or external-service logs. Native AAP, AO, Satellite, and provider consoles
+        remain the authority for their detailed logs.
+        """
+        records = [self._log_record("Dashboard server", f"Dashboard process {os.getpid()} is running locally.", "info")]
+        operation = self.operation.snapshot()
+        if operation["status"] != "idle":
+            operation_source = f"Operation: {operation.get('addon') or 'unknown'}"
+            operation_severity = "failure" if operation["status"] == "failed" else "info"
+            records.append(self._log_record(
+                operation_source,
+                f"{operation.get('action') or 'operation'} is {operation['status']}: {operation.get('message') or 'no detail'}",
+                operation_severity,
+            ))
+            for line in str(operation.get("output") or "").splitlines()[-80:]:
+                if line.strip():
+                    records.append(self._log_record(operation_source, line))
+
+        try:
+            payload = self.status_payload()
+            inventory = payload["inventory"]
+            workflow = payload.get("workflow")
+            if workflow:
+                workflow_status = str(workflow.get("status", "unknown"))
+                workflow_severity = (
+                    "failure" if workflow_status == "failed"
+                    else "warning" if workflow.get("stale") is True
+                    else "info"
+                )
+                workflow_name = str(workflow.get("workflow", "unknown"))
+                observed = workflow.get("total_phases")
+                planned = workflow.get("planned_total")
+                completed = workflow.get("completed_phases")
+                expected = planned if isinstance(planned, int) else observed
+                progress = (
+                    f" Progress: {completed}/{expected} planned phases completed."
+                    if isinstance(completed, int) and isinstance(expected, int) and expected > 0
+                    else ""
+                )
+                records.append(self._log_record(
+                    "Workflow journal",
+                    f"Latest local workflow {workflow_name} is {workflow_status}.{progress}",
+                    workflow_severity,
+                ))
+                if "capacity-deferred" in workflow.get("warning_types", []):
+                    records.append(self._log_record(
+                        "Product Demos capacity",
+                        "Product Demos was deferred because schedulable CPU was insufficient. The remaining workflow continued; review Project notifications before retrying Product Demos.",
+                        "warning",
+                    ))
+                if workflow_status == "failed":
+                    failed_phase = workflow.get("failed_phase")
+                    if isinstance(failed_phase, str):
+                        records.append(self._log_record(
+                            "Workflow phase",
+                            f"Phase {failed_phase} failed in workflow {workflow_name}.",
+                            "failure",
+                        ))
+                    else:
+                        records.append(self._log_record(
+                            "Workflow phase",
+                            "The workflow failed before a failed phase could be recorded.",
+                            "failure",
+                        ))
+                    started = workflow.get("started")
+                    finished = workflow.get("finished")
+                    timing = []
+                    if isinstance(started, str):
+                        timing.append(f"started {started}")
+                    if isinstance(finished, str):
+                        timing.append(f"finished {finished}")
+                    if timing:
+                        records.append(self._log_record(
+                            "Workflow timing",
+                            f"Workflow {workflow_name} {'; '.join(timing)}.",
+                            "failure",
+                        ))
+                    records.append(self._log_record(
+                        "Workflow guidance",
+                        "The journal intentionally records phase-level evidence only; inspect the local terminal output for the command-specific cause before an explicit retry.",
+                        "failure",
+                        guidance=(
+                            "Review the failed phase and its terminal output, then run `aap-demo status --json`. "
+                            "Retry only the approved targeted phase after confirming its prerequisites."
+                        ),
+                    ))
+            cluster = inventory.get("cluster", {})
+            cluster_state = str(cluster.get("state", "unknown"))
+            records.append(self._log_record(
+                "Local cluster",
+                f"Cluster state is {cluster_state}.",
+                "info" if cluster_state == "running" else "warning",
+            ))
+            for addon in payload["addons"]:
+                addon_state_value = str(addon.get("state", "unknown"))
+                if addon_state_value in {"degraded", "unknown"}:
+                    severity = "warning"
+                else:
+                    severity = "info"
+                records.append(self._log_record(
+                    f"Add-on: {addon.get('name') or addon.get('id') or 'unknown'}",
+                    f"State: {addon_state_value}. {'Configured.' if addon.get('enabled') else 'Not configured.'}",
+                    severity,
+                ))
+            for pod in inventory.get("pods", [])[:160]:
+                phase = str(pod.get("phase", "unknown"))
+                ready = pod.get("ready_containers")
+                total = pod.get("total_containers")
+                if phase in {"Failed", "Unknown"}:
+                    severity = "error"
+                elif phase != "Running" or ready != total:
+                    severity = "warning"
+                else:
+                    severity = "info"
+                records.append(self._log_record(
+                    f"Workload: {pod.get('namespace', 'unknown')}/{pod.get('name', 'unknown')}",
+                    f"Phase: {phase}; containers ready: {ready}/{total}.",
+                    severity,
+                    node=str(pod.get("node") or "Node not reported"),
+                ))
+            for namespace in inventory.get("namespaces", [])[:80]:
+                ready = namespace.get("ready") is True
+                records.append(self._log_record(
+                    f"Namespace: {namespace.get('name', 'unknown')}",
+                    f"{namespace.get('running_pods', 0)}/{namespace.get('total_pods', 0)} pods running.",
+                    "info" if ready else "warning",
+                ))
+            for route in inventory.get("routes", [])[:80]:
+                admitted = route.get("admitted") is True
+                records.append(self._log_record(
+                    f"Route: {route.get('namespace', 'unknown')}/{route.get('name', 'unknown')}",
+                    "Route is admitted." if admitted else "Route is pending admission.",
+                    "info" if admitted else "warning",
+                ))
+            for node in inventory.get("fleet", [])[:80]:
+                node_state = str(node.get("state", "unknown"))
+                records.append(self._log_record(
+                    f"Fleet: {node.get('hostname', node.get('index', 'unknown'))}",
+                    f"Node state: {node_state}.",
+                    "info" if node_state == "running" else "warning",
+                    node=str(node.get("hostname") or "Node not reported"),
+                ))
+            for node in inventory.get("fleet_v2", [])[:80]:
+                ready = node.get("ready") is True
+                records.append(self._log_record(
+                    f"Kubernetes Fleet: {node.get('namespace', 'unknown')}/{node.get('name', 'unknown')}",
+                    f"Node state: {node.get('state', 'unknown')}; {'ready' if ready else 'needs attention'}.",
+                    "info" if ready else "warning",
+                    node=str(node.get("node") or "Node not reported"),
+                ))
+        except Exception as error:
+            records.append(self._log_record("Status collector", f"Could not collect local status: {error}", "failure"))
+
+        records.extend(self._dashboard_log_records())
+        records = records[-MAX_LOG_RECORDS:]
+        return {
+            "records": list(reversed(records)),
+            "scope": "Redacted local dashboard, current operation, and aap-demo status evidence. External service logs stay in their native console.",
         }
 
     def dependent_addons(self, addon_id: str, inventory: dict[str, Any]) -> list[str]:
@@ -1375,6 +1636,8 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
                     self.json_response(HTTPStatus.NOT_FOUND, {"error": str(error)})
             elif path == "/api/operation":
                 self.json_response(HTTPStatus.OK, app.operation.snapshot())
+            elif path == "/api/logs":
+                self.json_response(HTTPStatus.OK, app.logs_payload())
             else:
                 self.send_error(HTTPStatus.NOT_FOUND)
 
@@ -1693,7 +1956,7 @@ def dashboard_health(port: int) -> dict[str, Any] | None:
 def launch_background(repo_root: Path, port: int, open_browser: bool) -> int:
     url = f"http://{HOST}:{port}"
     health = dashboard_health(port)
-    log_path = Path(os.environ.get("AAP_DEMO_DIR", Path.home() / ".aap-demo")) / "dashboard.log"
+    log_path = dashboard_log_path()
     started = False
     if health is not None:
         if health.get("repo_root") != str(repo_root):

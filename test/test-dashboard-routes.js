@@ -15,7 +15,7 @@ function element() {
     classList: {toggle() {}, add() {}, remove() {}},
   };
 }
-const viewPanels = ["overview", "demos", "howto", "readiness", "addons", "access", "mail"].map((name) => ({
+const viewPanels = ["overview", "demos", "howto", "readiness", "logs", "addons", "access", "mail"].map((name) => ({
   dataset: {viewPanel: name}, hidden: name !== "overview",
 }));
 const document = {
@@ -33,6 +33,7 @@ const document = {
 const context = vm.createContext({
   document,
   window: {addEventListener() {}},
+  URLSearchParams,
   fetch: () => new Promise(() => {}),
 });
 vm.runInContext(fs.readFileSync(path.join(__dirname, "../dashboard/static/app.js"), "utf8"), context);
@@ -85,16 +86,26 @@ assert.match(demoHtml, /Prepare managed local lab/);
 assert.match(demoHtml, /opens a demo PR for manual review and merge/);
 assert.doesNotMatch(demoHtml, /Admitted|data-launch/);
 context.selectView("demos");
-assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, false, true, true, true, true, true]);
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, false, true, true, true, true, true, true]);
 context.selectView("howto");
-assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, false, true, true, true, true]);
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, false, true, true, true, true, true]);
 context.renderWorkbooks();
 const workbookHtml = elements.get("#workbook-content").innerHTML;
 assert.match(elements.get("#workbook-menu").innerHTML, /1\. Demo system maps.*2\. Start here: verify the learning lab.*7\. RHEL Leapp.*8\. Windows operations.*9\. Windows recovery.*10\. Infrastructure template/s);
 assert.match(workbookHtml, /Line-by-line how to/);
 assert.match(workbookHtml, /Caveats and notes/);
 assert.match(workbookHtml, /encrypted Vault/);
+assert.match(workbookHtml, /Goal/);
+assert.match(workbookHtml, /Before you start/);
+assert.match(workbookHtml, /Success checkpoints/);
+assert.match(workbookHtml, /If you are blocked/);
+assert.match(workbookHtml, /Safe stop point/);
+assert.match(workbookHtml, /data-workbook-view="readiness"/);
 console.log("PASS: dashboard provides safe How To workbooks with ordered guidance and caveats");
+vm.runInContext('state.activeWorkbook = "rhel-leapp"; renderWorkbooks();', context);
+const leappWorkbookHtml = elements.get("#workbook-content").innerHTML;
+assert.match(leappWorkbookHtml, /protected Leapp report/);
+assert.match(leappWorkbookHtml, /data-workbook-view="patch-labs"/);
 vm.runInContext('state.activeWorkbook = "demo-maps"; renderWorkbooks();', context);
 const mapHtml = elements.get("#workbook-content").innerHTML;
 assert.match(mapHtml, /Lightwell CI\/CD simulation/);
@@ -108,13 +119,38 @@ assert.match(glossaryHtml, /What it does here/);
 assert.match(glossaryHtml, /Credential Vault/);
 console.log("PASS: dashboard provides demo connection maps and a plain-language glossary");
 context.selectView("readiness");
-assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, false, true, true, true]);
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, false, true, true, true, true]);
 context.selectView("untrusted-command");
-assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, false, true, true, true]);
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, false, true, true, true, true]);
+context.renderLogs({
+  scope: "Redacted local evidence only.",
+  records: [
+    {timestamp: "2026-12-04T00:00:00Z", source: "Cluster <fixture>", node: "worker-east-1", severity: "warning", message: "Pending workload"},
+    {timestamp: "2026-12-04T00:00:01Z", source: "Operation", severity: "error", message: "Error while checking"},
+    {timestamp: "2026-12-04T00:00:02Z", source: "Operation", severity: "failure", message: "Failed check"},
+  ],
+});
+const logsHtml = elements.get("#logs-list").innerHTML;
+assert.match(logsHtml, /log-entry warning/);
+assert.match(logsHtml, /log-entry error/);
+assert.match(logsHtml, /log-entry failure/);
+assert.match(logsHtml, /Cluster &lt;fixture&gt;/);
+assert.match(logsHtml, /Node: worker-east-1/);
+assert.match(logsHtml, /Report-ready evidence/);
+assert.match(logsHtml, /GitHub issue/);
+assert.match(elements.get("#logs-summary").innerHTML, /data-log-severity="warning"[^>]*>1 warning/);
+assert.match(elements.get("#logs-summary").innerHTML, /data-log-severity="error"[^>]*>1 error/);
+assert.match(elements.get("#logs-summary").innerHTML, /data-log-severity="failure"[^>]*>1 failure/);
+vm.runInContext('state.logs = {records: [{timestamp: "fixture", source: "Cluster", severity: "warning", message: "Pending"}, {timestamp: "fixture", source: "Operation", severity: "error", message: "Error"}]}; state.logSeverity = "warning"; renderLogs(state.logs);', context);
+assert.match(elements.get("#logs-list").innerHTML, /Pending/);
+assert.doesNotMatch(elements.get("#logs-list").innerHTML, /Error/);
+context.selectView("logs");
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, false, true, true, true]);
+console.log("PASS: dashboard renders redacted local diagnostics with distinct warning, error, and failure states");
 context.selectView("access");
-assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, true, false, true]);
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, true, true, false, true]);
 context.selectView("mail");
-assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, true, true, false]);
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, true, true, true, false]);
 context.renderWorkflow({workflow: "full-demo", status: "running", current_phase: {name: "setup-pah"}, completed_phases: 3, total_phases: 9, planned_total: 16, next_phases: ["product-demos", "satellite", "satellite-demo", "lightwell"]});
 assert.match(elements.get("#workflow-grid").innerHTML, /setup-pah/);
 assert.match(elements.get("#workflow-grid").innerHTML, /Satellite/);
@@ -129,6 +165,11 @@ context.renderWorkflow({workflow: "full-demo", status: "recovered", recovered_ph
 assert.equal(elements.get("#workflow-status").textContent, "recovered");
 assert.match(elements.get("#workflow-grid").innerHTML, /Recovered: satellite-demo/);
 assert.match(elements.get("#workflow-message").textContent, /targeted retry repaired/);
+context.renderWorkflow({workflow: "full-demo", status: "failed", failed_phase: "satellite-demo", finished: "2026-12-04T18:07:00Z", completed_phases: 3, total_phases: 9});
+assert.equal(elements.get("#workflow-status").textContent, "failure recorded");
+assert.match(elements.get("#workflow-message").textContent, /Open failure diagnostics/);
+assert.match(elements.get("#workflow-grid").innerHTML, /Failed phase/);
+assert.match(elements.get("#workflow-grid").innerHTML, /Satellite Demo/);
 context.renderReadiness({
   inventory: {cluster: {state: "running"}, addons: ["configured", "missing-dependency", "degraded"]},
   observation: {collector: "fixture status", collected_at: "2026-11-28T00:00:00Z", fresh: true},
@@ -170,7 +211,10 @@ assert.match(elements.get("#demo-content").innerHTML, /https:\/\/console\.redhat
 console.log("PASS: demo submenus, scoped buttons, escaping, and no implicit job launches");
 context.renderMail({messages: [{id: "20261125T010203Z", subject: "AAP <report>", created: "fixture"}]});
 assert.match(elements.get("#mail-list").innerHTML, /AAP &lt;report&gt;/);
-console.log("PASS: dashboard renders local captured mail as escaped text");
+context.renderMail({messages: []});
+assert.match(elements.get("#mail-list").innerHTML, /No project notifications/);
+assert.match(elements.get("#mail-content").textContent, /supported project notices/);
+console.log("PASS: dashboard renders local project notifications as escaped text");
 
 async function testSessionRecovery() {
   const calls = [];

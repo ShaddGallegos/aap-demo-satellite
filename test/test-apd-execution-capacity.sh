@@ -53,6 +53,18 @@ else
   exit 1
 fi
 
+if apd_execution_capacity_preflight >/dev/null 2>&1; then
+  echo "✗ apd_capacity_preflight_reports_shortfall_metadata" >&2
+  exit 1
+elif [ "$APD_EXECUTION_CAPACITY_NODE" = lab-node ] \
+  && [ "$APD_EXECUTION_CAPACITY_FREE_M" = 59 ] \
+  && [ "$APD_EXECUTION_CAPACITY_REQUIRED_M" = 250 ]; then
+  echo "✓ apd_capacity_preflight_reports_shortfall_metadata"
+else
+  echo "✗ apd_capacity_preflight_reports_shortfall_metadata" >&2
+  exit 1
+fi
+
 APD_EXECUTION_CPU_REQUEST_MILLICORES=invalid
 if output=$(apd_execution_capacity_preflight 2>&1); then
   echo "✗ apd_capacity_preflight_rejects_invalid_override" >&2
