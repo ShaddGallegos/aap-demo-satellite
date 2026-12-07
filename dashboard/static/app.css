@@ -1291,6 +1291,31 @@ h3 {
   margin-top: 32px;
 }
 
+.logs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+}
+
+.logs-live-status {
+  color: #3c3f42;
+  font-size: 0.875rem;
+}
+
+.button.danger {
+  border-color: #a30000;
+  color: #a30000;
+  background: #fff;
+}
+
+.button.danger:hover,
+.button.danger:focus-visible {
+  color: #fff;
+  background: #a30000;
+}
+
 .logs-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -1371,6 +1396,9 @@ h3 {
 }
 
 .log-severity {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   flex: 0 0 auto;
   padding: 3px 7px;
   border: 1px solid #0066cc;
@@ -1562,6 +1590,10 @@ footer {
   .logs-toolbar label,
   .logs-toolbar select {
     width: 100%;
+  }
+
+  .logs-actions {
+    justify-content: flex-start;
   }
 
   .logs-summary {

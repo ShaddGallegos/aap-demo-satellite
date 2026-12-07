@@ -196,11 +196,16 @@
               <h2 id="logs-heading">Logs</h2>
               <p id="logs-scope" class="muted">Loading redacted local diagnostic evidence…</p>
             </div>
-            <button id="logs-refresh" class="button secondary" type="button">Refresh logs</button>
+            <div class="logs-actions">
+              <span id="logs-live-status" class="logs-live-status" role="status">Live updates every 5 seconds</span>
+              <button id="logs-refresh" class="button secondary" type="button">Refresh now</button>
+              <button id="logs-clear" class="button danger" type="button">Clear dashboard log</button>
+            </div>
           </div>
           <div class="logs-toolbar" aria-label="Log filters">
             <label>Source<select id="logs-source-filter"><option value="all">All sources</option></select></label>
             <label>Severity<select id="logs-severity-filter"><option value="all">All severities</option><option value="warning">Warning</option><option value="error">Error</option><option value="failure">Failure</option><option value="info">Info</option></select></label>
+            <label>Sort<select id="logs-sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="severity">Severity: failure first</option><option value="source">Source: A to Z</option></select></label>
           </div>
           <p id="logs-summary" class="logs-summary" role="status">No log evidence loaded.</p>
           <div id="logs-list" class="logs-list" aria-live="polite"></div>

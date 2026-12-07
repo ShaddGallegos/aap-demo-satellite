@@ -17,6 +17,7 @@ const state = {
   logs: {records: [], scope: ""},
   logSource: "all",
   logSeverity: "all",
+  logSort: "newest",
   mail: {messages: []},
   selectedMail: null,
   blueprintDraft: null,
@@ -57,10 +58,13 @@ const elements = {
   environmentOs: document.querySelector("#environment-os"),
   lastUpdated: document.querySelector("#last-updated"),
   logsList: document.querySelector("#logs-list"),
+  logsClear: document.querySelector("#logs-clear"),
+  logsLiveStatus: document.querySelector("#logs-live-status"),
   logsRefresh: document.querySelector("#logs-refresh"),
   logsScope: document.querySelector("#logs-scope"),
   logsSeverityFilter: document.querySelector("#logs-severity-filter"),
   logsSourceFilter: document.querySelector("#logs-source-filter"),
+  logsSort: document.querySelector("#logs-sort"),
   logsSummary: document.querySelector("#logs-summary"),
   mailContent: document.querySelector("#mail-content"),
   mailList: document.querySelector("#mail-list"),
@@ -775,6 +779,22 @@ function logSeverityClass(severity) {
   return ["info", "warning", "error", "failure"].includes(severity) ? severity : "info";
 }
 
+function sortLogRecords(records) {
+  const severityRank = {failure: 0, error: 1, warning: 2, info: 3};
+  return [...records].sort((left, right) => {
+    if (state.logSort === "severity") {
+      return (severityRank[logSeverityClass(left.severity)] - severityRank[logSeverityClass(right.severity)])
+        || String(right.timestamp || "").localeCompare(String(left.timestamp || ""));
+    }
+    if (state.logSort === "source") {
+      return String(left.source || "").localeCompare(String(right.source || ""))
+        || String(right.timestamp || "").localeCompare(String(left.timestamp || ""));
+    }
+    const chronological = String(left.timestamp || "").localeCompare(String(right.timestamp || ""));
+    return state.logSort === "oldest" ? chronological : -chronological;
+  });
+}
+
 function logTriage(record, severity) {
   if (!["error", "failure"].includes(severity)) return "";
   const guidance = record.guidance || "Review the source, timestamp, and message above. Run aap-demo status --json to collect current local state before retrying.";
@@ -790,10 +810,11 @@ function renderLogs(payload) {
   elements.logsSourceFilter.innerHTML = `<option value="all">All sources</option>${sources.map((source) => `<option value="${escapeHtml(source)}">${escapeHtml(source)}</option>`).join("")}`;
   elements.logsSourceFilter.value = state.logSource;
   elements.logsSeverityFilter.value = state.logSeverity;
-  const visible = records.filter((record) =>
+  elements.logsSort.value = state.logSort;
+  const visible = sortLogRecords(records.filter((record) =>
     (state.logSource === "all" || record.source === state.logSource) &&
     (state.logSeverity === "all" || record.severity === state.logSeverity),
-  );
+  ));
   const totals = ["warning", "error", "failure"].map((severity) => ({
     severity,
     count: records.filter((record) => record.severity === severity).length,
@@ -802,7 +823,8 @@ function renderLogs(payload) {
   elements.logsList.innerHTML = visible.length ? visible.map((record) => {
     const severity = logSeverityClass(record.severity);
     const node = record.node || "Local dashboard host";
-    return `<article class="log-entry ${severity}"><header><span class="log-severity ${severity}">${escapeHtml(logSeverityLabel(severity))}</span><span class="log-source">${escapeHtml(record.source || "Local dashboard")}</span><span class="log-node">Node: ${escapeHtml(node)}</span><time>${escapeHtml(record.timestamp || "Observed now")}</time></header><pre>${escapeHtml(record.message || "No detail provided.")}</pre>${logTriage(record, severity)}</article>`;
+    const symbol = {info: "i", warning: "!", error: "×", failure: "×"}[severity];
+    return `<article class="log-entry ${severity}"><header><span class="log-severity ${severity}"><span aria-hidden="true">${symbol}</span> ${escapeHtml(logSeverityLabel(severity))}</span><span class="log-source">${escapeHtml(record.source || "Local dashboard")}</span><span class="log-node">Node: ${escapeHtml(node)}</span><time>${escapeHtml(record.timestamp || "Observed now")}</time></header><pre>${escapeHtml(record.message || "No detail provided.")}</pre>${logTriage(record, severity)}</article>`;
   }).join("") : '<p class="empty-state">No log records match these filters.</p>';
   elements.logsSourceFilter.onchange = () => {
     state.logSource = elements.logsSourceFilter.value;
@@ -810,6 +832,10 @@ function renderLogs(payload) {
   };
   elements.logsSeverityFilter.onchange = () => {
     state.logSeverity = elements.logsSeverityFilter.value;
+    renderLogs(state.logs);
+  };
+  elements.logsSort.onchange = () => {
+    state.logSort = elements.logsSort.value;
     renderLogs(state.logs);
   };
   elements.logsSummary.querySelectorAll("button[data-log-severity]").forEach((button) => {
@@ -820,18 +846,38 @@ function renderLogs(payload) {
   });
 }
 
-async function refreshLogs() {
+async function refreshLogs(fresh = false) {
   if (state.logsRefreshing) return;
   state.logsRefreshing = true;
   elements.logsRefresh.disabled = true;
+  elements.logsLiveStatus.textContent = fresh ? "Refreshing current local evidence…" : "Live update in progress…";
   try {
-    state.logs = await api("/api/logs");
+    state.logs = await api(`/api/logs${fresh ? "?fresh=1" : ""}`);
     renderLogs(state.logs);
+    elements.logsLiveStatus.textContent = `Live updates every 5 seconds · updated ${new Date().toLocaleTimeString()}`;
   } catch (error) {
     showAlert(error.message);
+    elements.logsLiveStatus.textContent = "Live updates paused; use Refresh now to retry.";
   } finally {
     state.logsRefreshing = false;
     elements.logsRefresh.disabled = false;
+  }
+}
+
+async function clearDashboardLog() {
+  const confirmed = window.confirm(
+    "Clear the local dashboard process log? Workflow journals, current operation output, and AAP, Satellite, and cluster logs are not changed.",
+  );
+  if (!confirmed) return;
+  elements.logsClear.disabled = true;
+  try {
+    const result = await api("/api/logs/clear", {method: "POST", body: JSON.stringify({})});
+    await refreshLogs(true);
+    showAlert(`Cleared ${result.cleared_bytes || 0} byte(s) from the local dashboard log.`);
+  } catch (error) {
+    showAlert(error.message);
+  } finally {
+    elements.logsClear.disabled = false;
   }
 }
 
@@ -1477,7 +1523,8 @@ async function initialize() {
 
 elements.refreshButton.addEventListener("click", () => refresh(true));
 elements.restartButton.addEventListener("click", restartDashboard);
-elements.logsRefresh.addEventListener("click", refreshLogs);
+elements.logsRefresh.addEventListener("click", () => refreshLogs(true));
+elements.logsClear.addEventListener("click", clearDashboardLog);
 elements.workflowLogs.addEventListener("click", () => selectView("logs"));
 elements.operationDismiss.addEventListener("click", () => {
   const operation = state.payload?.operation;

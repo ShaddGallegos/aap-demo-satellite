@@ -838,6 +838,29 @@ class DashboardUnitTests(unittest.TestCase):
         for secret in ("dashboard-log-secret", "dashboard-password-secret", "operation-secret"):
             self.assertNotIn(secret, rendered)
 
+    def test_clear_dashboard_log_truncates_only_a_regular_local_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir, patch.dict(
+            os.environ, {"AAP_DEMO_DIR": temp_dir}
+        ):
+            log_path = Path(temp_dir) / "dashboard.log"
+            log_path.write_text("local dashboard history\n", encoding="utf-8")
+            app = dashboard.DashboardApp(REPO_ROOT, 0)
+            result = app.clear_dashboard_log()
+            self.assertEqual(result["cleared_bytes"], len("local dashboard history\n"))
+            self.assertEqual(log_path.read_text(encoding="utf-8"), "")
+
+    def test_clear_dashboard_log_refuses_a_symlink(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir, patch.dict(
+            os.environ, {"AAP_DEMO_DIR": temp_dir}
+        ):
+            outside = Path(temp_dir) / "outside.log"
+            outside.write_text("keep me\n", encoding="utf-8")
+            (Path(temp_dir) / "dashboard.log").symlink_to(outside)
+            app = dashboard.DashboardApp(REPO_ROOT, 0)
+            with self.assertRaises(RuntimeError):
+                app.clear_dashboard_log()
+            self.assertEqual(outside.read_text(encoding="utf-8"), "keep me\n")
+
     def test_failed_workflow_logs_include_report_ready_triage(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir, patch.dict(
             os.environ, {"AAP_DEMO_DIR": temp_dir}
@@ -1060,6 +1083,21 @@ class DashboardHttpTests(unittest.TestCase):
         self.assertIn("Redacted local dashboard", payload["scope"])
         self.assertTrue(payload["records"])
         self.assertTrue({"timestamp", "source", "severity", "message"} <= payload["records"][0].keys())
+        self.assertEqual(payload["live_refresh_seconds"], 5)
+
+    def test_clear_dashboard_log_requires_same_origin_session(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            log_path = Path(temp_dir) / "dashboard.log"
+            log_path.write_text("history\n", encoding="utf-8")
+            with patch.object(dashboard, "dashboard_log_path", return_value=log_path):
+                status, _ = self.request("/api/logs/clear", method="POST")
+                self.assertEqual(status, 403)
+                status, payload = self.request(
+                    "/api/logs/clear", method="POST", token=self.app.session_token, origin=self.base_url,
+                )
+            self.assertEqual(status, 200)
+            self.assertEqual(payload["cleared_bytes"], len("history\n"))
+            self.assertEqual(log_path.read_text(encoding="utf-8"), "")
 
     def test_fresh_status_requests_bypass_the_inventory_cache(self) -> None:
         calls: list[bool] = []

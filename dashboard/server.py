@@ -15,6 +15,7 @@ import re
 import secrets
 import select
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -1226,7 +1227,34 @@ class DashboardApp:
             if line.strip()
         ]
 
-    def logs_payload(self) -> dict[str, Any]:
+    def clear_dashboard_log(self) -> dict[str, int]:
+        """Truncate only the regular local dashboard process log.
+
+        Workflow journals, current operation evidence, cluster resources, and
+        external service logs deliberately remain untouched. The descriptor is
+        opened without following a symlink and verified before truncation.
+        """
+        path = dashboard_log_path()
+        flags = os.O_WRONLY
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        try:
+            descriptor = os.open(path, flags)
+        except FileNotFoundError:
+            return {"cleared_bytes": 0}
+        except OSError as error:
+            raise RuntimeError(f"Cannot clear the local dashboard log: {error}") from error
+        try:
+            metadata = os.fstat(descriptor)
+            if not stat.S_ISREG(metadata.st_mode):
+                raise RuntimeError("Refusing to clear a dashboard log that is not a regular file")
+            cleared_bytes = metadata.st_size
+            os.ftruncate(descriptor, 0)
+        finally:
+            os.close(descriptor)
+        return {"cleared_bytes": cleared_bytes}
+
+    def logs_payload(self, *, fresh: bool = False) -> dict[str, Any]:
         """Return bounded, redacted diagnostics from the local dashboard's known systems.
 
         This deliberately summarizes the status collector rather than reading arbitrary
@@ -1248,7 +1276,7 @@ class DashboardApp:
                     records.append(self._log_record(operation_source, line))
 
         try:
-            payload = self.status_payload()
+            payload = self.status_payload(fresh=fresh)
             inventory = payload["inventory"]
             workflow = payload.get("workflow")
             if workflow:
@@ -1416,6 +1444,7 @@ class DashboardApp:
         return {
             "records": list(reversed(records)),
             "scope": "Redacted local dashboard, current operation, and aap-demo status evidence. External service logs stay in their native console.",
+            "live_refresh_seconds": 5,
         }
 
     def dependent_addons(self, addon_id: str, inventory: dict[str, Any]) -> list[str]:
@@ -1745,7 +1774,8 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
             elif path == "/api/operation":
                 self.json_response(HTTPStatus.OK, app.operation.snapshot())
             elif path == "/api/logs":
-                self.json_response(HTTPStatus.OK, app.logs_payload())
+                fresh = parse_qs(request_url.query).get("fresh") == ["1"]
+                self.json_response(HTTPStatus.OK, app.logs_payload(fresh=fresh))
             else:
                 self.send_error(HTTPStatus.NOT_FOUND)
 
@@ -1785,6 +1815,13 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
                     self.json_response(HTTPStatus.BAD_REQUEST, {"error": str(error)})
                 except OSError:
                     self.json_response(HTTPStatus.CONFLICT, {"error": "Cannot save report preferences"})
+                return
+
+            if urlparse(self.path).path == "/api/logs/clear":
+                try:
+                    self.json_response(HTTPStatus.OK, app.clear_dashboard_log())
+                except RuntimeError as error:
+                    self.json_response(HTTPStatus.CONFLICT, {"error": str(error)})
                 return
 
             if urlparse(self.path).path == "/api/environment-blueprints":
