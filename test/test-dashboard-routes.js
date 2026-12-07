@@ -170,6 +170,10 @@ assert.equal(elements.get("#workflow-status").textContent, "failure recorded");
 assert.match(elements.get("#workflow-message").textContent, /Open failure diagnostics/);
 assert.match(elements.get("#workflow-grid").innerHTML, /Failed phase/);
 assert.match(elements.get("#workflow-grid").innerHTML, /Satellite Demo/);
+context.renderWorkflow({workflow: "full-demo", status: "succeeded", completed_phases: 12, total_phases: 15, deferred_work: [{phase: "satellite-demo", title: "Satellite Demo", addon: "product-demo-satellite", action: "enable", action_label: "Retry Satellite Demo", remediation: "Wait for AAP to be ready."}, {phase: "lightwell", title: "Lightwell", addon: "lightwell", action: "prepare", action_label: "Retry Lightwell preparation", remediation: "Review the retained terminal boundary.", requires_confirmation: true}]});
+assert.match(elements.get("#deferred-work-list").innerHTML, /Retry Satellite Demo/);
+assert.match(elements.get("#deferred-work-list").innerHTML, /separate confirmation/);
+assert.match(elements.get("#workflow-message").textContent, /optional deferred phases/);
 context.renderReadiness({
   inventory: {cluster: {state: "running"}, addons: ["configured", "missing-dependency", "degraded"]},
   observation: {collector: "fixture status", collected_at: "2026-11-28T00:00:00Z", fresh: true},

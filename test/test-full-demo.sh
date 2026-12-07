@@ -146,6 +146,14 @@ _full_demo_satellite_build() {
   [ "${FAIL_SATELLITE_BUILD:-false}" != true ]
 }
 
+_full_demo_install_satellite_demo() {
+  if [ "${FAIL_SATELLITE_DEMO_STAGING:-false}" = true ]; then
+    FULL_DEMO_SATELLITE_DEMO_DEFERRED=true
+    return 75
+  fi
+  cmd_enable product-demo-satellite
+}
+
 _full_demo_apd_capacity_preflight() {
   APD_EXECUTION_CAPACITY_INSUFFICIENT=false
   if [ "${APD_CAPACITY_READY:-true}" = true ]; then
@@ -179,6 +187,10 @@ _full_demo_lightwell_preflight() {
 }
 
 _full_demo_lightwell_enable() {
+  if [ "${FAIL_LIGHTWELL_ENABLE:-false}" = true ]; then
+    FULL_DEMO_LIGHTWELL_DEFERRED=true
+    return 75
+  fi
   cmd_enable lightwell
 }
 
@@ -524,6 +536,21 @@ if QUIET=true "$AAP_DEMO_SH" status --lightwell >"$LOG_FILE.output" 2>&1; then
   exit 1
 fi
 grep -Fq -- '--lightwell is supported only by create' "$LOG_FILE.output"
+
+: >"$LOG_FILE"
+FULL_DEMO_LIGHTWELL=true FAIL_LIGHTWELL_ENABLE=true cmd_full_demo >"$LOG_FILE.output"
+grep -Fxq 'notification Lightwell deferred after provisioning retries' "$LOG_FILE"
+grep -Fxq system-info "$LOG_FILE"
+grep -Fxq dashboard "$LOG_FILE"
+if grep -Fq 'ERROR: Phase lightwell failed' "$LOG_FILE.output"; then
+  echo "FAIL: an exhausted Lightwell retry stopped full-demo" >&2
+  exit 1
+fi
+enable_block=$(sed -n '/^cmd_enable()/,/^cmd_wire()/p' "$AAP_DEMO_SH")
+if ! grep -Fq 'workflow_record_recovery full-demo lightwell' <<<"$enable_block"; then
+  echo "FAIL: a successful targeted Lightwell retry will not recover the full-demo journal" >&2
+  exit 1
+fi
 parser=$(sed -n '/^# Parse command line arguments$/,/^# Check for unprocessed pending flag$/p' "$AAP_DEMO_SH")
 while IFS='|' read -r args expected; do
   output=$(
@@ -582,6 +609,16 @@ FULL_DEMO_SATELLITE=true AAP_DEMO_FEATURE_CONSENT=satellite-manifest cmd_full_de
 grep -Fxq 'satellite manifest prepare consent=satellite-manifest' "$LOG_FILE"
 if grep -q '^safety batch .*satellite-manifest' "$LOG_FILE" || grep -q '^vault set ' "$LOG_FILE"; then
   echo "FAIL: temporary Satellite manifest consent was prompted for or persisted"
+  exit 1
+fi
+
+: >"$LOG_FILE"
+FULL_DEMO_SATELLITE=true AAP_DEMO_FEATURE_CONSENT=satellite-manifest \
+  FAIL_SATELLITE_DEMO_STAGING=true cmd_full_demo >"$LOG_FILE.output"
+grep -Fxq 'notification Satellite Demo deferred while AAP stages its project' "$LOG_FILE"
+grep -Fxq wire "$LOG_FILE"
+if grep -Fq 'ERROR: Phase satellite-demo failed' "$LOG_FILE.output"; then
+  echo "FAIL: an exhausted temporary Satellite Demo staging failure stopped full-demo" >&2
   exit 1
 fi
 

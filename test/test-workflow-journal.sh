@@ -45,6 +45,26 @@ grep -Fq $'\033[31mfailed\033[0m' "$TEST_DIR/error"
 workflow_record_recovery satellite maintenance
 jq -e '.status == "failed" and .recoveries == [{phase:"maintenance",status:"succeeded",completed:.recoveries[0].completed}]' "$failed" >/dev/null
 
+workflow_begin full-demo >"$TEST_DIR/output"
+deferred="$_WORKFLOW_JOURNAL"
+workflow_phase_defer_on_rc satellite-demo 75 satellite-demo-deferred \
+  'Satellite Demo staging is temporarily unavailable.' bash -c 'exit 75'
+workflow_finish >/dev/null
+jq -e '.status == "succeeded" and .phases[-1].status == "deferred" and
+  .warnings[-1].type == "satellite-demo-deferred" and
+  .diagnostics[-1] == {phase:"satellite-demo",severity:"warning",category:"satellite-demo-deferred",time:.diagnostics[-1].time}' "$deferred" >/dev/null
+workflow_record_recovery full-demo satellite-demo
+jq -e '.recoveries == [{phase:"satellite-demo",status:"succeeded",completed:.recoveries[0].completed}]' "$deferred" >/dev/null
+
+workflow_begin full-demo >"$TEST_DIR/output"
+lightwell_deferred="$_WORKFLOW_JOURNAL"
+workflow_phase_defer_on_rc lightwell 75 lightwell-deferred \
+  'Lightwell provisioning is temporarily unavailable.' bash -c 'exit 75'
+workflow_finish >/dev/null
+jq -e '.status == "succeeded" and .phases[-1].status == "deferred" and
+  .warnings[-1].type == "lightwell-deferred" and
+  .diagnostics[-1] == {phase:"lightwell",severity:"warning",category:"lightwell-deferred",time:.diagnostics[-1].time}' "$lightwell_deferred" >/dev/null
+
 (
   workflow_begin satellite >"$TEST_DIR/output"
   printf '%s' "$_WORKFLOW_JOURNAL" >"$TEST_DIR/interrupted-path"

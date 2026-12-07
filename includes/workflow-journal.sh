@@ -41,7 +41,7 @@ workflow_begin() {
   if ! jq -n --arg name "$name" --arg time "$(date -u +%FT%TZ)" \
     --arg environment "$environment" --arg pid "$$" \
     '{schema_version:2, workflow:$name, environment:$environment, started:$time,
-      process:{pid:($pid | tonumber), started:$time}, status:"running", phases:[], warnings:[]}' >"$_WORKFLOW_JOURNAL"; then
+      process:{pid:($pid | tonumber), started:$time}, status:"running", phases:[], warnings:[], diagnostics:[]}' >"$_WORKFLOW_JOURNAL"; then
     echo "ERROR: Cannot initialize workflow journal: $_WORKFLOW_JOURNAL" >&2
     return 1
   fi
@@ -81,12 +81,25 @@ workflow_warning() {
   local type="${1:-warning}" message
   shift || true
   message="$*"
-  case "$type" in warning | improvement | capacity-deferred) ;; *) return 2 ;; esac
+  case "$type" in warning | improvement | capacity-deferred | satellite-demo-deferred | lightwell-deferred) ;; *) return 2 ;; esac
   [ -n "$message" ] || return 2
   _workflow_write --arg type "$type" --arg message "$message" \
     --arg time "$(date -u +%FT%TZ)" \
     '.warnings += [{type:$type, message:$message, time:$time}]' || return 1
   printf '%s: %s\n' "${type^}" "$message" >&2
+}
+
+# Diagnostics deliberately record a bounded category and phase, never command
+# arguments or command output.  The dashboard maps these categories to safe,
+# actionable guidance without exposing credentials from the local terminal.
+workflow_phase_diagnostic() {
+  local name="$1" severity="$2" category="$3"
+  [[ "$name" =~ ^[a-z0-9-]{1,64}$ ]] || return 2
+  case "$severity" in warning | error | failure) ;; *) return 2 ;; esac
+  case "$category" in phase-failed | capacity-deferred | satellite-demo-deferred | lightwell-deferred) ;; *) return 2 ;; esac
+  _workflow_write --arg name "$name" --arg severity "$severity" --arg category "$category" \
+    --arg time "$(date -u +%FT%TZ)" \
+    '.diagnostics += [{phase:$name, severity:$severity, category:$category, time:$time}]'
 }
 
 workflow_phase_deferred() {
@@ -96,6 +109,7 @@ workflow_phase_deferred() {
   _workflow_write --arg name "$name" --arg time "$(date -u +%FT%TZ)" \
     '.phases += [{name:$name, started:$time, status:"deferred", finished:$time}]' || return 1
   workflow_warning capacity-deferred "$message" || return 1
+  workflow_phase_diagnostic "$name" warning capacity-deferred || return 1
   printf '  ↷ %s deferred: %s\n' "$name" "$message" >&2
 }
 
@@ -168,6 +182,8 @@ _workflow_spinner_stop() {
   fi
   if [ "$status" = succeeded ]; then
     printf '  ✓ %s completed in %s\n' "$name" "$(_workflow_phase_elapsed "$elapsed")" >&2
+  elif [ "$status" = deferred ]; then
+    printf '  ↷ %s deferred after %s\n' "$name" "$(_workflow_phase_elapsed "$elapsed")" >&2
   else
     printf '  ✗ %s failed after %s\n' "$name" "$(_workflow_phase_elapsed "$elapsed")" >&2
   fi
@@ -197,10 +213,57 @@ workflow_phase() {
     return 1
   fi
   if [ "$rc" -ne 0 ]; then
+    workflow_phase_diagnostic "$name" failure phase-failed || true
     echo "ERROR: Phase $name failed. Inspect its output and current state before retrying." >&2
     workflow_report >&2 || true
   fi
   return "$rc"
+}
+
+# Run a phase whose documented temporary exit status means the optional work
+# was deferred, not that the parent workflow failed. Required failures keep
+# the ordinary workflow_phase behavior above.
+workflow_phase_defer_on_rc() {
+  local name="$1" deferred_rc="$2" warning_type="$3" message="$4" rc=0 started status
+  shift 4
+  [[ "$name" =~ ^[a-z0-9-]{1,64}$ ]] || return 2
+  [[ "$deferred_rc" =~ ^[1-9][0-9]*$ ]] || return 2
+  [ -n "$message" ] || return 2
+  if ! _workflow_write --arg name "$name" --arg time "$(date -u +%FT%TZ)" \
+    '.phases += [{name:$name, started:$time, status:"running"}]'; then
+    echo "ERROR: Cannot record workflow phase start." >&2
+    return 1
+  fi
+  started=$SECONDS
+  printf '  ▸ %s in progress\n' "$name" >&2
+  _workflow_spinner_start "$name" "$started"
+  "$@" || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    status=succeeded
+  elif [ "$rc" -eq "$deferred_rc" ]; then
+    status=deferred
+  else
+    status=failed
+  fi
+  _workflow_spinner_stop "$name" "$started" "$status"
+  if ! _workflow_write --arg status "$status" --arg time "$(date -u +%FT%TZ)" \
+    '.phases[-1].status=$status | .phases[-1].finished=$time |
+     if $status == "failed" then .status="failed" | .finished=$time else . end'; then
+    echo "ERROR: Cannot record workflow phase result; inspect the environment before retrying." >&2
+    return 1
+  fi
+  if [ "$status" = deferred ]; then
+    workflow_warning "$warning_type" "$message" || return 1
+    workflow_phase_diagnostic "$name" warning "$warning_type" || return 1
+    printf '  ↷ %s deferred: %s\n' "$name" "$message" >&2
+    return 0
+  fi
+  if [ "$rc" -ne 0 ]; then
+    workflow_phase_diagnostic "$name" failure phase-failed || true
+    echo "ERROR: Phase $name failed. Inspect its output and current state before retrying." >&2
+    workflow_report >&2 || true
+    return "$rc"
+  fi
 }
 
 workflow_finish() {
@@ -223,13 +286,16 @@ workflow_record_recovery() {
   root="${AAP_DEMO_DIR:-$HOME/.aap-demo}/workflow-journals"
   [ -d "$root" ] && [ ! -L "$root" ] || return 0
 
-  # Recover the newest matching failed workflow only. Journal paths are never
-  # executed and are validated again by jq before their contents are changed.
+  # Recover the newest matching failed or deferred workflow phase only. Journal
+  # paths are never executed and are validated again by jq before their
+  # contents are changed. A deferred full-demo journal itself finishes
+  # successfully, so limiting this to failed journals leaves a completed
+  # targeted retry permanently displayed as deferred in the dashboard.
   while IFS= read -r candidate; do
     [ -f "$candidate" ] && [ ! -L "$candidate" ] || continue
     if jq -e --arg workflow "$workflow" --arg phase "$phase" '
-      .workflow == $workflow and .status == "failed"
-      and any(.phases[]?; .name == $phase and .status == "failed")
+      .workflow == $workflow
+      and any(.phases[]?; .name == $phase and (.status == "failed" or .status == "deferred"))
     ' "$candidate" >/dev/null 2>&1; then
       journal="$candidate"
       break

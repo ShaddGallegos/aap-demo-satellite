@@ -49,6 +49,46 @@ TERMINAL_IDLE_SECONDS = 300
 INVENTORY_CACHE_TTL_SECONDS = 30
 VAULT_HELPER_TIMEOUT_SECONDS = 30
 WORKFLOW_TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
+WORKFLOW_WARNING_TYPES = frozenset({
+    "warning", "improvement", "capacity-deferred", "satellite-demo-deferred", "lightwell-deferred",
+})
+WORKFLOW_DIAGNOSTICS: dict[str, dict[str, str]] = {
+    "phase-failed": {
+        "severity": "failure",
+        "title": "Workflow phase failed",
+        "summary": "The phase did not complete. Review its retained terminal output before retrying only that phase.",
+    },
+    "capacity-deferred": {
+        "severity": "warning",
+        "title": "Product Demos deferred",
+        "summary": "Product Demos needs more schedulable CPU. The remaining workflow continued; restore capacity before retrying.",
+    },
+    "satellite-demo-deferred": {
+        "severity": "warning",
+        "title": "Satellite Demo deferred",
+        "summary": "The managed AAP project could not be staged after automatic retries. Core Satellite setup remains available.",
+    },
+    "lightwell-deferred": {
+        "severity": "warning",
+        "title": "Lightwell deferred",
+        "summary": "Lightwell provisioning did not complete after bounded retries. The other independent workflow phases continued.",
+    },
+}
+DEFERRED_WORK: dict[str, dict[str, str | bool]] = {
+    "product-demos": {
+        "category": "capacity-deferred", "title": "Product Demos", "addon": "product-demos", "action": "enable",
+        "action_label": "Retry Product Demos", "remediation": "Restore schedulable CPU, then retry the optional demo content.",
+    },
+    "satellite-demo": {
+        "category": "satellite-demo-deferred", "title": "Satellite Demo", "addon": "product-demo-satellite", "action": "enable",
+        "action_label": "Retry Satellite Demo", "remediation": "Wait for AAP to be ready, then retry staging the optional demo content.",
+    },
+    "lightwell": {
+        "category": "lightwell-deferred", "title": "Lightwell", "addon": "lightwell", "action": "prepare",
+        "action_label": "Retry Lightwell preparation", "remediation": "Review the retained terminal boundary, then explicitly prepare the managed local lab again.",
+        "requires_confirmation": True,
+    },
+}
 
 # These are intentionally plan-only profiles.  Values that identify an owner
 # are accepted only while writing the local file and are never returned by the
@@ -472,19 +512,24 @@ def workflow_summary() -> dict[str, Any] | None:
         active = next((phase for phase in reversed(safe_phases) if phase["status"] == "running"), None)
         failed_phase = next((phase["name"] for phase in reversed(safe_phases)
                              if phase["status"] == "failed"), None)
-        recovered_phase = None
-        if status == "failed":
-            recoveries = document.get("recoveries")
-            if isinstance(recoveries, list) and failed_phase:
-                for recovery in reversed(recoveries):
-                    if (
-                        isinstance(recovery, dict)
-                        and recovery.get("phase") == failed_phase
-                        and recovery.get("status") == "succeeded"
-                        and isinstance(recovery.get("completed"), str)
-                    ):
-                        recovered_phase = failed_phase
-                        break
+        recoveries = document.get("recoveries")
+        recovered_phases = set()
+        if isinstance(recoveries, list) and len(recoveries) <= 100:
+            recorded_phases = {phase["name"] for phase in safe_phases}
+            for recovery in recoveries:
+                if (
+                    isinstance(recovery, dict)
+                    and recovery.get("phase") in recorded_phases
+                    and recovery.get("status") == "succeeded"
+                    and isinstance(recovery.get("completed"), str)
+                    and WORKFLOW_TIMESTAMP.fullmatch(recovery["completed"])
+                ):
+                    recovered_phases.add(recovery["phase"])
+        recovered_phase = failed_phase if status == "failed" and failed_phase in recovered_phases else None
+        recovered_deferred_phases = [
+            phase["name"] for phase in safe_phases
+            if phase["status"] == "deferred" and phase["name"] in recovered_phases
+        ]
         result = {
             "workflow": workflow,
             "status": "recovered" if recovered_phase else status,
@@ -498,17 +543,51 @@ def workflow_summary() -> dict[str, Any] | None:
             "total_phases": len(safe_phases),
         }
         warnings = document.get("warnings")
+        warning_types: list[str] = []
         if isinstance(warnings, list) and len(warnings) <= 100:
             warning_types = [warning.get("type") for warning in warnings
                              if isinstance(warning, dict)
-                             and warning.get("type") in {"warning", "improvement", "capacity-deferred"}]
+                             and warning.get("type") in WORKFLOW_WARNING_TYPES]
             if warning_types:
                 result["warning_count"] = len(warning_types)
                 result["warning_types"] = sorted(set(warning_types))
+        diagnostics = document.get("diagnostics")
+        safe_diagnostics = []
+        if isinstance(diagnostics, list) and len(diagnostics) <= 100:
+            for diagnostic in diagnostics:
+                if not isinstance(diagnostic, dict):
+                    continue
+                phase = diagnostic.get("phase")
+                category = diagnostic.get("category")
+                severity = diagnostic.get("severity")
+                if (
+                    isinstance(phase, str) and any(item["name"] == phase for item in safe_phases)
+                    and category in WORKFLOW_DIAGNOSTICS
+                    and severity == WORKFLOW_DIAGNOSTICS[category]["severity"]
+                ):
+                    safe_diagnostics.append({"phase": phase, "category": category, "severity": severity})
+        if safe_diagnostics:
+            result["diagnostics"] = safe_diagnostics[-20:]
+        deferred_work = []
+        for phase in safe_phases:
+            definition = DEFERRED_WORK.get(phase["name"])
+            if phase["status"] != "deferred" or phase["name"] in recovered_phases or definition is None:
+                continue
+            category = str(definition["category"])
+            if category not in warning_types and not any(
+                item["phase"] == phase["name"] and item["category"] == category
+                for item in safe_diagnostics
+            ):
+                continue
+            deferred_work.append({"phase": phase["name"], **definition})
+        if deferred_work:
+            result["deferred_work"] = deferred_work
         if failed_phase and status == "failed":
             result["failed_phase"] = failed_phase
         if recovered_phase:
             result["recovered_phase"] = recovered_phase
+        if recovered_deferred_phases:
+            result["recovered_deferred_phases"] = recovered_deferred_phases
         process = document.get("process")
         if status == "running" and isinstance(process, dict) and isinstance(process.get("pid"), int):
             try:
@@ -1194,12 +1273,41 @@ class DashboardApp:
                     f"Latest local workflow {workflow_name} is {workflow_status}.{progress}",
                     workflow_severity,
                 ))
-                if "capacity-deferred" in workflow.get("warning_types", []):
-                    records.append(self._log_record(
-                        "Product Demos capacity",
-                        "Product Demos was deferred because schedulable CPU was insufficient. The remaining workflow continued; review Project notifications before retrying Product Demos.",
-                        "warning",
-                    ))
+                deferred_work = workflow.get("deferred_work", [])
+                if isinstance(deferred_work, list):
+                    for work in deferred_work:
+                        if not isinstance(work, dict):
+                            continue
+                        title = work.get("title")
+                        remediation = work.get("remediation")
+                        if isinstance(title, str) and isinstance(remediation, str):
+                            records.append(self._log_record(
+                                title,
+                                f"{title} is deferred. {remediation}",
+                                "warning",
+                            ))
+                diagnostics = workflow.get("diagnostics", [])
+                if isinstance(diagnostics, list):
+                    for diagnostic in diagnostics:
+                        if not isinstance(diagnostic, dict):
+                            continue
+                        definition = WORKFLOW_DIAGNOSTICS.get(diagnostic.get("category"))
+                        phase = diagnostic.get("phase")
+                        if definition and isinstance(phase, str):
+                            records.append(self._log_record(
+                                definition["title"],
+                                f"{definition['summary']} Affected phase: {phase}.",
+                                definition["severity"],
+                            ))
+                recovered_deferred = workflow.get("recovered_deferred_phases", [])
+                if isinstance(recovered_deferred, list):
+                    for phase in recovered_deferred:
+                        if isinstance(phase, str) and phase in DEFERRED_WORK:
+                            records.append(self._log_record(
+                                "Workflow recovery",
+                                f"A targeted retry completed the previously deferred {DEFERRED_WORK[phase]['title']} phase.",
+                                "info",
+                            ))
                 if workflow_status == "failed":
                     failed_phase = workflow.get("failed_phase")
                     if isinstance(failed_phase, str):

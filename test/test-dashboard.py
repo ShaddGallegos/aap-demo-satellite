@@ -622,6 +622,72 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertEqual(result["recovered_phase"], "satellite-demo")
         self.assertEqual(result["completed_phases"], 2)
 
+    def test_workflow_summary_exposes_known_deferred_work_without_journal_messages(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, {"AAP_DEMO_DIR": directory}
+        ):
+            root = Path(directory) / "workflow-journals"
+            root.mkdir()
+            (root / "full-demo.abcdef").write_text(json.dumps({
+                "workflow": "full-demo", "status": "succeeded", "started": "2026-12-07T14:00:00Z",
+                "finished": "2026-12-07T14:10:00Z",
+                "phases": [
+                    {"name": "product-demos", "status": "deferred"},
+                    {"name": "satellite-demo", "status": "deferred"},
+                    {"name": "lightwell", "status": "deferred"},
+                ],
+                "warnings": [
+                    {"type": "capacity-deferred", "message": "token=must-not-be-exposed"},
+                    {"type": "satellite-demo-deferred", "message": "private controller detail"},
+                    {"type": "lightwell-deferred", "message": "private inventory detail"},
+                ],
+                "diagnostics": [
+                    {"phase": "product-demos", "severity": "warning", "category": "capacity-deferred"},
+                    {"phase": "satellite-demo", "severity": "warning", "category": "satellite-demo-deferred"},
+                    {"phase": "lightwell", "severity": "warning", "category": "lightwell-deferred"},
+                ],
+            }), encoding="utf-8")
+            result = dashboard.workflow_summary()
+            app = dashboard.DashboardApp(REPO_ROOT, 0)
+            app.inventory = fixture_inventory
+            logs = app.logs_payload()
+
+        self.assertEqual([item["phase"] for item in result["deferred_work"]],
+                         ["product-demos", "satellite-demo", "lightwell"])
+        self.assertEqual(result["deferred_work"][2]["action"], "prepare")
+        self.assertTrue(result["deferred_work"][2]["requires_confirmation"])
+        self.assertEqual(result["diagnostics"][0]["category"], "capacity-deferred")
+        rendered = json.dumps({"workflow": result, "logs": logs})
+        self.assertIn("Product Demos is deferred", rendered)
+        self.assertIn("Satellite Demo is deferred", rendered)
+        self.assertIn("Lightwell is deferred", rendered)
+        for private_value in ("must-not-be-exposed", "private controller detail", "private inventory detail"):
+            self.assertNotIn(private_value, rendered)
+
+    def test_workflow_summary_hides_deferred_work_after_targeted_recovery(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, {"AAP_DEMO_DIR": directory}
+        ):
+            root = Path(directory) / "workflow-journals"
+            root.mkdir()
+            (root / "full-demo.abcdef").write_text(json.dumps({
+                "workflow": "full-demo", "status": "succeeded", "started": "2026-12-07T14:00:00Z",
+                "phases": [
+                    {"name": "product-demos", "status": "deferred"},
+                    {"name": "satellite-demo", "status": "deferred"},
+                ],
+                "warnings": [
+                    {"type": "capacity-deferred"}, {"type": "satellite-demo-deferred"},
+                ],
+                "recoveries": [{
+                    "phase": "satellite-demo", "status": "succeeded", "completed": "2026-12-07T14:10:00Z",
+                }],
+            }), encoding="utf-8")
+            result = dashboard.workflow_summary()
+
+        self.assertEqual([item["phase"] for item in result["deferred_work"]], ["product-demos"])
+        self.assertEqual(result["recovered_deferred_phases"], ["satellite-demo"])
+
     def test_workflow_summary_uses_persisted_plan_and_marks_dead_owner_interrupted(self) -> None:
         with tempfile.TemporaryDirectory() as directory, patch.dict(
             os.environ, {"AAP_DEMO_DIR": directory}

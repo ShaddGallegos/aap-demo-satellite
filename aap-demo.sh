@@ -2184,6 +2184,38 @@ The remaining aap-demo workflow continued, including Satellite when requested. P
     || echo "WARNING: Could not capture the Product Demos capacity notice locally." >&2
 }
 
+_full_demo_install_satellite_demo() {
+  local attempts="${AAP_DEMO_SATELLITE_DEMO_RETRY_ATTEMPTS:-3}"
+  local delay="${AAP_DEMO_SATELLITE_DEMO_RETRY_SECONDS:-10}"
+  local attempt rc
+  case "$attempts" in '' | *[!0-9]* | 0 | [1-9][0-9][0-9]*)
+    _err "AAP_DEMO_SATELLITE_DEMO_RETRY_ATTEMPTS must be a whole number from 1 to 99."
+    return 1 ;;
+  esac
+  case "$delay" in '' | *[!0-9]*)
+    _err "AAP_DEMO_SATELLITE_DEMO_RETRY_SECONDS must be a whole number of seconds."
+    return 1 ;;
+  esac
+
+  FULL_DEMO_SATELLITE_DEMO_DEFERRED=false
+  for attempt in $(seq 1 "$attempts"); do
+    if cmd_enable product-demo-satellite; then
+      return 0
+    else
+      rc=$?
+    fi
+    # 75 is reserved by the Satellite demo add-on for a controller/SCM staging
+    # handoff that is safe to retry. Other errors remain required failures.
+    [ "$rc" -eq 75 ] || return "$rc"
+    if [ "$attempt" -lt "$attempts" ]; then
+      echo "  Waiting for AAP Satellite Demo staging (${attempt}/${attempts}); retrying in ${delay}s..." >&2
+      sleep "$delay"
+    fi
+  done
+  FULL_DEMO_SATELLITE_DEMO_DEFERRED=true
+  return 75
+}
+
 _full_demo_lightwell_preflight() {
   local configuration="${AAP_DEMO_LIGHTWELL_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/aap-demo/lightwell}/config.json"
 
@@ -2274,8 +2306,36 @@ _aap_demo_lightwell_ensure_application_node() {
 }
 
 _full_demo_lightwell_enable() {
-  _aap_demo_lightwell_ensure_application_node true || return 1
-  cmd_enable lightwell --prepare
+  local attempts="${AAP_DEMO_LIGHTWELL_RETRY_ATTEMPTS:-2}"
+  local delay="${AAP_DEMO_LIGHTWELL_RETRY_SECONDS:-15}"
+  local attempt rc
+  case "$attempts" in '' | *[!0-9]* | 0 | [1-9][0-9][0-9]*)
+    _err "AAP_DEMO_LIGHTWELL_RETRY_ATTEMPTS must be a whole number from 1 to 99."
+    return 1 ;;
+  esac
+  case "$delay" in '' | *[!0-9]*)
+    _err "AAP_DEMO_LIGHTWELL_RETRY_SECONDS must be a whole number of seconds."
+    return 1 ;;
+  esac
+
+  FULL_DEMO_LIGHTWELL_DEFERRED=false
+  for attempt in $(seq 1 "$attempts"); do
+    if _aap_demo_lightwell_ensure_application_node true \
+      && cmd_enable lightwell --prepare; then
+      return 0
+    else
+      rc=$?
+    fi
+    if [ "$attempt" -lt "$attempts" ]; then
+      echo "  Waiting for Lightwell provisioning (${attempt}/${attempts}); retrying in ${delay}s..." >&2
+      sleep "$delay"
+    fi
+  done
+  # Lightwell is optional content within the complete local demo. The command
+  # output has already identified its failing boundary; keep core recovery and
+  # the dashboard available while recording a visible deferred result.
+  FULL_DEMO_LIGHTWELL_DEFERRED=true
+  return 75
 }
 
 _full_demo_gitea_preflight() {
@@ -2686,12 +2746,28 @@ cmd_full_demo() {
     }
     echo ""
     echo "▸ Installing Satellite Demo content..."
-    workflow_phase satellite-demo cmd_enable product-demo-satellite || return 1
+    FULL_DEMO_SATELLITE_DEMO_DEFERRED=false
+    workflow_phase_defer_on_rc satellite-demo 75 satellite-demo-deferred \
+      "Satellite Demo content was deferred because its managed AAP project could not be staged after automatic retries. Core Satellite installation and the remaining full-demo phases continued; retry aap-demo enable product-demo-satellite when AAP is ready." \
+      _full_demo_install_satellite_demo || return 1
+    if [ "$FULL_DEMO_SATELLITE_DEMO_DEFERRED" = true ]; then
+      _reports_capture_notification "Satellite Demo deferred while AAP stages its project" \
+        "Satellite Demo content could not stage its managed AAP project after automatic retries. Satellite itself is ready and the remaining full-demo phases continued. Retry aap-demo enable product-demo-satellite after AAP is ready." >/dev/null \
+        || echo "WARNING: Could not capture the Satellite Demo staging notice locally." >&2
+    fi
   fi
 
   workflow_phase wiring cmd_wire || return 1
   if [ "${FULL_DEMO_LIGHTWELL:-false}" = true ]; then
-    workflow_phase lightwell _full_demo_lightwell_enable || return 1
+    FULL_DEMO_LIGHTWELL_DEFERRED=false
+    workflow_phase_defer_on_rc lightwell 75 lightwell-deferred \
+      "Lightwell was deferred after automatic provisioning retries. Core AAP, AO, Fleet, and Satellite remain available; review the Lightwell command output and Project notifications, then retry aap-demo enable lightwell --prepare." \
+      _full_demo_lightwell_enable || return 1
+    if [ "$FULL_DEMO_LIGHTWELL_DEFERRED" = true ]; then
+      _reports_capture_notification "Lightwell deferred after provisioning retries" \
+        "Lightwell did not complete after automatic retries. Core AAP, AO, Fleet, and Satellite remain available. Review the Lightwell command output, then retry aap-demo enable lightwell --prepare." >/dev/null \
+        || echo "WARNING: Could not capture the Lightwell provisioning notice locally." >&2
+    fi
   fi
   workflow_phase system-info aap_demo_generate_system_info redact || return 1
 
@@ -3792,23 +3868,37 @@ cmd_enable() {
   else
     export AAP_DEMO_WIRE_AFTER_DEPLOY=0
   fi
-  if ! bash "$addon_dir/deploy.sh" "$@"; then
+  local _addon_deploy_rc=0
+  if bash "$addon_dir/deploy.sh" "$@"; then
+    :
+  else
+    _addon_deploy_rc=$?
     # Do not leave a first-time failed deployment marked as enabled. Otherwise
     # dependency checks skip it on the next run even though setup is incomplete.
     if [ "$_skip_addon_save" != true ] && [ "$_addon_was_enabled" = false ]; then
       _addons_remove "$addon"
     fi
     unset AAP_DEMO_WIRE_AFTER_DEPLOY
-    return 1
+    return "$_addon_deploy_rc"
   fi
   unset AAP_DEMO_WIRE_AFTER_DEPLOY
   if [ "$_skip_addon_save" != true ]; then
     echo "  Saved to config: ADDONS=$(_addons_list | tr ' ' ',')"
   fi
-  if [ "$addon" = "product-demo-satellite" ]; then
-    workflow_record_recovery full-demo satellite-demo \
-      || echo "WARNING: Satellite demo succeeded but its historical recovery marker could not be recorded." >&2
-  fi
+  case "$addon" in
+    product-demos)
+      workflow_record_recovery full-demo product-demos \
+        || echo "WARNING: Product Demos succeeded but its historical recovery marker could not be recorded." >&2
+      ;;
+    product-demo-satellite)
+      workflow_record_recovery full-demo satellite-demo \
+        || echo "WARNING: Satellite demo succeeded but its historical recovery marker could not be recorded." >&2
+      ;;
+    lightwell)
+      workflow_record_recovery full-demo lightwell \
+        || echo "WARNING: Lightwell succeeded but its historical recovery marker could not be recorded." >&2
+      ;;
+  esac
   if [ "$addon" = "ao" ] || [ "$addon" = "lightwell" ] || [ "$addon" = gitea ]; then
     # Gitea is independent of CRC. AO performs wiring before provisioning AAP templates and
     # importing workflows. A second login here can fail when AO's initial

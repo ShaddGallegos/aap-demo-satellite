@@ -38,33 +38,40 @@ else
   exit 1
 fi
 
-# The upstream APD SCM project is indexed by AAP but does not retain a local
-# checkout on the controller task volume. All aap-demo-owned overlays must use
-# the bootstrap project, whose checkout is retained there.
-overlay_calls=()
-registered_calls=()
+# The managed Satellite overlay project may be momentarily unavailable while
+# AAP reconciles its SCM task. Staging retries that handoff and uses EX_TEMPFAIL
+# only after its bounded attempts are exhausted.
+stage_calls=0
 AAP_USERNAME="admin"
 AAP_PASSWORD="unused"
 AAP_API="https://example.invalid/api/controller/v2"
-APD_PROJECT_ID="27"
 apd_apd_org_id() { printf '2'; }
 curl() { printf '%s' '{"count":1,"results":[{"id":29}]}'; }
-apd_overlay_project_playbook() { overlay_calls+=("$1:$3"); }
-apd_register_project_playbooks() {
-  local project_id="$1"
-  shift
-  registered_calls+=("${project_id}:$*")
+apd_ensure_satellite_overlay_project() {
+  stage_calls=$((stage_calls + 1))
+  [ "$stage_calls" -ge 2 ]
 }
-apd_stage_satellite_lab_playbooks
+sleep() { :; }
+APD_SATELLITE_STAGE_ATTEMPTS=3 APD_SATELLITE_STAGE_RETRY_SECONDS=0 apd_stage_satellite_lab_playbooks
 if [ "$APD_SATELLITE_PROJECT_ID" = 29 ] \
-  && [ "${overlay_calls[*]}" = '27:install-satellite-lab.yml 27:setup-satellite-lab.yml 27:register-satellite-lab.yml' ] \
-  && [ "${registered_calls[*]}" = '27:install-satellite-lab.yml 27:setup-satellite-lab.yml register-satellite-lab.yml' ]; then
-  echo "PASS: local Satellite overlays use the retained bootstrap project"
+  && [ "$stage_calls" -eq 2 ]; then
+  echo "PASS: managed Satellite overlay staging retries a transient AAP handoff"
 else
-  echo "FAIL: local Satellite overlays must not depend on the transient upstream project checkout" >&2
+  echo "FAIL: Satellite overlay staging did not retry and resolve the managed project" >&2
   exit 1
 fi
-unset -f apd_apd_org_id apd_overlay_project_playbook apd_register_project_playbooks
+stage_calls=0
+apd_ensure_satellite_overlay_project() { stage_calls=$((stage_calls + 1)); return 1; }
+if APD_SATELLITE_STAGE_ATTEMPTS=3 APD_SATELLITE_STAGE_RETRY_SECONDS=0 apd_stage_satellite_lab_playbooks; then
+  echo "FAIL: Satellite overlay staging accepted exhausted retries" >&2
+  exit 1
+else
+  [ "$?" -eq 75 ] || {
+    echo "FAIL: Satellite overlay staging did not return its temporary-unavailable status" >&2
+    exit 1
+  }
+fi
+unset -f apd_apd_org_id apd_ensure_satellite_overlay_project sleep
 
 resolver_response=''
 curl() {
@@ -99,14 +106,14 @@ else
 fi
 
 configure_block=$(sed -n '/^apd_configure_satellite_lab_templates()/,/^apd_sync_satellite_lab_inventory()/p' "$satellite_lib")
-if grep -Fq -- '--argjson bootstrap "$APD_PROJECT_ID"' <<<"$configure_block" \
-  && grep -Fq '{project: $bootstrap, execution_environment: $ee, playbook: "setup-satellite-lab.yml"' <<<"$configure_block" \
-  && grep -Fq '{project: $bootstrap, execution_environment: $ee, playbook: "register-satellite-lab.yml"' <<<"$configure_block" \
+if grep -Fq -- '--argjson bootstrap "$APD_SATELLITE_OVERLAY_PROJECT_ID"' <<<"$configure_block" \
+  && grep -Fq 'playbook: "addons/product-demo-satellite/playbooks/setup-satellite-lab.yml"' <<<"$configure_block" \
+  && grep -Fq 'playbook: "addons/product-demo-satellite/playbooks/register-satellite-lab.yml"' <<<"$configure_block" \
   && grep -Fq '"SETUP | Satellite" | "LINUX | Register with Satellite")' <<<"$configure_block" \
-  && grep -Fq 'apd_satellite_template "$name" "$APD_PROJECT_ID" "$APD_SATELLITE_PROJECT_ID"' <<<"$configure_block"; then
-  echo "PASS: local Satellite templates prefer the retained bootstrap project"
+  && grep -Fq 'apd_satellite_template "$name" "$APD_SATELLITE_OVERLAY_PROJECT_ID" "$APD_SATELLITE_PROJECT_ID"' <<<"$configure_block"; then
+  echo "PASS: local Satellite templates use the managed overlay project"
 else
-  echo "FAIL: local Satellite templates must prefer the retained bootstrap project" >&2
+  echo "FAIL: local Satellite templates must use the managed overlay project" >&2
   exit 1
 fi
 

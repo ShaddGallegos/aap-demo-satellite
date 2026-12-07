@@ -36,6 +36,8 @@ const elements = {
   workflowPanel: document.querySelector("#workflow-panel"),
   workflowLogs: document.querySelector("#workflow-logs"),
   workflowStatus: document.querySelector("#workflow-status"),
+  deferredWorkPanel: document.querySelector("#deferred-work-panel"),
+  deferredWorkList: document.querySelector("#deferred-work-list"),
   addonGrid: document.querySelector("#addon-grid"),
   categoryFilter: document.querySelector("#category-filter"),
   demoMenu: document.querySelector("#demo-menu"),
@@ -358,6 +360,30 @@ function renderBlueprintBuilder(profiles) {
   });
 }
 
+function renderDeferredWork(workflow) {
+  const deferred = Array.isArray(workflow?.deferred_work) ? workflow.deferred_work : [];
+  elements.deferredWorkPanel.classList.toggle("hidden", !deferred.length);
+  if (!deferred.length) {
+    elements.deferredWorkList.innerHTML = "";
+    return;
+  }
+  elements.deferredWorkList.innerHTML = deferred.map((work) => {
+    const title = typeof work.title === "string" ? work.title : "Deferred work";
+    const phase = typeof work.phase === "string" ? work.phase : "unknown";
+    const remediation = typeof work.remediation === "string" ? work.remediation : "Review the local workflow journal before retrying.";
+    const actionLabel = typeof work.action_label === "string" ? work.action_label : "Retry";
+    const addon = typeof work.addon === "string" ? work.addon : "";
+    const action = typeof work.action === "string" ? work.action : "";
+    const confirmation = work.requires_confirmation === true
+      ? '<p class="deferred-work-consent">This retry requires a separate confirmation before it starts.</p>'
+      : "";
+    return `<article class="deferred-work-item"><div><h3>${escapeHtml(title)}</h3><p><strong>Phase:</strong> ${escapeHtml(phase)}</p><p>${escapeHtml(remediation)}</p>${confirmation}</div><button class="button secondary" type="button" data-deferred-addon="${escapeHtml(addon)}" data-deferred-action="${escapeHtml(action)}">${escapeHtml(actionLabel)}</button></article>`;
+  }).join("");
+  elements.deferredWorkList.querySelectorAll("button[data-deferred-addon]").forEach((button) => {
+    button.addEventListener("click", () => toggleAddon(button.dataset.deferredAddon, button.dataset.deferredAction));
+  });
+}
+
 function renderWorkflow(workflow) {
   if (!workflow) {
     elements.workflowPanel.classList.remove("hidden", "warning");
@@ -367,6 +393,7 @@ function renderWorkflow(workflow) {
     elements.workflowMessage.textContent =
       "No local aap-demo workflow journal has been recorded yet. Workflow progress appears here after a tracked create or recovery operation starts.";
     elements.workflowLogs.classList.add("hidden");
+    renderDeferredWork(null);
     return;
   }
   const interrupted = workflow.stale === true;
@@ -381,6 +408,9 @@ function renderWorkflow(workflow) {
   const milestones = nextPhases.filter((phase) => ["satellite", "satellite-demo", "lightwell"].includes(phase));
   const failedPhase = typeof workflow.failed_phase === "string" ? workflow.failed_phase : null;
   const failureRecordedAt = typeof workflow.finished === "string" ? workflow.finished : null;
+  const deferredWork = Array.isArray(workflow.deferred_work) ? workflow.deferred_work : [];
+  const recoveredDeferred = Array.isArray(workflow.recovered_deferred_phases)
+    ? workflow.recovered_deferred_phases : [];
   elements.workflowPanel.classList.toggle("warning", workflow.status === "failed");
   elements.workflowStatus.className = `pill ${tone}`;
   elements.workflowStatus.textContent = interrupted ? "interrupted" : workflow.status === "failed" ? "failure recorded" : workflow.status;
@@ -391,6 +421,8 @@ function renderWorkflow(workflow) {
     summaryCard("Completed phases", `${workflow.completed_phases}/${workflow.planned_total || workflow.total_phases}`),
     ...(workflow.status === "failed" && failedPhase ? [summaryCard("Failed phase", phaseLabel(failedPhase), "critical")] : []),
     ...(workflow.status === "failed" && failureRecordedAt ? [summaryCard("Failure recorded", failureRecordedAt, "critical")] : []),
+    ...(deferredWork.length ? [summaryCard("Deferred work", `${deferredWork.length} targeted ${deferredWork.length === 1 ? "retry" : "retries"} available`, "warning")] : []),
+    ...(recoveredDeferred.length ? [summaryCard("Recovered work", `${recoveredDeferred.length} targeted ${recoveredDeferred.length === 1 ? "retry" : "retries"} completed`)] : []),
     ...(nextPhases.length ? [summaryCard("Next planned phase", phaseLabel(nextPhases[0]))] : []),
     ...(milestones.length ? [summaryCard("Upcoming milestones", milestones.map(phaseLabel).join(" → "))] : []),
   ].join("");
@@ -402,7 +434,12 @@ function renderWorkflow(workflow) {
     ? `The latest recorded workflow failed${failedPhase ? ` in ${phaseLabel(failedPhase)}` : ""}${failureRecordedAt ? ` at ${failureRecordedAt}` : ""}. Open failure diagnostics for troubleshooting and report-ready evidence before explicitly retrying a targeted phase.`
     : recovered
     ? "A targeted retry repaired the failed phase. The original workflow remains an audit record; remaining planned phases were not started automatically."
+    : deferredWork.length
+    ? `The workflow completed with ${deferredWork.length} optional deferred ${deferredWork.length === 1 ? "phase" : "phases"}. Review the Deferred work panel before an explicit targeted retry.`
+    : recoveredDeferred.length
+    ? `A targeted retry completed ${recoveredDeferred.length} previously deferred ${recoveredDeferred.length === 1 ? "phase" : "phases"}. The original workflow remains an audit record.`
     : "The latest local workflow completed. This status does not independently prove every external integration is currently healthy.";
+  renderDeferredWork(workflow);
 }
 
 function renderCategories(addons) {

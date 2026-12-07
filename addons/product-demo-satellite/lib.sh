@@ -159,12 +159,25 @@ apd_ensure_satellite_overlay_project() {
 }
 
 apd_stage_satellite_lab_playbooks() {
-  local org_id
+  local org_id attempt attempts="${APD_SATELLITE_STAGE_ATTEMPTS:-3}"
+  local delay="${APD_SATELLITE_STAGE_RETRY_SECONDS:-5}"
+  case "$attempts" in '' | *[!0-9]* | 0 | [1-9][0-9][0-9]*) return 1 ;; esac
+  case "$delay" in '' | *[!0-9]*) return 1 ;; esac
   org_id=$(apd_apd_org_id) || return 1
   APD_SATELLITE_PROJECT_ID=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
     "${AAP_API}/projects/?name=Ansible%20Product%20Demos&organization=${org_id}" \
     | jq -er 'if .count == 1 then .results[0].id else error("Expected one APD project") end') || return 1
-  apd_ensure_satellite_overlay_project
+  for attempt in $(seq 1 "$attempts"); do
+    if apd_ensure_satellite_overlay_project; then
+      return 0
+    fi
+    if [ "$attempt" -lt "$attempts" ]; then
+      echo "  Waiting for the managed Satellite overlay project (${attempt}/${attempts}); retrying in ${delay}s..." >&2
+      sleep "$delay"
+    fi
+  done
+  # EX_TEMPFAIL: the caller can retry staging without changing credentials.
+  return 75
 }
 
 apd_install_satellite_lab() {
@@ -174,7 +187,11 @@ apd_install_satellite_lab() {
   # the managed Satellite credentials, so credential wiring must never run
   # after a staging failure.
   APD_SATELLITE_LAB_PLAYBOOKS_STAGED=false
-  apd_stage_satellite_lab_playbooks || return 1
+  if apd_stage_satellite_lab_playbooks; then
+    :
+  else
+    return $?
+  fi
   APD_SATELLITE_LAB_PLAYBOOKS_STAGED=true
   template_id=$(apd_ensure_domain_job_template satellite "$APD_SATELLITE_OVERLAY_PROJECT_ID" "$APD_EE_ID" "$APD_CRED_ID") || return 1
   curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X PATCH \

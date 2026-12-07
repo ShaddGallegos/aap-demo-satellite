@@ -146,7 +146,8 @@ fi
 if [ "$SATELLITE_LAB_MODE" = true ] \
   && [ "${APD_SATELLITE_LAB_PLAYBOOKS_STAGED:-false}" != true ]; then
   echo "ERROR: Satellite demo playbooks could not be staged in AAP; credentials were not changed." >&2
-  echo "Re-run 'aap-demo enable product-demo-satellite' after the controller task pod is ready." >&2
+  echo "Automatic staging retries were exhausted; re-run 'aap-demo enable product-demo-satellite' after AAP is ready." >&2
+  [ "$install_rc" -eq 75 ] && exit 75
   exit 1
 fi
 if [ "$SATELLITE_LAB_MODE" = true ] && [ "$install_rc" -ne 0 ]; then

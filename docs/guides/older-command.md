@@ -274,6 +274,71 @@ and a warning in the dashboard Logs page name the deferral. Re-run
 `aap-demo enable product-demos` after capacity is available; other Product
 Demos errors still stop the workflow.
 
+### Automatic Satellite Demo staging recovery
+
+After Satellite itself is ready, the optional Satellite Demo content needs its
+managed AAP project to finish staging. A full-demo profile retries that
+temporary controller/SCM handoff three times. If it still cannot stage, the
+workflow records **Satellite Demo** as **deferred**, puts a clear notice in the
+local Project notifications and dashboard Logs page, and continues with the
+independent wiring and Lightwell phases. Satellite installation remains
+successful; no Satellite credentials are changed while staging is unavailable.
+
+The defaults wait 10 seconds between full-demo attempts and five seconds
+between the add-on's staging attempts. For a constrained troubleshooting run,
+you can adjust the bounded values without changing the normal automatic path:
+
+```bash
+AAP_DEMO_SATELLITE_DEMO_RETRY_ATTEMPTS=3 \
+AAP_DEMO_SATELLITE_DEMO_RETRY_SECONDS=10 \
+APD_SATELLITE_STAGE_ATTEMPTS=3 \
+APD_SATELLITE_STAGE_RETRY_SECONDS=5 \
+aap-demo create --lightwell --sno
+```
+
+After AAP is ready, retry only the deferred optional content with
+`aap-demo enable product-demo-satellite`. A Satellite Demo job that fails for
+a reason other than temporary project staging remains a normal failure and
+does not get mislabeled as a successful installation.
+
+### Automatic Lightwell provisioning recovery
+
+Lightwell is optional content in the complete local demo. Once its dedicated
+Fleet application host and retained service configuration exist, the full-demo
+profile retries Lightwell provisioning once after a 15-second wait. If both
+attempts fail, Lightwell is recorded as **deferred**, a local Project
+notification explains the targeted retry, and the independent system-info,
+boot-recovery, and dashboard phases continue. AAP, AO, Fleet, and Satellite
+remain available; this does not mark Lightwell as installed.
+
+For a slower local host, the bounded retry behavior can be adjusted for one
+run:
+
+```bash
+AAP_DEMO_LIGHTWELL_RETRY_ATTEMPTS=2 \
+AAP_DEMO_LIGHTWELL_RETRY_SECONDS=15 \
+aap-demo create --lightwell --sno
+```
+
+Review the terminal output for the failed provisioning boundary, then retry
+only the feature with `aap-demo enable lightwell --prepare`.
+
+### Deferred-work recovery in the dashboard
+
+When a tracked workflow defers Product Demos, Satellite Demo, or Lightwell, the
+dashboard **Overview** presents a **Deferred work** panel. Each entry names the
+affected phase, gives a safe remediation summary, appears in **Logs** as a
+warning, and offers one targeted retry button. The dashboard does not retry
+automatically. Lightwell preparation keeps its separate confirmation because it
+can create or configure the owned local learning-lab resources.
+
+Workflow journals record only the phase, severity, and bounded diagnostic
+category for those outcomes. They never copy command arguments, terminal
+output, tokens, passwords, pull secrets, keys, or environment-specific details
+into the dashboard. When a targeted retry succeeds, its recovery marker removes
+that item from **Deferred work** and records the recovery in **Logs**; the
+original deferred phase remains in the local journal as the historical record.
+
 ## What we are not doing
 
 We are not turning the older command off, and we are not listing features as deprecated. When a feature
@@ -284,3 +349,7 @@ moves, its own page will say the new way to run it.
 - `2026-12-04T17:36:33Z` — Requested by: user — Change: automatically increase or free OpenShift Local CPU capacity for Product Demos — Synopsis: Documented the explicit, non-destructive CRC CPU recovery opt-in for retained workload capacity shortfalls.
 - `2026-12-04T17:40:10Z` — Requested by: user — Change: let the install continue at lower capacity and notify the dashboard — Synopsis: Documented the CPU-only Product Demos deferral, local notification, and dashboard Logs warning.
 - `2026-12-04T17:43:57Z` — Requested by: user — Change: add AAP_DEMO_AUTO_SCALE_APD_CPU=true by default — Synopsis: Made automatic, bounded CRC CPU recovery the default and documented the explicit opt-out.
+- `2026-12-04T22:39:16Z` — Requested by: user — Change: prevent temporary Satellite Demo staging from stopping the full install — Synopsis: Documented bounded automatic staging retries, visible deferral, and the targeted retry command.
+- `2026-12-05T02:22:06Z` — Requested by: user — Change: let the full install continue after Lightwell provisioning fails — Synopsis: Documented bounded Lightwell retry, visible deferral, and the targeted retry command.
+- `2026-12-07T15:18:04Z` — Requested by: user — Change: improve deferred-work wiring and integration — Synopsis: Documented dashboard retry controls and safe structured diagnostics for optional deferred phases.
+- `2026-12-07T15:33:51Z` — Requested by: user — Change: proceed with the remaining wiring improvements — Synopsis: Documented reconciliation of a successful targeted retry with the retained deferred-work audit trail.

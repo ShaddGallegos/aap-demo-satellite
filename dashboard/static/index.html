@@ -100,6 +100,17 @@
           <p id="workflow-message" class="capacity-message muted" role="status"></p>
           <button id="workflow-logs" class="button secondary hidden" type="button">Open failure diagnostics</button>
         </section>
+
+        <section id="deferred-work-panel" class="capacity-panel panel deferred-work-panel hidden" aria-labelledby="deferred-work-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Explicit recovery</p>
+              <h2 id="deferred-work-heading">Deferred work</h2>
+              <p class="muted">Optional work that did not block the install. Review the reason, then start one targeted retry.</p>
+            </div>
+          </div>
+          <div id="deferred-work-list" class="deferred-work-list" aria-live="polite"></div>
+        </section>
         </div>
 
         <section id="platform-plans-view" data-view-panel="platform-plans" class="platform-plans-panel panel" hidden aria-labelledby="platform-plans-heading">
