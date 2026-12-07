@@ -18,7 +18,8 @@ reset_case() {
   printf 0 >"$TEST_DIR/pending"
   RELEASES="" BACKUP_FAIL=false CHECK_FAIL=false PARTIAL=false REBOOT_RC=0 DISCOVERY_RC="" NO_APPLY=false ACTIVE_TASKS='[]' SATELLITE_MAINTENANCE_CHECKPOINT=""
   OFFLINE_REPO_BUG=false UPGRADE_FAIL=false REGISTERED=false REPO_ENABLE_FAIL=false REPO_ENABLE_NOOP=false
-  ENABLED_REPOS="" REPO_BUG_TRIGGERED=false
+  ENABLED_REPOS="" REPO_BUG_TRIGGERED=false UPDATE_RUN_FAILS=0
+  unset SATELLITE_MAINTENANCE_PACKAGE_RETRY_ATTEMPTS SATELLITE_MAINTENANCE_PACKAGE_RETRY_SECONDS
 }
 rpm() {
   case "$*" in
@@ -44,6 +45,10 @@ satellite-maintain() {
     'backup offline') [ "$BACKUP_FAIL" != true ] ;;
     'update check' | 'upgrade check') [ "$CHECK_FAIL" != true ] ;;
     'update run')
+      if [ "$UPDATE_RUN_FAILS" -gt 0 ]; then
+        UPDATE_RUN_FAILS=$((UPDATE_RUN_FAILS - 1))
+        return 1
+      fi
       if [ "$NO_APPLY" != true ]; then
         printf 0 >"$TEST_DIR/pending"
         printf 6.17.99 >"$TEST_DIR/version"
@@ -65,6 +70,7 @@ dnf() {
   case "$*" in
     *check-update) return "${DISCOVERY_RC:-$(cat "$TEST_DIR/pending")}" ;;
     *needs-restarting*) return "$REBOOT_RC" ;;
+    'clean all' | 'makecache --refresh') return 0 ;;
     *satellite-maintenance-6.18-*)
       [[ "$*" == *--disableplugin=foreman-protector* ]] || return 0
       printf 6.18 >"$TEST_DIR/target"
@@ -79,6 +85,10 @@ dnf() {
 subscription-manager() {
   local release
   case "${2:-}" in
+    refresh)
+      printf 'subscription-manager %s\n' "$*" >>"$LOG"
+      return 0
+      ;;
     --list-enabled)
       for release in $ENABLED_REPOS; do printf 'Repo ID: %s\n' "$release"; done
       return
@@ -127,6 +137,26 @@ satellite_maintenance_main >"$TEST_DIR/output"
 ! grep -q '^upgrade run' "$LOG"
 ! grep -q '^dnf .*satellite-maintenance-' "$LOG"
 grep -q 'already the latest entitled release; skipping version upgrade' "$TEST_DIR/output"
+reset_case
+printf 100 >"$TEST_DIR/pending"
+RELEASES=6.17 UPDATE_RUN_FAILS=1 SATELLITE_MAINTENANCE_PACKAGE_RETRY_SECONDS=0 \
+  satellite_maintenance_main >"$TEST_DIR/output" 2>&1
+[[ "$(grep -c '^update run' "$LOG")" == 2 ]]
+grep -q '^subscription-manager refresh$' "$LOG"
+grep -q '^dnf clean all$' "$LOG"
+grep -q '^dnf makecache --refresh$' "$LOG"
+grep -q 'retrying after repository metadata refresh' "$TEST_DIR/output"
+! grep -Eq -- '--whitelist|--nobest|--skip-broken' "$LOG"
+if SATELLITE_MAINTENANCE_PACKAGE_RETRY_ATTEMPTS=4 satellite_maintenance_package_retry_config >"$TEST_DIR/output" 2>&1; then
+  echo "FAIL: invalid Satellite maintenance retry count was accepted" >&2
+  exit 1
+fi
+grep -q 'SATELLITE_MAINTENANCE_PACKAGE_RETRY_ATTEMPTS' "$TEST_DIR/output"
+if SATELLITE_MAINTENANCE_PACKAGE_RETRY_SECONDS=1000 satellite_maintenance_package_retry_config >"$TEST_DIR/output" 2>&1; then
+  echo "FAIL: invalid Satellite maintenance retry delay was accepted" >&2
+  exit 1
+fi
+grep -q 'SATELLITE_MAINTENANCE_PACKAGE_RETRY_SECONDS' "$TEST_DIR/output"
 reset_case
 printf 100 >"$TEST_DIR/pending"
 RELEASES="6.18 6.19"

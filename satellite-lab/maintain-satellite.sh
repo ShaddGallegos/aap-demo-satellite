@@ -96,6 +96,59 @@ satellite_repair_offline_upgrade_repositories() {
   done
 }
 
+satellite_maintenance_package_retry_config() {
+  local attempts="${SATELLITE_MAINTENANCE_PACKAGE_RETRY_ATTEMPTS:-2}"
+  local delay="${SATELLITE_MAINTENANCE_PACKAGE_RETRY_SECONDS:-60}"
+  case "$attempts" in '' | *[!0-9]* | 0 | [4-9] | [1-9][0-9]*)
+    echo "ERROR: SATELLITE_MAINTENANCE_PACKAGE_RETRY_ATTEMPTS must be a whole number from 1 to 3." >&2
+    return 1
+    ;;
+  esac
+  case "$delay" in '' | *[!0-9]* | [1-9][0-9][0-9][0-9]*)
+    echo "ERROR: SATELLITE_MAINTENANCE_PACKAGE_RETRY_SECONDS must be a whole number from 0 to 999 seconds." >&2
+    return 1
+    ;;
+  esac
+  printf '%s %s\n' "$attempts" "$delay"
+}
+
+satellite_refresh_package_metadata() {
+  # The native maintenance preflight downloads its candidate transaction. CDN
+  # publishing can briefly expose a dependent package before its matching
+  # interpreter. Refresh only subscription metadata and DNF's disposable
+  # cache before one bounded retry; never skip a package check or weaken DNF
+  # dependency resolution with --whitelist, --nobest, or --skip-broken.
+  echo "WARNING: Refreshing Satellite subscription metadata and DNF cache before a supported maintenance retry." >&2
+  subscription-manager refresh || return 1
+  dnf clean all || return 1
+  dnf makecache --refresh || return 1
+}
+
+satellite_apply_update_with_retry() {
+  local expected="$1" config attempts delay attempt actual rc=0
+  config=$(satellite_maintenance_package_retry_config) || return 1
+  read -r attempts delay <<<"$config"
+  for attempt in $(seq 1 "$attempts"); do
+    if satellite-maintain update check --assumeyes --disable-self-update \
+      && satellite-maintain update run --assumeyes --disable-self-update; then
+      actual=$(satellite_release) || return 1
+      [ "$actual" = "$expected" ] || {
+        echo "ERROR: Expected Satellite $expected after update, found $actual." >&2
+        return 1
+      }
+      return 0
+    else
+      rc=$?
+    fi
+    [ "$attempt" -lt "$attempts" ] || break
+    echo "WARNING: Satellite maintenance attempt ${attempt}/${attempts} failed; retrying after repository metadata refresh." >&2
+    satellite_refresh_package_metadata || return "$rc"
+    [ "$delay" -eq 0 ] || sleep "$delay"
+  done
+  echo "ERROR: Satellite maintenance failed after ${attempts} supported attempt(s). Package checks were not bypassed; resolve the repository dependency mismatch or contact Red Hat Technical Support." >&2
+  return "$rc"
+}
+
 satellite_apply_maintenance() {
   local operation="$1" expected="$2" actual rc
   if [ "$operation" = upgrade ]; then
@@ -109,8 +162,10 @@ satellite_apply_maintenance() {
       satellite-maintain upgrade run --assumeyes --disable-self-upgrade || return 1
     fi
   else
-    satellite-maintain update check --assumeyes --disable-self-update || return 1
-    satellite-maintain update run --assumeyes --disable-self-update || return 1
+    satellite_apply_update_with_retry "$expected" || return $?
+    satellite-maintain health check --assumeyes || return 1
+    satellite_reboot_required
+    return $?
   fi
   actual=$(satellite_release) || return 1
   [ "$actual" = "$expected" ] || {

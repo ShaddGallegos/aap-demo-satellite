@@ -352,8 +352,15 @@ native upgrade fails with only its target maintenance repository enabled, the
 wrapper reports this condition, enables BaseOS, AppStream, Satellite, and
 maintenance repositories one at a time, verifies their actual enabled state, and
 repeats native checks before one resume attempt. Registered guests and other
-repository states do not take this recovery path. Repair or retry failures stop
-the build; no vendor files, upgrade journal entries, or package checks are changed.
+repository states do not take this recovery path. When the supported maintenance
+update check or run fails, the lab refreshes RHSM and the disposable DNF cache,
+waits 60 seconds, and retries once by default. This handles a short CDN metadata
+publishing mismatch without changing Satellite configuration. Set
+`SATELLITE_MAINTENANCE_PACKAGE_RETRY_ATTEMPTS` (1–3) or
+`SATELLITE_MAINTENANCE_PACKAGE_RETRY_SECONDS` (0–999) for one run when needed.
+The recovery never uses `--whitelist=packages-update`, `--nobest`, or
+`--skip-broken`: a dependency conflict is not treated as a false positive.
+After the bounded retry, repair the repository state or contact Red Hat Support.
 Host-entitlement fallback keeps copied private keys root-readable only (mode
 `0600`); it does not make private keys world-readable alongside public certificates.
 
@@ -520,3 +527,4 @@ sudo rm -f /etc/sysctl.d/99-satlab-forward.conf
 ## Edit history
 
 - `2026-12-07T18:35:34Z` — Requested by: user — Change: make `aap-demo create --satellite` create and configure only Red Hat Satellite — Synopsis: Made the focused Satellite-only workflow the documented automatic path and preserved the explicit full-demo integration command.
+- `2026-12-07T22:05:20Z` — Requested by: user — Change: retry a failed Satellite upgrade and use the vendor false-positive guidance — Synopsis: Documented bounded RHSM/DNF cache-refresh maintenance retries and why package-check bypasses remain manual support decisions.
