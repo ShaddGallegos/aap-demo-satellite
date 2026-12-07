@@ -299,11 +299,15 @@ optional-work deferral.
 ### Automatic Satellite Demo staging recovery
 
 After Satellite itself is ready, the optional Satellite Demo content needs its
-managed AAP project to finish staging. A full-demo profile retries that
-temporary controller/SCM handoff three times. If it still cannot stage, the
-workflow records **Satellite Demo** as **deferred**, puts a clear notice in the
-local Project notifications and dashboard Logs page, and continues with the
-independent wiring and Lightwell phases. Satellite installation remains
+managed AAP project to finish staging. A full-demo profile performs the
+idempotent core wiring first, then automatically enables Satellite Demo
+content. This is also part of `aap-demo create --lightwell`: Lightwell selects
+Satellite, and Satellite Demo is reconciled after Lightwell provisioning so
+the AAP controller project is no longer racing initial setup. The profile
+retries that temporary controller/SCM handoff three times. If it still cannot
+stage, the workflow records **Satellite Demo** as **deferred**, puts a clear
+notice in the local Project notifications and dashboard Logs page, and
+continues with the independent phases. Satellite installation remains
 successful; no Satellite credentials are changed while staging is unavailable.
 
 The defaults wait 10 seconds between full-demo attempts and five seconds
@@ -377,3 +381,4 @@ moves, its own page will say the new way to run it.
 - `2026-12-07T15:18:04Z` — Requested by: user — Change: improve deferred-work wiring and integration — Synopsis: Documented dashboard retry controls and safe structured diagnostics for optional deferred phases.
 - `2026-12-07T15:33:51Z` — Requested by: user — Change: proceed with the remaining wiring improvements — Synopsis: Documented reconciliation of a successful targeted retry with the retained deferred-work audit trail.
 - `2026-12-07T16:30:32Z` — Requested by: user — Change: automatically fix a CPU-blocked installation — Synopsis: Documented bounded AAP rollout CPU recovery, duplicate lifecycle protection, and the explicit opt-out.
+- `2026-12-07T18:48:44Z` — Requested by: user — Change: enable Satellite automatically with `--lightwell` — Synopsis: Documented post-wiring automatic Satellite Demo reconciliation for the Lightwell profile.

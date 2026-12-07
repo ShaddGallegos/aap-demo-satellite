@@ -323,8 +323,8 @@ fleet start
 fleet register
 satellite manifest prepare consent=satellite-manifest
 satellite build-and-configure with prepared manifest
-enable product-demo-satellite provider=unset
 wire
+enable product-demo-satellite provider=unset
 system-info
 release-lock
 service install
@@ -566,6 +566,16 @@ grep -Fxq 'gitea preflight' "$LOG_FILE"
 grep -Fxq 'enable gitea provider=unset' "$LOG_FILE"
 grep -Fxq 'enable lightwell provider=unset' "$LOG_FILE"
 awk '/^enable gitea / {gitea=NR} /^create / {if(!gitea || NR<gitea) exit 1} /^wire$/ {wire=NR} /^enable lightwell / {if(!wire || NR<wire) exit 1}' "$LOG_FILE"
+: >"$LOG_FILE"
+FULL_DEMO_LIGHTWELL=true FULL_DEMO_SATELLITE=true \
+  AAP_DEMO_FEATURE_CONSENT=satellite-manifest cmd_full_demo >"$LOG_FILE.output"
+grep -Fxq 'satellite build-and-configure with prepared manifest' "$LOG_FILE"
+grep -Fxq 'enable product-demo-satellite provider=unset' "$LOG_FILE"
+grep -Fxq 'enable lightwell provider=unset' "$LOG_FILE"
+awk '/^satellite build-and-configure/ {satellite=NR} /^wire$/ {wire=NR} /^enable lightwell / {lightwell=NR} /^enable product-demo-satellite / {demo=NR} END {exit !(satellite && wire && lightwell && demo && satellite < wire && wire < lightwell && lightwell < demo)}' "$LOG_FILE" || {
+  echo "FAIL: Lightwell profile did not automatically enable Satellite Demo after stable wiring" >&2
+  exit 1
+}
 : >"$LOG_FILE"
 if FULL_DEMO_LIGHTWELL=true FAIL_LIGHTWELL_PREFLIGHT=true cmd_full_demo >"$LOG_FILE.output" 2>&1; then
   echo "FAIL: full demo continued after Lightwell preflight failed"

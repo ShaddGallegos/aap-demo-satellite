@@ -2804,11 +2804,14 @@ cmd_full_demo() {
   fi
   workflow_plan+=(fleet-start fleet-register)
   if [ "$FULL_DEMO_SATELLITE" = true ]; then
-    workflow_plan+=(satellite-manifest satellite satellite-demo)
+    workflow_plan+=(satellite-manifest satellite)
   fi
   workflow_plan+=(wiring)
   if [ "${FULL_DEMO_LIGHTWELL:-false}" = true ]; then
     workflow_plan+=(lightwell)
+  fi
+  if [ "$FULL_DEMO_SATELLITE" = true ]; then
+    workflow_plan+=(satellite-demo)
   fi
   workflow_plan+=(system-info boot-recovery dashboard)
 
@@ -2901,17 +2904,6 @@ cmd_full_demo() {
       echo "ERROR: Satellite Build and Configure failed" >&2
       return 1
     }
-    echo ""
-    echo "▸ Installing Satellite Demo content..."
-    FULL_DEMO_SATELLITE_DEMO_DEFERRED=false
-    workflow_phase_defer_on_rc satellite-demo 75 satellite-demo-deferred \
-      "Satellite Demo content was deferred because its managed AAP project could not be staged after automatic retries. Core Satellite installation and the remaining full-demo phases continued; retry aap-demo enable product-demo-satellite when AAP is ready." \
-      _full_demo_install_satellite_demo || return 1
-    if [ "$FULL_DEMO_SATELLITE_DEMO_DEFERRED" = true ]; then
-      _reports_capture_notification "Satellite Demo deferred while AAP stages its project" \
-        "Satellite Demo content could not stage its managed AAP project after automatic retries. Satellite itself is ready and the remaining full-demo phases continued. Retry aap-demo enable product-demo-satellite after AAP is ready." >/dev/null \
-        || echo "WARNING: Could not capture the Satellite Demo staging notice locally." >&2
-    fi
   fi
 
   workflow_phase wiring cmd_wire || return 1
@@ -2924,6 +2916,22 @@ cmd_full_demo() {
       _reports_capture_notification "Lightwell deferred after provisioning retries" \
         "Lightwell did not complete after automatic retries. Core AAP, AO, Fleet, and Satellite remain available. Review the Lightwell command output, then retry aap-demo enable lightwell --prepare." >/dev/null \
         || echo "WARNING: Could not capture the Lightwell provisioning notice locally." >&2
+    fi
+  fi
+  if [ "$FULL_DEMO_SATELLITE" = true ]; then
+    # The controller project and task pod have completed the base wiring by
+    # now.  Staging the Satellite Demo here avoids racing that reconciliation,
+    # including when --lightwell selects Satellite automatically.
+    echo ""
+    echo "▸ Installing Satellite Demo content..."
+    FULL_DEMO_SATELLITE_DEMO_DEFERRED=false
+    workflow_phase_defer_on_rc satellite-demo 75 satellite-demo-deferred \
+      "Satellite Demo content was deferred because its managed AAP project could not be staged after automatic retries. Core Satellite setup and the remaining full-demo phases continued; retry aap-demo enable product-demo-satellite when AAP is ready." \
+      _full_demo_install_satellite_demo || return 1
+    if [ "$FULL_DEMO_SATELLITE_DEMO_DEFERRED" = true ]; then
+      _reports_capture_notification "Satellite Demo deferred while AAP stages its project" \
+        "Satellite Demo content could not stage its managed AAP project after automatic retries. Core Satellite setup and the remaining full-demo phases continued. Retry aap-demo enable product-demo-satellite when AAP is ready." >/dev/null \
+        || echo "WARNING: Could not capture the Satellite Demo staging notice locally." >&2
     fi
   fi
   workflow_phase system-info aap_demo_generate_system_info redact || return 1

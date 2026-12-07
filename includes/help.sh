@@ -298,7 +298,7 @@ Notes
   create --satellite  Build and configure only the local Satellite lab
   create --ansible --satellite
                       Build the AAP full demo plus Satellite Demo content
-  create --lightwell  Adds Satellite, Lightspeed, retained Gitea, and Lightwell
+  create --lightwell  Adds Satellite, Satellite Demo content, Lightspeed, retained Gitea, and Lightwell
   fleet               add, list, remove, destroy
                       --backend qemu|kube-native|all
                       add [N] --image <path> creates N RHEL VMs (requires: enable fleet)
