@@ -2129,7 +2129,8 @@ _full_demo_auto_scale_apd_cpu() {
   local current_cpus host_cpus max_cpus shortfall extra_cpus target_cpus
   current_cpus=$(_full_demo_crc_configured_cpus) || true
   host_cpus=$(_full_demo_host_cpus) || true
-  if ! [[ "$current_cpus" =~ ^[4-9][0-9]*$ ]] || ! [[ "$host_cpus" =~ ^[4-9][0-9]*$ ]]; then
+  if ! [[ "$current_cpus" =~ ^[0-9]+$ && "$host_cpus" =~ ^[0-9]+$ ]] \
+    || [ "$current_cpus" -lt 4 ] || [ "$host_cpus" -lt 4 ]; then
     _err "Cannot safely determine the current CRC or host CPU allocation; leaving the cluster unchanged."
     return 1
   fi
@@ -2212,7 +2213,8 @@ _aap_demo_auto_scale_deploy_cpu() {
   [ "$shortfall_m" -gt 0 ] || return 0
   current_cpus=$(_full_demo_crc_configured_cpus) || true
   host_cpus=$(_full_demo_host_cpus) || true
-  if ! [[ "$current_cpus" =~ ^[4-9][0-9]*$ && "$host_cpus" =~ ^[4-9][0-9]*$ ]]; then
+  if ! [[ "$current_cpus" =~ ^[0-9]+$ && "$host_cpus" =~ ^[0-9]+$ ]] \
+    || [ "$current_cpus" -lt 4 ] || [ "$host_cpus" -lt 4 ]; then
     return 1
   fi
   extra_cpus=$(((shortfall_m + 999) / 1000))

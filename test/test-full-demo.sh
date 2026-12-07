@@ -19,6 +19,13 @@ source "$REPO_ROOT/includes/workflow-journal.sh"
 # gathered before QUIET=true phases and forwarded only within the workflow.
 source "$REPO_ROOT/includes/feature-gate.sh"
 
+full_demo_source=$(sed -n '/^_full_demo_auto_scale_apd_cpu() {$/,/^}$/p' "$AAP_DEMO_SH")
+if ! grep -Fq '[ "$host_cpus" -lt 4 ]' <<<"$full_demo_source" \
+  || grep -Fq '^[4-9][0-9]*$' <<<"$full_demo_source"; then
+  echo "FAIL: automatic CPU recovery must accept multi-digit host CPU counts" >&2
+  exit 1
+fi
+
 aap_demo_addon_safety_gate_batch() {
   printf 'safety batch %s quiet=%s\n' "$*" "${QUIET:-false}" >>"$LOG_FILE"
 }
