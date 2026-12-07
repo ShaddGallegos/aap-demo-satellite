@@ -197,6 +197,12 @@ else
   fail "cli_dispatch_acquires_mutation_lock"
 fi
 
+if grep -Fq 'if [ "$FAILURE" = True ] && [ "$RUNNING" != True ]; then' "${REPO_ROOT}/aap-demo.sh"; then
+  pass "active_reconciliation_ignores_stale_failure"
+else
+  fail "active_reconciliation_ignores_stale_failure"
+fi
+
 if aap_demo_command_requires_lock preflight; then
   fail "preflight_remains_read_only"
 else

@@ -3644,7 +3644,11 @@ watch_aap() {
       return 1
     fi
 
-    if [ "$FAILURE" = True ]; then
+    # The operator retains Failure=True from a previous reconciliation while a
+    # replacement reconciliation reports Running=True. Do not turn that stale
+    # status into a new workflow failure while the operator is actively making
+    # progress after an automatic recovery.
+    if [ "$FAILURE" = True ] && [ "$RUNNING" != True ]; then
       echo "ERROR: AAP reported a failed reconciliation; see the conditions and pod events above." >&2
       return 1
     fi
