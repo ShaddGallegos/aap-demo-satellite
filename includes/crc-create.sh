@@ -103,7 +103,10 @@ _wait_for_crc_stable() {
   local healthy_samples=0 attempt status_json crc_status openshift_status
 
   for attempt in $(seq 1 "$max_attempts"); do
-    status_json=$(crc status --output json 2>/dev/null || true)
+    # CRC's own status client can block on an unhealthy daemon. The shared
+    # backend helper terminates that read instead of letting the create flow
+    # wait indefinitely.
+    status_json=$(_crc_status_json 2>/dev/null || true)
     crc_status=$(aap_demo_json_value crcStatus "$status_json" 2>/dev/null || true)
     openshift_status=$(aap_demo_json_value openshiftStatus "$status_json" 2>/dev/null || true)
 
@@ -112,7 +115,7 @@ _wait_for_crc_stable() {
       api_healthy=true
     elif [ "$openshift_status" = "Unreachable" ] \
       && command -v kubectl >/dev/null 2>&1 \
-      && kubectl get nodes --request-timeout=5s >/dev/null 2>&1; then
+      && _crc_kubectl_nodes_ready; then
       # CRC's status probe can briefly lose the host alias while the
       # MicroShift API remains usable through the saved kubeconfig.
       api_healthy=true
@@ -129,6 +132,17 @@ _wait_for_crc_stable() {
   done
 
   return 1
+}
+
+_crc_kubectl_nodes_ready() {
+  # kubectl's request timeout does not always cover a wedged client transport.
+  # GNU timeout is present on supported Linux hosts; keep the native timeout as
+  # a portability fallback for platforms that do not provide it.
+  if command -v timeout >/dev/null 2>&1; then
+    timeout 7s kubectl get nodes --request-timeout=5s >/dev/null 2>&1
+  else
+    kubectl get nodes --request-timeout=5s >/dev/null 2>&1
+  fi
 }
 
 _ensure_crc_stable_after_create() {
@@ -415,7 +429,7 @@ if ! _is_mingw && [ "$(uname)" != "Darwin" ] \
 fi
 
 # Check if already running
-CRC_STATUS_JSON=$(crc status --output json 2>/dev/null || echo '{}')
+CRC_STATUS_JSON=$(_crc_status_json 2>/dev/null || echo '{}')
 CRC_STATUS=$(aap_demo_json_value crcStatus "$CRC_STATUS_JSON" 2>/dev/null || echo "Unknown")
 CRC_STATUS=$(aap_demo_normalize_crc_status "$CRC_STATUS")
 
