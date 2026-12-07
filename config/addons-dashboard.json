@@ -219,6 +219,17 @@
    }
   },
   {
+   "id": "pqc-readiness",
+   "name": "Post-Quantum Cryptography Readiness",
+   "category": "Security and compliance",
+   "description": "Prepare a read-only PQC discovery, monitoring, and remediation-review asset pack for AAP, Satellite inventories, Automation Orchestrator approvals, and advisory-only Lightspeed use. It never changes crypto policy, SSH, TLS, certificates, packages, Satellite content, or services.",
+   "dependencies": [],
+   "availability": "Requires a reviewed RHEL 8/9/10 inventory and a Vault-backed AAP credential only when an operator imports and launches the assets. Protocol-specific remediation remains separately reviewed and approved.",
+   "health": {
+    "type": "configured"
+   }
+  },
+  {
    "id": "windows-operations-lab",
    "name": "Windows Operations Lab",
    "category": "Demo content",

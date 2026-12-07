@@ -204,7 +204,7 @@ for command in deploy status readiness watch clean redeploy redeploy-all idle pr
   fi
 done
 for addon in fleet mcp-server ao ollama setup-pah portal portal-operator apme-eap \
-  eda product-demos product-demo-satellite product-demo-infrastructure product-demo-eda rhel-leapp-upgrade \
+  eda product-demos product-demo-satellite product-demo-infrastructure product-demo-eda rhel-leapp-upgrade pqc-readiness \
   opa local-cache openshift-delivery openshift-security openshift-quay openshift-acm; do
   if ! grep -Eq "^[[:space:]]+${addon}[[:space:]]" <<<"$help_output"; then
     echo "FAIL: --help is missing addon: $addon"

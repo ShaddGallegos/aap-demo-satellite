@@ -1,0 +1,3 @@
+---
+- name: Run scheduled read-only PQC readiness monitoring
+  import_playbook: pqc_discovery.yml

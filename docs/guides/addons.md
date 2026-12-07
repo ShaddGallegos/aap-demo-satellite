@@ -146,6 +146,21 @@ generate media, upload it, or change virtual-machine state. See [Windows
 operations and recovery labs](../windows-recovery-labs.md) before importing
 either pack into an owned AAP project.
 
+## Post-quantum cryptography readiness proof of concept
+
+The PQC readiness asset pack prepares read-only cryptographic discovery,
+scheduled monitoring, and a non-changing remediation-review checkpoint for
+AAP, Satellite-managed inventories, Automation Orchestrator, and advisory-only
+Lightspeed. It creates no AAP object and never changes a crypto policy, SSH,
+TLS, package, certificate, Satellite setting, or service:
+
+```bash
+aap-demo enable pqc-readiness
+```
+
+See [Post-quantum cryptography readiness proof of concept](../pqc-readiness.md)
+before importing its playbooks into an owned AAP project.
+
 `aap-demo disable product-demos` drops the addon from this computer's settings. The job templates stay
 in AAP until you delete them in the UI.
 
@@ -329,3 +344,9 @@ aap-demo-v1 enable portal
 
 Each of those extras will move to the new command on its own. Until a page says otherwise, the older command
 is the way to install them. Nothing you already run with the older command is being removed in this release candidate.
+
+## Edit history
+
+- `2026-12-07T22:21:04Z` — Requested by: user — Change: add a Red Hat PQC proof of concept
+  operated through Ansible, AO, Satellite, and Lightspeed — Synopsis: Added the safe PQC
+  readiness asset-pack entry point and guide link.

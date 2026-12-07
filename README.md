@@ -148,6 +148,7 @@ aap-demo enable product-demo-satellite  # Satellite demos (requires a Satellite 
 aap-demo enable product-demo-infrastructure # Imports Infrastructure templates only (opt-in)
 PRODUCT_DEMOS_ENABLE_EDA=true aap-demo enable product-demo-eda # Guarded EDA scenario
 RHEL_LEAPP_UPGRADE_PREPARE=true aap-demo enable rhel-leapp-upgrade # Prepare Leapp assets only; no host is changed
+aap-demo enable pqc-readiness # Prepare read-only PQC readiness assets; no host cryptography is changed
 
 # Satellite lab
 aap-demo enable satellite-manifest   # Attach eligible subscriptions, create + download a manifest
@@ -343,3 +344,6 @@ for retention, security, recovery and disabling instructions.
 ## Edit history
 
 - `2026-12-07T18:35:34Z` — Requested by: user — Change: make `aap-demo create --satellite` create and configure only Red Hat Satellite — Synopsis: Distinguished the focused Satellite-only command from the explicit AAP-plus-Satellite demo profile.
+- `2026-12-07T22:21:04Z` — Requested by: user — Change: add a Red Hat PQC proof of concept
+  operated through Ansible, AO, Satellite, and Lightspeed — Synopsis: Added the friendly
+  command entry point for the read-only PQC readiness asset pack.

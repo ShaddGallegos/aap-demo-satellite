@@ -607,6 +607,13 @@ const workbooks = [
     steps: ["Select Infrastructure Demo in Demos and confirm its status.", "Open AAP Templates and locate the imported Infrastructure setup template.", "Read every survey field and credential attachment before Launch.", "Use a sandbox account, explicit tags, budget limits, and a scoped network.", "Launch once, observe the job output, and validate created resources through the provider console.", "Destroy or retain resources only through the approved lifecycle workflow."],
     lookFor: ["Clear ownership tags and an auditable resource inventory.", "No unbounded cloud credentials or unmanaged public exposure."],
   },
+  {
+    id: "pqc-readiness", title: "11. PQC readiness: inventory before cryptographic change",
+    synopsis: "Use the PQC readiness asset pack to collect a compact, read-only cryptographic posture snapshot, then keep review and protocol-specific remediation under named human control.",
+    caveats: ["A package version, policy name, or successful TLS connection does not prove PQC readiness, CNSA 2.0/FIPS compliance, or application interoperability.", "Do not allow an AI identity, AO workflow, or survey to choose arbitrary cryptographic settings, certificates, commands, or hosts."],
+    steps: ["Enable PQC Readiness from Add-ons; this validates local assets only and does not contact a host.", "Import the playbooks into an owned AAP project and attach a reviewed RHEL 8/9/10 canary or Satellite-managed inventory with a least-privilege Vault-backed credential.", "Run PQC | Discovery and review its compact artifact; retain detailed certificate, SSH, firmware, and application evidence in protected systems of record.", "If periodic evidence is approved, schedule PQC | Monitor with the same scoped inventory. Treat a failed collection as unknown, not as a trigger for remediation.", "Use PQC | Remediation Review to record the change, exact protocol, canary compatibility, and rollback evidence. It deliberately makes no host change.", "Use Automation Orchestrator for a named human approval before a separately reviewed protocol-specific implementation. Lightspeed may explain the compact evidence but must remain advisory-only."],
+    lookFor: ["A compact read-only artifact that distinguishes collected facts from a PQC/compliance decision.", "An explicit canary, rollback, and human-approval boundary before any cryptographic configuration change."],
+  },
 ];
 
 // Keep the learning guidance beside the dashboard rather than implying that an
@@ -703,6 +710,16 @@ const workbookGuidance = {
     blocked: "If quotas, tags, network scope, budget, or cleanup ownership are unknown, do not launch. Resolve those provider prerequisites with the resource owner.",
     stop: "Destroy or retain resources only through the approved lifecycle workflow; do not treat successful job output as cleanup evidence.",
     next: {view: "demos", label: "Open Infrastructure demo controls"},
+  },
+  "pqc-readiness": {
+    goal: "Build a trustworthy cryptographic inventory without changing the host, then stop for a named review before any protocol-specific remediation.",
+    time: "About 20–30 minutes for a canary discovery run",
+    scope: "The supplied discovery and monitor are read-only. The remediation-review template records approval evidence only and never changes cryptography.",
+    ready: "A reviewed RHEL 8/9/10 canary or Satellite-managed inventory, least-privilege Vault-backed credential, and owners for the services and client population are identified.",
+    checkpoints: ["The discovery artifact records compact facts without copying private keys, certificate contents, host keys, or full configuration.", "A failed collection is recorded as unknown and is corrected before any decision.", "A later change names the exact protocol, canary result, rollback reference, and a human approver."],
+    blocked: "If the inventory, credential scope, service owner, or client compatibility is unclear, stop. Do not broaden access, lower TLS/SSH trust, or apply a crypto policy merely to produce a result.",
+    stop: "End after evidence collection until a protocol-specific implementation and change approval are independently reviewed.",
+    next: {view: "addons", label: "Open PQC Readiness add-on"},
   },
 };
 

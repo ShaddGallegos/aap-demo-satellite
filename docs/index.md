@@ -57,6 +57,10 @@ The [project home page](../README.md) is the short start. These pages are the re
   for RHEL Leapp, Windows, Oracle Linux, Ubuntu, and SUSE patch demonstrations.
 - [RHEL Leapp major-version upgrades](rhel-leapp-upgrades.md) - Approval-gated
   AAP and Automation Orchestrator pattern for supported consecutive RHEL upgrades.
+- [Post-quantum cryptography readiness proof of concept](pqc-readiness.md) -
+  Read-only discovery, monitoring, and approval-review pattern for AAP,
+  Satellite inventories, Automation Orchestrator, and advisory-only
+  Lightspeed.
 - [Windows operations and recovery labs](windows-recovery-labs.md) - Clean-room,
   approval-gated Windows automation assets and a provider-neutral WinPE recovery
   planning boundary.
@@ -92,3 +96,6 @@ The [project home page](../README.md) is the short start. These pages are the re
 ## Edit history
 
 - `2026-12-04T16:01:07Z` — Requested by: user — Change: route all project notifications and email to the Local Capture Mailbox with a unified name — Synopsis: Updated the guide index label and description for the unified local inbox.
+- `2026-12-07T22:21:04Z` — Requested by: user — Change: add a Red Hat PQC proof of concept
+  operated through Ansible, AO, Satellite, and Lightspeed — Synopsis: Added the PQC readiness
+  guide to the documentation index.

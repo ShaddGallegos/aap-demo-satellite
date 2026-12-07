@@ -57,6 +57,9 @@ _help_addon_summary() {
     rhel-leapp-upgrade)
       printf '%s\n' "Guarded RHEL Leapp major-upgrade AAP/AO asset pack (explicit opt-in required)"
       ;;
+    pqc-readiness)
+      printf '%s\n' "Read-only PQC readiness AAP/AO/Satellite asset pack (no crypto changes)"
+      ;;
     windows-operations-lab)
       printf '%s\n' "Guarded Windows patching and service-recovery asset pack (explicit opt-in required)"
       ;;
@@ -371,8 +374,11 @@ Examples
     aap-demo enable openshift-quay        # Optional Red Hat Quay Operator prerequisite only
     aap-demo enable openshift-acm         # Optional ACM Operator prerequisite only
     aap-demo enable lightwell --prepare  # Reuse or create one owned 4-GiB Fleet host, then prepare Lightwell
+    LIGHTWELL_APP_NODE=4 aap-demo enable lightwell --prepare
+                                         # Reuse the reviewed Fleet application node 4 instead
     aap-demo enable product-demos         # Install the non-Satellite demo content
     PRODUCT_DEMOS_ENABLE_EDA=true aap-demo enable product-demo-eda
+    aap-demo enable pqc-readiness         # Prepare read-only PQC readiness assets; no host is changed
                                          # Import guarded EDA templates after external prerequisites
     RHEL_LEAPP_UPGRADE_PREPARE=true aap-demo enable rhel-leapp-upgrade
                                          # Prepare Leapp assets only; no host or OS is changed

@@ -22,7 +22,7 @@ _aap_demo() {
   subcommand="${COMP_WORDS[2]:-}"
 
   commands="create deploy deploy-all status system-info dashboard watch clean maintenance credentials destroy start restart stop service repair trust-ca setup ssh kubeconfig enable disable fleet keycloak wire idle preflight diagnose must-gather config redeploy redeploy-all redhat-status rh-status update v2 version help"
-  addons="fleet mcp-server ao ao-pr-testing ollama setup-pah portal portal-operator apme-eap keycloak product-demos product-demo-satellite opa local-cache satellite-manifest lightspeed"
+  addons="fleet mcp-server ao ao-pr-testing ollama setup-pah portal portal-operator apme-eap keycloak product-demos product-demo-satellite product-demo-infrastructure product-demo-eda rhel-leapp-upgrade pqc-readiness windows-operations-lab windows-winpe-recovery opa local-cache satellite-manifest openshift-delivery openshift-security openshift-quay openshift-acm lightspeed lightwell servicenow-ai-remediation"
   global_options="--kubeconfig --context --branch --backend --no-import --json --redact --output --no-open --full-demo --satellite --show-secrets --ai --reset --skip-cache --force --refresh-catalog --purge-data --purge-creds --help --version"
 
   case "$prev" in
