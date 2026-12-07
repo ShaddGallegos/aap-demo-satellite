@@ -274,6 +274,22 @@ and a warning in the dashboard Logs page name the deferral. Re-run
 `aap-demo enable product-demos` after capacity is available; other Product
 Demos errors still stop the workflow.
 
+### Automatic AAP deployment CPU recovery
+
+`AAP_DEMO_AUTO_SCALE_AAP_CPU=true` is enabled by default for the older Bash
+command. During AAP deployment, if the Kubernetes scheduler reports Pending
+AAP pods blocked specifically by CPU requests, the watcher makes one bounded
+recovery attempt: it calculates the shortfall, reserves two host CPUs, restarts
+CRC with only the additional vCPUs needed, and resumes the same deployment
+monitor. It does not delete or scale down workloads.
+
+Set `AAP_DEMO_AUTO_SCALE_AAP_CPU=false` for one run, or save the same safe
+value in `~/.aap-demo/config`, to disable that automatic restart. If the host
+cannot safely provide the required CPU, the command fails promptly with the
+scheduler evidence instead of waiting for the 60-minute deployment timeout.
+The dashboard and local Project notifications retain the failure or any later
+optional-work deferral.
+
 ### Automatic Satellite Demo staging recovery
 
 After Satellite itself is ready, the optional Satellite Demo content needs its
@@ -353,3 +369,4 @@ moves, its own page will say the new way to run it.
 - `2026-12-05T02:22:06Z` — Requested by: user — Change: let the full install continue after Lightwell provisioning fails — Synopsis: Documented bounded Lightwell retry, visible deferral, and the targeted retry command.
 - `2026-12-07T15:18:04Z` — Requested by: user — Change: improve deferred-work wiring and integration — Synopsis: Documented dashboard retry controls and safe structured diagnostics for optional deferred phases.
 - `2026-12-07T15:33:51Z` — Requested by: user — Change: proceed with the remaining wiring improvements — Synopsis: Documented reconciliation of a successful targeted retry with the retained deferred-work audit trail.
+- `2026-12-07T16:30:32Z` — Requested by: user — Change: automatically fix a CPU-blocked installation — Synopsis: Documented bounded AAP rollout CPU recovery, duplicate lifecycle protection, and the explicit opt-out.

@@ -2172,6 +2172,72 @@ _full_demo_auto_scale_apd_cpu() {
   echo "✓ CRC restarted with ${target_cpus} vCPUs; rechecking Product Demos capacity."
 }
 
+_aap_deploy_pending_cpu_m() {
+  kubectl get pods -n "${NAMESPACE:-aap-operator}" -o json 2>/dev/null | jq -r '
+    def cpu_m:
+      if . == null then 0
+      elif test("n$") then sub("n$"; "") | tonumber / 1000000
+      elif test("u$") then sub("u$"; "") | tonumber / 1000
+      elif test("m$") then sub("m$"; "") | tonumber
+      else tonumber * 1000
+      end;
+    def pod_cpu:
+      ([.spec.containers[]?.resources.requests.cpu // "0" | cpu_m] | add // 0)
+      as $containers |
+      ([.spec.initContainers[]?.resources.requests.cpu // "0" | cpu_m] | max // 0)
+      | [$containers, .] | max;
+    [.items[]
+      | select(.status.phase == "Pending")
+      | select(any(.status.conditions[]?;
+          .type == "PodScheduled" and .status == "False" and .reason == "Unschedulable"
+          and (.message // "" | test("Insufficient cpu"))))
+      | pod_cpu] | add // 0 | floor
+  ' || return 1
+}
+
+# One bounded recovery attempt for core AAP rollout capacity. This is separate
+# from the later APD execution-job preflight: it only responds when the
+# scheduler itself reports that AAP pods cannot be placed. It preserves two
+# host CPUs, does not delete workloads, and returns control to the existing
+# deployment watcher after CRC is ready again.
+_aap_demo_auto_scale_deploy_cpu() {
+  local pending_cpu_m="$1" snapshot alloc_cpu_m alloc_memory_mi requested_cpu_m requested_memory_mi
+  local free_cpu_m shortfall_m extra_cpus current_cpus host_cpus max_cpus target_cpus
+  [[ "$pending_cpu_m" =~ ^[1-9][0-9]*$ ]] || return 1
+  snapshot=$(aap_demo_cluster_resource_snapshot) || return 1
+  IFS=$'\t' read -r alloc_cpu_m alloc_memory_mi requested_cpu_m requested_memory_mi <<<"$snapshot"
+  [[ "$alloc_cpu_m" =~ ^[0-9]+$ && "$requested_cpu_m" =~ ^[0-9]+$ ]] || return 1
+  free_cpu_m=$((alloc_cpu_m - requested_cpu_m))
+  shortfall_m=$((pending_cpu_m - free_cpu_m))
+  [ "$shortfall_m" -gt 0 ] || return 0
+  current_cpus=$(_full_demo_crc_configured_cpus) || true
+  host_cpus=$(_full_demo_host_cpus) || true
+  if ! [[ "$current_cpus" =~ ^[4-9][0-9]*$ && "$host_cpus" =~ ^[4-9][0-9]*$ ]]; then
+    return 1
+  fi
+  extra_cpus=$(((shortfall_m + 999) / 1000))
+  target_cpus=$((current_cpus + extra_cpus))
+  max_cpus=$((host_cpus - 2))
+  if [ "$target_cpus" -gt "$max_cpus" ]; then
+    echo "WARNING: AAP rollout needs ${shortfall_m}m more schedulable CPU, but increasing CRC to ${target_cpus} vCPUs would leave fewer than two host CPUs." >&2
+    return 1
+  fi
+  echo "▸ Automatic deployment CPU recovery: ${pending_cpu_m}m is pending; scaling CRC from ${current_cpus} to ${target_cpus} vCPUs." >&2
+  crc stop || return 1
+  if ! crc config set cpus "$target_cpus"; then
+    crc start || true
+    return 1
+  fi
+  if ! crc start; then
+    crc config set cpus "$current_cpus" || true
+    crc start || true
+    return 1
+  fi
+  setup_kubeconfig || return 1
+  kubectl wait --for=condition=Ready nodes --all --timeout="${AAP_START_TIMEOUT:-600}s" || return 1
+  echo "✓ CRC restarted with ${target_cpus} vCPUs; resuming AAP deployment monitoring." >&2
+}
+
 _full_demo_defer_product_demos_for_capacity() {
   local free="${APD_EXECUTION_CAPACITY_FREE_M:-unknown}" required="${APD_EXECUTION_CAPACITY_REQUIRED_M:-250}"
   local node="${APD_EXECUTION_CAPACITY_NODE:-the schedulable node}"
@@ -3442,6 +3508,13 @@ watch_aap() {
   TIMEOUT=3600 # 60 minutes
   INTERVAL=10  # seconds between refreshes
   WATCH_START=$(date +%s)
+  AAP_DEMO_AUTO_SCALE_AAP_CPU="${AAP_DEMO_AUTO_SCALE_AAP_CPU:-true}"
+  case "$AAP_DEMO_AUTO_SCALE_AAP_CPU" in true | false) ;; *)
+    echo "ERROR: AAP_DEMO_AUTO_SCALE_AAP_CPU must be true or false; set it in ${AAP_DEMO_CONFIG}." >&2
+    return 1
+    ;;
+  esac
+  local deploy_cpu_recovery_attempted=false pending_cpu_m
 
   while true; do
     _rewrite_local_cache_refs
@@ -3508,6 +3581,23 @@ watch_aap() {
 
       _aap_demo_run_addon_wire || true
       return 0
+    fi
+
+    pending_cpu_m=$(_aap_deploy_pending_cpu_m 2>/dev/null || echo 0)
+    if [ "$pending_cpu_m" -gt 0 ] && [ "$deploy_cpu_recovery_attempted" = false ]; then
+      deploy_cpu_recovery_attempted=true
+      if [ "$AAP_DEMO_AUTO_SCALE_AAP_CPU" = true ] \
+        && _aap_demo_auto_scale_deploy_cpu "$pending_cpu_m"; then
+        continue
+      fi
+      echo "ERROR: AAP deployment has ${pending_cpu_m}m of unschedulable CPU requests and automatic recovery could not safely add capacity." >&2
+      echo "  The workflow is stopping instead of waiting until timeout. Free capacity or increase CRC CPUs, then rerun the approved profile." >&2
+      return 1
+    fi
+
+    if [ "$FAILURE" = True ]; then
+      echo "ERROR: AAP reported a failed reconciliation; see the conditions and pod events above." >&2
+      return 1
     fi
 
     # Check timeout

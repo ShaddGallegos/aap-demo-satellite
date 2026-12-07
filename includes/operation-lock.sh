@@ -65,6 +65,18 @@ aap_demo_acquire_operation_lock() {
 
     owner_token=$(_aap_demo_lock_owner_value token)
     if [ -n "${AAP_DEMO_LOCK_TOKEN:-}" ] && [ "$owner_token" = "$AAP_DEMO_LOCK_TOKEN" ]; then
+      # Child helpers legitimately reuse the parent token for narrow add-on
+      # actions. A nested lifecycle command, however, starts a second create
+      # or deploy against the same cluster and can leave duplicate rollout
+      # pods Pending forever. Never let inherited environment state turn that
+      # into an unbounded re-entrant operation.
+      case "$command" in
+        create | deploy | deploy-all | redeploy | redeploy-all | start | restart | repair)
+          echo "ERROR: Refusing nested aap-demo ${command} while ${owner_command:-another lifecycle operation} owns the current operation lock." >&2
+          echo "  Wait for the current operation to finish; do not start a second lifecycle command from its terminal." >&2
+          return 1
+          ;;
+      esac
       return 0
     fi
 
