@@ -153,6 +153,21 @@ assert.doesNotMatch(elements.get("#logs-list").innerHTML, /Error/);
 context.selectView("logs");
 assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, false, true, true, true]);
 console.log("PASS: dashboard renders redacted local diagnostics with distinct warning, error, and failure states");
+context.renderSecurityStatus({
+  state: "review", version: "2.7", support_phase: "Full Support", last_updated: "2026-12-07T20:44:09Z",
+  advisories: 3, new_open_cves: 2, image_findings: 0,
+  scope: "Community release summary only; it is not an installed-image scan.",
+  details_url: "https://github.com/lennysh/aap-security-status/blob/main/versions/2.7/README.md",
+  official_guidance_url: "https://access.redhat.com/security/cve/",
+});
+assert.equal(elements.get("#security-status-badge").textContent, "Review updates");
+assert.match(elements.get("#security-status-grid").innerHTML, /Published advisories[\s\S]*3/);
+assert.match(elements.get("#security-status-grid").innerHTML, /New open CVEs[\s\S]*2/);
+assert.match(elements.get("#security-status-actions").innerHTML, /Open release details/);
+assert.match(elements.get("#security-status-message").textContent, /not an installed-image scan/);
+context.renderSecurityStatus({state: "not_checked", version: "2.7", scope: "No public security summary has been requested."});
+assert.equal(elements.get("#security-status-badge").textContent, "Not checked");
+console.log("PASS: dashboard presents an explicit, non-invasive AAP security update review");
 context.selectView("access");
 assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, true, true, false, true]);
 context.selectView("mail");

@@ -88,6 +88,21 @@
           <button id="open-blueprint-builder" class="button secondary" type="button">Build a platform plan</button>
         </section>
 
+        <section id="security-status-panel" class="capacity-panel panel" aria-labelledby="security-status-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Read-only update review</p>
+              <h2 id="security-status-heading">AAP security update status</h2>
+            </div>
+            <span id="security-status-badge" class="pill disabled">Not checked</span>
+          </div>
+          <div id="security-status-grid" class="capacity-grid"></div>
+          <p id="security-status-message" class="capacity-message muted" role="status">Check the public release summary before deciding whether to update this environment.</p>
+          <div id="security-status-actions" class="security-status-actions">
+            <button id="security-status-refresh" class="button secondary" type="button">Check security status</button>
+          </div>
+        </section>
+
         <section id="workflow-panel" class="capacity-panel panel" aria-labelledby="workflow-heading">
           <div class="panel-heading">
             <div>

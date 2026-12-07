@@ -108,6 +108,64 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertEqual(run_cli.call_count, 2)
         run_cli.assert_called_with("status", "--json")
 
+    def test_security_status_is_opt_in_and_returns_a_bounded_summary(self) -> None:
+        app = dashboard.DashboardApp(REPO_ROOT, 0)
+        self.assertEqual(app.security_status_payload()["state"], "not_checked")
+        fetched = {
+            "state": "review",
+            "version": "2.7",
+            "support_phase": "Full Support",
+            "last_updated": "2026-12-07T20:44:09Z",
+            "advisories": 3,
+            "new_open_cves": 2,
+            "image_findings": 0,
+            "source_url": dashboard.SECURITY_STATUS_SOURCE_URL,
+            "details_url": dashboard.SECURITY_STATUS_DETAILS_URL.format(version="2.7"),
+            "official_guidance_url": dashboard.RED_HAT_SECURITY_URL,
+            "scope": "Fixture community summary.",
+        }
+        with patch.object(app, "_fetch_security_status", return_value=fetched) as fetch:
+            refreshed = app.security_status_payload(refresh=True)
+            cached = app.security_status_payload()
+        fetch.assert_called_once_with("2.7")
+        self.assertEqual(refreshed["advisories"], 3)
+        self.assertEqual(cached["state"], "review")
+        self.assertNotIn("credentials", cached)
+
+    def test_security_status_validates_the_public_payload(self) -> None:
+        app = dashboard.DashboardApp(REPO_ROOT, 0)
+        document = {
+            "version": "2.7",
+            "support_phase": "Full Support",
+            "last_updated": "2026-12-07T20:44:09Z",
+            "advisories": [{"ignored": "detail"}],
+            "open_issues": [{"ignored": "detail"}],
+            "image_findings": [],
+        }
+
+        class Response:
+            headers = {"Content-Length": "200"}
+
+            def geturl(self) -> str:
+                return dashboard.SECURITY_STATUS_DATA_URL.format(version="2.7")
+
+            def read(self, _maximum: int) -> bytes:
+                return json.dumps(document).encode()
+
+            def __enter__(self) -> "Response":
+                return self
+
+            def __exit__(self, *_args: Any) -> None:
+                return None
+
+        with patch.object(dashboard, "build_opener") as build:
+            build.return_value.open.return_value = Response()
+            summary = app._fetch_security_status("2.7")
+        self.assertEqual(summary["state"], "review")
+        self.assertEqual(summary["advisories"], 1)
+        self.assertEqual(summary["new_open_cves"], 1)
+        self.assertNotIn("ignored", json.dumps(summary))
+
     def test_local_mail_and_preferences_are_private_and_do_not_render_html(self) -> None:
         with tempfile.TemporaryDirectory() as home:
             with patch.dict(os.environ, {"AAP_DEMO_DIR": home}, clear=False):
@@ -1076,6 +1134,17 @@ class DashboardHttpTests(unittest.TestCase):
         portal = next(addon for addon in payload["addons"] if addon["id"] == "portal")
         self.assertEqual(portal["projected_vm_disk_gib"], 170)
         self.assertEqual(portal["capacity_estimate"]["vm_gib"], 8)
+
+    def test_security_status_is_read_only_and_explicitly_refreshed(self) -> None:
+        with patch.object(self.app, "security_status_payload", return_value={"state": "not_checked"}) as status_payload:
+            status, payload = self.request("/api/security-status")
+            self.assertEqual(status, 200)
+            self.assertEqual(payload["state"], "not_checked")
+            status, payload = self.request("/api/security-status?refresh=1")
+            self.assertEqual(status, 200)
+            self.assertEqual(payload["state"], "not_checked")
+        self.assertEqual(status_payload.call_args_list[0].kwargs, {"refresh": False})
+        self.assertEqual(status_payload.call_args_list[1].kwargs, {"refresh": True})
 
     def test_logs_are_available_as_redacted_local_evidence(self) -> None:
         status, payload = self.request("/api/logs")

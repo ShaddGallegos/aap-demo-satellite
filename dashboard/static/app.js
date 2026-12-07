@@ -15,6 +15,8 @@ const state = {
   refreshing: false,
   logsRefreshing: false,
   logs: {records: [], scope: ""},
+  securityStatus: {state: "not_checked"},
+  securityStatusRefreshing: false,
   logSource: "all",
   logSeverity: "all",
   logSort: "newest",
@@ -30,6 +32,12 @@ const elements = {
   blueprintMessage: document.querySelector("#blueprint-message"),
   blueprintPanel: document.querySelector("#blueprint-panel"),
   blueprintStatus: document.querySelector("#blueprint-status"),
+  securityStatusPanel: document.querySelector("#security-status-panel"),
+  securityStatusBadge: document.querySelector("#security-status-badge"),
+  securityStatusGrid: document.querySelector("#security-status-grid"),
+  securityStatusMessage: document.querySelector("#security-status-message"),
+  securityStatusActions: document.querySelector("#security-status-actions"),
+  securityStatusRefresh: document.querySelector("#security-status-refresh"),
   blueprintBuilder: document.querySelector("#blueprint-builder"),
   openBlueprintBuilder: document.querySelector("#open-blueprint-builder"),
   workflowGrid: document.querySelector("#workflow-grid"),
@@ -236,6 +244,61 @@ function renderBlueprints(blueprints) {
   ).join("");
   elements.blueprintMessage.textContent =
     "Blueprints are local plans only. Review `aap-demo environment plan FILE` with the named approver before running any separate lifecycle command.";
+}
+
+function renderSecurityStatus(securityStatus) {
+  const status = securityStatus && typeof securityStatus === "object"
+    ? securityStatus : {state: "not_checked"};
+  const stateName = String(status.state || "not_checked");
+  const version = status.version || "Unknown";
+  const hasSummary = ["review", "clear"].includes(stateName);
+  const tone = stateName === "clear" ? "running" : stateName === "review" || stateName === "unavailable" ? "degraded" : "disabled";
+  const label = stateName === "clear" ? "No listed findings"
+    : stateName === "review" ? "Review updates"
+      : stateName === "unavailable" ? "Unavailable" : "Not checked";
+  elements.securityStatusPanel.classList.toggle("warning", stateName === "review" || stateName === "unavailable");
+  elements.securityStatusBadge.className = `pill ${tone}`;
+  elements.securityStatusBadge.textContent = label;
+  elements.securityStatusGrid.innerHTML = hasSummary ? [
+    summaryCard("Configured release", `AAP ${version}`),
+    summaryCard("Support phase", status.support_phase || "Unknown"),
+    summaryCard("Published advisories", status.advisories ?? 0, Number(status.advisories) ? "warning" : ""),
+    summaryCard("New open CVEs", status.new_open_cves ?? 0, Number(status.new_open_cves) ? "warning" : ""),
+    summaryCard("Current-image findings", status.image_findings ?? 0, Number(status.image_findings) ? "critical" : ""),
+  ].join("") : [summaryCard("Configured release", `AAP ${version}`)].join("");
+  const updated = status.last_updated ? ` Source last updated ${status.last_updated}.` : "";
+  const stale = status.stale ? " The saved result is over 15 minutes old; check again before relying on it." : "";
+  elements.securityStatusMessage.textContent = `${status.scope || "Public status is unavailable."}${updated}${stale}`;
+  const details = typeof status.details_url === "string" ? status.details_url : "";
+  const official = typeof status.official_guidance_url === "string" ? status.official_guidance_url : "";
+  elements.securityStatusActions.innerHTML = [
+    '<button id="security-status-refresh" class="button secondary" type="button">Check security status</button>',
+    details ? `<a class="button secondary" href="${escapeHtml(details)}" target="_blank" rel="noopener noreferrer">Open release details</a>` : "",
+    official ? `<a class="button secondary" href="${escapeHtml(official)}" target="_blank" rel="noopener noreferrer">Red Hat security guidance</a>` : "",
+  ].join("");
+  elements.securityStatusRefresh = document.querySelector("#security-status-refresh");
+  elements.securityStatusRefresh.disabled = state.securityStatusRefreshing;
+  elements.securityStatusRefresh.textContent = state.securityStatusRefreshing ? "Checking…" : "Check security status";
+  elements.securityStatusRefresh.addEventListener("click", refreshSecurityStatus);
+}
+
+async function refreshSecurityStatus() {
+  if (state.securityStatusRefreshing) return;
+  state.securityStatusRefreshing = true;
+  renderSecurityStatus(state.securityStatus);
+  try {
+    state.securityStatus = await api("/api/security-status?refresh=1");
+    if (state.securityStatus.state === "unavailable") {
+      showAlert("The public security status could not be checked. No environment update was applied.");
+    } else {
+      clearAlert();
+    }
+  } catch (error) {
+    showAlert(error.message);
+  } finally {
+    state.securityStatusRefreshing = false;
+    renderSecurityStatus(state.securityStatus);
+  }
 }
 
 function blueprintProfile(profiles) {
@@ -1222,6 +1285,7 @@ function render(payload) {
   renderSummary(payload.inventory);
   renderCapacity(payload.inventory);
   renderBlueprints(payload.environment_blueprints);
+  renderSecurityStatus(state.securityStatus);
   renderBlueprintBuilder(payload.environment_blueprint_profiles);
   renderWorkflow(payload.workflow);
   renderCategories(payload.addons);
@@ -1255,6 +1319,10 @@ async function refresh(fresh = false) {
     const payload = await api(fresh ? "/api/status?fresh=1" : "/api/status");
     state.mail = await api("/api/mail").catch(() => ({messages: []}));
     state.logs = await api("/api/logs").catch(() => ({records: [], scope: "Local log evidence is temporarily unavailable."}));
+    state.securityStatus = await api("/api/security-status").catch(() => ({
+      state: "unavailable",
+      scope: "The saved public security status is temporarily unavailable.",
+    }));
     clearAlert();
     render(payload);
   } catch (error) {

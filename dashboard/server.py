@@ -48,6 +48,21 @@ TERMINAL_IDLE_SECONDS = 300
 # TTL shorter than that makes every auto-refresh re-run the full collection and
 # queue behind the in-flight one, so the UI sits on a stale/empty payload.
 INVENTORY_CACHE_TTL_SECONDS = 30
+SECURITY_STATUS_CACHE_TTL_SECONDS = 15 * 60
+# The upstream release document includes full CVE lists.  We retain no entries
+# from them, but permit a bounded 512 KiB response so current supported
+# releases can be summarized without a second untrusted processing service.
+MAX_SECURITY_STATUS_BYTES = 512 * 1024
+SECURITY_STATUS_VERSION = re.compile(r"2\.(?:6|7)")
+SECURITY_STATUS_DATA_URL = (
+    "https://raw.githubusercontent.com/lennysh/aap-security-status/"
+    "main/versions/{version}/data.json"
+)
+SECURITY_STATUS_SOURCE_URL = "https://github.com/lennysh/aap-security-status"
+SECURITY_STATUS_DETAILS_URL = (
+    "https://github.com/lennysh/aap-security-status/blob/main/versions/{version}/README.md"
+)
+RED_HAT_SECURITY_URL = "https://access.redhat.com/security/cve/"
 VAULT_HELPER_TIMEOUT_SECONDS = 30
 WORKFLOW_TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 WORKFLOW_WARNING_TYPES = frozenset({
@@ -806,6 +821,12 @@ class DashboardApp:
         self._inventory_cache: dict[str, Any] | None = None
         self._inventory_cache_at = 0.0
         self._inventory_lock = threading.Lock()
+        # The public security feed is deliberately opt-in from the UI.  Keep
+        # only its small, sanitized summary in memory after a user asks to
+        # check it; never turn normal dashboard refreshes into network calls.
+        self._security_status_cache: dict[str, Any] | None = None
+        self._security_status_checked_at = 0.0
+        self._security_status_lock = threading.Lock()
 
     @staticmethod
     def _reports_root() -> Path:
@@ -1128,6 +1149,123 @@ class DashboardApp:
             self._inventory_cache = json.loads(result.stdout)
             self._inventory_cache_at = now
             return self._inventory_cache
+
+    @staticmethod
+    def configured_aap_version() -> str:
+        """Return the supported release configured for this local checkout.
+
+        The dashboard needs only the major/minor release to select the public
+        advisory summary.  It deliberately does not inspect cluster objects,
+        image digests, credentials, or the encrypted Vault.
+        """
+        configured = os.environ.get("AAP_VERSION", "").strip()
+        if SECURITY_STATUS_VERSION.fullmatch(configured):
+            return configured
+        config_path = Path(os.environ.get(
+            "AAP_DEMO_CONFIG",
+            Path(os.environ.get("AAP_DEMO_DIR", Path.home() / ".aap-demo")) / "config",
+        ))
+        try:
+            with config_path.open("r", encoding="utf-8", errors="replace") as stream:
+                for line in stream:
+                    match = re.fullmatch(r"AAP_VERSION=(2\.(?:6|7))\s*", line.strip())
+                    if match:
+                        return match.group(1)
+        except OSError:
+            pass
+        return "2.7"
+
+    @staticmethod
+    def _security_count(document: dict[str, Any], key: str) -> int:
+        value = document.get(key, [])
+        return len(value) if isinstance(value, list) else 0
+
+    def _fetch_security_status(self, version: str) -> dict[str, Any]:
+        """Fetch and validate the public, version-scoped security summary.
+
+        This request intentionally bypasses environment proxies and sends no
+        local inventory, token, account, or node information.  The only value
+        in the request URL is a validated AAP major/minor release.
+        """
+        if not SECURITY_STATUS_VERSION.fullmatch(version):
+            raise ValueError("The configured AAP release is not supported by the security status view")
+        url = SECURITY_STATUS_DATA_URL.format(version=version)
+        opener = build_opener(ProxyHandler({}))
+        try:
+            with opener.open(url, timeout=8) as response:
+                if response.geturl() != url:
+                    raise RuntimeError("Security status source returned an unexpected location")
+                content_length = response.headers.get("Content-Length")
+                if content_length and int(content_length) > MAX_SECURITY_STATUS_BYTES:
+                    raise RuntimeError("Security status response is too large")
+                body = response.read(MAX_SECURITY_STATUS_BYTES + 1)
+        except (URLError, ConnectionError, TimeoutError, OSError, ValueError) as error:
+            raise RuntimeError(f"Could not retrieve the public AAP security status: {error}") from error
+        if len(body) > MAX_SECURITY_STATUS_BYTES:
+            raise RuntimeError("Security status response is too large")
+        try:
+            document = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            raise RuntimeError("Security status source returned invalid JSON") from error
+        if not isinstance(document, dict) or document.get("version") != version:
+            raise RuntimeError("Security status source did not return the requested AAP release")
+        support_phase = document.get("support_phase")
+        last_updated = document.get("last_updated")
+        if not isinstance(support_phase, str) or not isinstance(last_updated, str):
+            raise RuntimeError("Security status source returned an incomplete release summary")
+        advisories = self._security_count(document, "advisories")
+        open_issues = self._security_count(document, "open_issues")
+        image_findings = self._security_count(document, "image_findings")
+        return {
+            "state": "review" if advisories or open_issues or image_findings else "clear",
+            "version": version,
+            "support_phase": support_phase[:120],
+            "last_updated": last_updated[:80],
+            "advisories": advisories,
+            "new_open_cves": open_issues,
+            "image_findings": image_findings,
+            "source_url": SECURITY_STATUS_SOURCE_URL,
+            "details_url": SECURITY_STATUS_DETAILS_URL.format(version=version),
+            "official_guidance_url": RED_HAT_SECURITY_URL,
+            "scope": (
+                "Community release summary only; it is not an installed-image scan and does not prove "
+                "that an update applies to this environment."
+            ),
+        }
+
+    def security_status_payload(self, *, refresh: bool = False) -> dict[str, Any]:
+        """Return cached security status, or fetch it after an explicit user request."""
+        version = self.configured_aap_version()
+        with self._security_status_lock:
+            cached = self._security_status_cache
+            if not refresh:
+                if cached is None:
+                    return {
+                        "state": "not_checked",
+                        "version": version,
+                        "scope": "No public security summary has been requested from this dashboard session.",
+                        "source_url": SECURITY_STATUS_SOURCE_URL,
+                        "details_url": SECURITY_STATUS_DETAILS_URL.format(version=version),
+                        "official_guidance_url": RED_HAT_SECURITY_URL,
+                    }
+                payload = dict(cached)
+                payload["stale"] = time.monotonic() - self._security_status_checked_at > SECURITY_STATUS_CACHE_TTL_SECONDS
+                return payload
+            try:
+                payload = self._fetch_security_status(version)
+            except RuntimeError as error:
+                return {
+                    "state": "unavailable",
+                    "version": version,
+                    "scope": str(error),
+                    "source_url": SECURITY_STATUS_SOURCE_URL,
+                    "details_url": SECURITY_STATUS_DETAILS_URL.format(version=version),
+                    "official_guidance_url": RED_HAT_SECURITY_URL,
+                }
+            payload["checked_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            self._security_status_cache = payload
+            self._security_status_checked_at = time.monotonic()
+            return dict(payload)
 
     def invalidate_inventory(self) -> None:
         with self._inventory_lock:
@@ -1757,6 +1895,9 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
                         HTTPStatus.SERVICE_UNAVAILABLE,
                         {"error": str(error)},
                     )
+            elif path == "/api/security-status":
+                refresh = parse_qs(request_url.query).get("refresh") == ["1"]
+                self.json_response(HTTPStatus.OK, app.security_status_payload(refresh=refresh))
             elif path == "/api/mail":
                 self.json_response(HTTPStatus.OK, app.mail_payload())
             elif path == "/api/report-preferences":

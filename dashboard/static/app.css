@@ -316,6 +316,17 @@ p {
   line-height: 1.5;
 }
 
+.security-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.security-status-actions .button {
+  text-decoration: none;
+}
+
 .deferred-work-panel { border-left: 4px solid #f0ab00; }
 .deferred-work-list { display: grid; gap: 12px; margin-top: 18px; }
 .deferred-work-item {
