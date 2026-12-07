@@ -2125,6 +2125,53 @@ _full_demo_crc_configured_cpus() {
   crc config view 2>/dev/null | awk '$1 == "-" && $2 == "cpus" {print $4; exit}'
 }
 
+_aap_demo_crc_vm_stopped() {
+  command -v virsh >/dev/null 2>&1 || return 1
+  case "$(virsh -c qemu:///system domstate crc 2>/dev/null | tr -d '[:space:]')" in
+    shutoff | shutoff*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# CRC can report a graceful-stop failure while its libvirt guest remains on.
+# A CPU resize is not valid until that guest is down. Bound the graceful path,
+# then use the driver-supported forced power-off only for this recovery and
+# verify the result before changing any CRC configuration.
+_aap_demo_stop_crc_for_resize() {
+  local timeout_seconds="${AAP_DEMO_CRC_STOP_TIMEOUT:-180}" rc attempt
+  if ! [[ "$timeout_seconds" =~ ^[1-9][0-9]*$ ]] \
+    || [ "$timeout_seconds" -lt 30 ] || [ "$timeout_seconds" -gt 900 ]; then
+    _err "AAP_DEMO_CRC_STOP_TIMEOUT must be a whole number from 30 to 900 seconds."
+    return 2
+  fi
+  command -v timeout >/dev/null 2>&1 || {
+    _err "Automatic CRC CPU recovery requires the local 'timeout' command."
+    return 1
+  }
+
+  timeout "${timeout_seconds}s" crc stop
+  rc=$?
+  if _aap_demo_crc_vm_stopped; then
+    return 0
+  fi
+
+  if ! command -v virsh >/dev/null 2>&1; then
+    _err "CRC did not stop cleanly (exit ${rc}); libvirt is unavailable for the automatic recovery."
+    return 1
+  fi
+  echo "WARNING: CRC did not stop cleanly (exit ${rc}); forcing its local libvirt VM off for the approved CPU resize." >&2
+  virsh -c qemu:///system destroy crc >/dev/null 2>&1 || {
+    _err "Could not force-stop the local CRC VM for the approved CPU resize."
+    return 1
+  }
+  for attempt in $(seq 1 30); do
+    _aap_demo_crc_vm_stopped && return 0
+    sleep 1
+  done
+  _err "CRC remained running after the automatic force-stop; leaving its CPU configuration unchanged."
+  return 1
+}
+
 _full_demo_auto_scale_apd_cpu() {
   local current_cpus host_cpus max_cpus shortfall extra_cpus target_cpus
   current_cpus=$(_full_demo_crc_configured_cpus) || true
@@ -2153,7 +2200,7 @@ _full_demo_auto_scale_apd_cpu() {
 
   echo "▸ Opt-in CPU scaling: Product Demos needs ${shortfall}m more requested CPU on ${APD_EXECUTION_CAPACITY_NODE}."
   echo "  Restarting CRC with ${target_cpus} vCPUs (was ${current_cpus}; host has ${host_cpus})."
-  if ! crc stop; then
+  if ! _aap_demo_stop_crc_for_resize; then
     _err "Could not stop CRC for the approved CPU resize."
     return 1
   fi
@@ -2225,7 +2272,7 @@ _aap_demo_auto_scale_deploy_cpu() {
     return 1
   fi
   echo "▸ Automatic deployment CPU recovery: ${pending_cpu_m}m is pending; scaling CRC from ${current_cpus} to ${target_cpus} vCPUs." >&2
-  crc stop || return 1
+  _aap_demo_stop_crc_for_resize || return 1
   if ! crc config set cpus "$target_cpus"; then
     crc start || true
     return 1

@@ -85,6 +85,7 @@ when one is provided.
 | `AAP_DEMO_AUTO_LICENSE` | `deploy.auto_license` | `false` | Apply a discovered subscription manifest without prompting |
 | `AAP_DEMO_TRUST_CA` | `trust.install_ca` | `true` | Import the local ingress CA into the host trust store |
 | `AAP_DEMO_AUTO_SCALE_AAP_CPU` | `~/.aap-demo/config` (Bash compatibility command) | `true` | Once per AAP deployment, restart CRC with only the vCPUs needed to place AAP pods blocked by scheduler CPU exhaustion; always reserves two host CPUs |
+| `AAP_DEMO_CRC_STOP_TIMEOUT` | `~/.aap-demo/config` (Bash compatibility command) | `180` | Seconds to allow a graceful CRC stop during an automatic CPU resize; then a local libvirt CRC VM is force-stopped and verified before the resize continues |
 
 Addon-specific overrides, such as `AO_OPERATOR_TIMEOUT`, belong to the
 add-on's README because they do not apply to every deployment. Runtime state,
@@ -186,6 +187,7 @@ only that host's obsolete entry from the applicable file before reconnecting.
 
 ## Edit history
 
+- `2026-12-07T16:47:16Z` — Requested by: user — Change: make the project fully automatic and idempotent — Synopsis: Documented the bounded CRC stop timeout and verified local recovery used during automatic CPU scaling.
 - `2026-12-04T18:01:08Z` — Requested by: user — Change: make automatic Satellite manifest setup continue through the full install — Synopsis: Documented the scoped pre-quiet acknowledgement and exact consent forwarding for automatic Satellite manifest preparation.
 - `2026-12-04T19:25:24Z` — Requested by: user — Change: collect full-demo consent once at the prompt stage and automate approved actions — Synopsis: Documented the one-time consolidated review and exact consent injection before quiet automation.
 - `2026-12-07T16:30:32Z` — Requested by: user — Change: automatically recover a CPU-blocked AAP deployment — Synopsis: Documented the bounded, default-on Bash compatibility recovery and its opt-out.

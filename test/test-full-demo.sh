@@ -26,6 +26,13 @@ if ! grep -Fq '[ "$host_cpus" -lt 4 ]' <<<"$full_demo_source" \
   exit 1
 fi
 
+if ! rg -q '^_aap_demo_stop_crc_for_resize\(\)' "$AAP_DEMO_SH" \
+  || ! rg -Fq 'virsh -c qemu:///system destroy crc' "$AAP_DEMO_SH" \
+  || ! grep -Fq '_aap_demo_stop_crc_for_resize' <<<"$full_demo_source"; then
+  echo "FAIL: automatic CPU recovery must verify CRC stops and recover a stuck local VM" >&2
+  exit 1
+fi
+
 aap_demo_addon_safety_gate_batch() {
   printf 'safety batch %s quiet=%s\n' "$*" "${QUIET:-false}" >>"$LOG_FILE"
 }

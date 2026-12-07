@@ -283,6 +283,12 @@ recovery attempt: it calculates the shortfall, reserves two host CPUs, restarts
 CRC with only the additional vCPUs needed, and resumes the same deployment
 monitor. It does not delete or scale down workloads.
 
+The restart is bounded by `AAP_DEMO_CRC_STOP_TIMEOUT` (180 seconds by default).
+If CRC reports a failed graceful stop but its local libvirt VM is still running,
+the recovery force-stops that **local CRC VM only**, verifies it is off, and then
+continues the resize. If it cannot verify that state, it leaves the CPU setting
+unchanged and reports the evidence rather than waiting indefinitely.
+
 Set `AAP_DEMO_AUTO_SCALE_AAP_CPU=false` for one run, or save the same safe
 value in `~/.aap-demo/config`, to disable that automatic restart. If the host
 cannot safely provide the required CPU, the command fails promptly with the
@@ -362,6 +368,7 @@ moves, its own page will say the new way to run it.
 
 ## Edit history
 
+- `2026-12-07T16:47:16Z` — Requested by: user — Change: make the project fully automatic and idempotent — Synopsis: Explained bounded and verified recovery when CRC cannot stop its local VM gracefully for an automatic CPU resize.
 - `2026-12-04T17:36:33Z` — Requested by: user — Change: automatically increase or free OpenShift Local CPU capacity for Product Demos — Synopsis: Documented the explicit, non-destructive CRC CPU recovery opt-in for retained workload capacity shortfalls.
 - `2026-12-04T17:40:10Z` — Requested by: user — Change: let the install continue at lower capacity and notify the dashboard — Synopsis: Documented the CPU-only Product Demos deferral, local notification, and dashboard Logs warning.
 - `2026-12-04T17:43:57Z` — Requested by: user — Change: add AAP_DEMO_AUTO_SCALE_APD_CPU=true by default — Synopsis: Made automatic, bounded CRC CPU recovery the default and documented the explicit opt-out.
