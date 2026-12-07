@@ -149,7 +149,8 @@ example_commands=$(printf '%s\n' "$examples" | awk '
 examples_ok=true
 for example in \
   'aap-demo create' \
-  'aap-demo create --satellite --sno' \
+  'aap-demo create --satellite' \
+  'aap-demo create --ansible --satellite --sno' \
   'aap-demo create --lightwell --microshift' \
   'aap-demo --gitea' \
   'aap-demo deploy' \

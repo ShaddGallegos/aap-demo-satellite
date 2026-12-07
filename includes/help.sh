@@ -189,7 +189,8 @@ Options
   --backend=NAME      Fleet backend: qemu, kube-native, or all
   --ansible           With create: build the complete AAP/AO/MCP/EDA/Fleet demo
   --full-demo         Compatibility alias for --ansible
-  --satellite         With create: build the Satellite lab and demo (implies --ansible)
+  --satellite         With create: build and configure only the local Satellite lab
+                      (does not create CRC, AAP, Fleet, Product Demos, or Lightwell)
   --lightspeed        With create: enable Ansible Lightspeed with local Ollama (implies --ansible)
   --lightwell         With create: prepare the Lightwell CI/CD profile (implies --ansible,
                       --satellite, --lightspeed, and --gitea)
@@ -294,7 +295,9 @@ Notes
                       group, installs its guest runtime/device plugin, then verifies
                       Kubernetes advertises nvidia.com/gpu. Default: status.
   create --ansible    Build AAP, Product Demos, AO/Ollama/EDA, Fleet, and dashboard
-  create --satellite  Adds the Satellite lab/demo
+  create --satellite  Build and configure only the local Satellite lab
+  create --ansible --satellite
+                      Build the AAP full demo plus Satellite Demo content
   create --lightwell  Adds Satellite, Lightspeed, retained Gitea, and Lightwell
   fleet               add, list, remove, destroy
                       --backend qemu|kube-native|all
@@ -347,8 +350,9 @@ Examples
                                          # Choose the smaller MicroShift cluster
     aap-demo create --lightspeed --microshift
                                          # Ansible profile plus local-model Lightspeed
-    aap-demo create --satellite --sno     # Includes the required Ansible profile
-                                         # Full OpenShift console plus the Satellite lab
+    aap-demo create --satellite           # Satellite lab only; no CRC or AAP
+    aap-demo create --ansible --satellite --sno
+                                         # Full OpenShift, AAP demo, Satellite and Satellite Demo
     aap-demo create --lightwell --microshift
                                          # Ansible, Satellite, Lightspeed, Gitea, and Lightwell
     aap-demo --gitea                      # Start only the retained local Gitea VM

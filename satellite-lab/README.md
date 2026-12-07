@@ -1,11 +1,13 @@
 # Satellite 6 Fast Demo Lab on a Single KVM/libvirt Host
 
-Everything in this folder is ready to run. The fully automatic path is
-`aap-demo create --full-demo --satellite` (or `sudo satellite-lab/build-and-configure.sh`
-for just the lab), which downloads the RHEL ISO, provisions the VM, installs
-Satellite, and configures content with no manual steps when the host is
-registered with RHSM. Adjust non-sensitive settings such as the manifest path
-or versions only if you run stages individually; credentials belong in the
+Everything in this folder is ready to run. The focused automatic path is
+`aap-demo create --satellite` (or `sudo satellite-lab/build-and-configure.sh`
+for direct lab maintenance), which downloads the RHEL ISO, provisions or
+maintains the VM, installs Satellite, and configures content with no CRC, AAP,
+Fleet, Product Demos, or Lightwell changes. Use
+`aap-demo create --full-demo --satellite` only when you also want the AAP demo
+and Satellite Demo content. Adjust non-sensitive settings such as the manifest
+path or versions only if you run stages individually; credentials belong in the
 encrypted Vault.
 
 All retained Satellite credentials are generated or read through the encrypted
@@ -126,11 +128,13 @@ set `SAT_ORG` if more than one organization matches.
 
 ## Run order
 
-**Fully automated (recommended):** `aap-demo create --full-demo --satellite`
-runs the whole build via `build-and-configure.sh` (network → manifest →
-provision → installer → content → sync plan → provisioning → integrations), then installs
-the Satellite Demo content in AAP. Use the manual steps below to run stages
-individually or to understand what the orchestrator does.
+**Fully automated (recommended):** `aap-demo create --satellite` runs the
+whole Satellite build via `build-and-configure.sh` (network → manifest →
+provision → installer → content → sync plan → provisioning → integrations).
+It does not require or install AAP. To add the Satellite Demo content to an
+explicit AAP full demo, use `aap-demo create --full-demo --satellite`. Use the
+manual steps below to run stages individually or to understand what the
+orchestrator does.
 
 ### General Satellite-provisioned VMs
 
@@ -512,3 +516,7 @@ sudo virsh -c qemu:///system net-destroy satlab 2>/dev/null
 sudo virsh -c qemu:///system net-undefine satlab
 sudo rm -f /etc/sysctl.d/99-satlab-forward.conf
 ```
+
+## Edit history
+
+- `2026-12-07T18:35:34Z` — Requested by: user — Change: make `aap-demo create --satellite` create and configure only Red Hat Satellite — Synopsis: Made the focused Satellite-only workflow the documented automatic path and preserved the explicit full-demo integration command.

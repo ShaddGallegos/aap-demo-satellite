@@ -184,6 +184,7 @@ MAINTENANCE_RECONFIGURE=false
 MAINTENANCE_ZERO=false
 FULL_DEMO=false
 FULL_DEMO_SATELLITE=false
+SATELLITE_ONLY=false
 FULL_DEMO_LIGHTSPEED=false
 FULL_DEMO_LIGHTWELL=false
 FULL_DEMO_GITEA=false
@@ -270,7 +271,9 @@ for arg in "$@"; do
       FULL_DEMO=true
       ;;
     --satellite)
-      FULL_DEMO_SATELLITE=true
+      # Satellite is a self-contained local lab.  It does not need CRC or AAP
+      # unless the caller explicitly also selects the Ansible full-demo profile.
+      SATELLITE_ONLY=true
       ;;
     --lightwell)
       FULL_DEMO_LIGHTWELL=true
@@ -467,13 +470,16 @@ for arg in "$@"; do
   esac
 done
 
-# Resolve create-profile dependencies in one place.  The original full-demo
-# remains the Ansible/AAP foundation; feature flags add their prerequisites so
-# callers state their goal rather than reconstructing an implementation order.
+# Resolve create-profile dependencies in one place. The original full-demo
+# remains the Ansible/AAP foundation. Satellite alone is intentionally separate
+# so its large, independent local VM can be built without CRC or AAP.
 if { [ -z "$COMMAND" ] || [ "$COMMAND" = create ]; }; then
   if [ "$FULL_DEMO_SATELLITE" = true ] || [ "$FULL_DEMO_LIGHTSPEED" = true ] \
     || [ "$FULL_DEMO_LIGHTWELL" = true ]; then
     FULL_DEMO=true
+  fi
+  if [ "$SATELLITE_ONLY" = true ] && [ "$FULL_DEMO" = true ]; then
+    FULL_DEMO_SATELLITE=true
   fi
   if [ "$FULL_DEMO_LIGHTWELL" = true ]; then
     # Lightwell depends on the complete local AAP/AO/MCP/Fleet environment,
@@ -484,7 +490,7 @@ if { [ -z "$COMMAND" ] || [ "$COMMAND" = create ]; }; then
   fi
 fi
 
-if [ -z "$COMMAND" ] && [ "$FULL_DEMO" = true ]; then
+if [ -z "$COMMAND" ] && { [ "$FULL_DEMO" = true ] || [ "$SATELLITE_ONLY" = true ]; }; then
   COMMAND=create
 elif [ -z "$COMMAND" ] && [ "$FULL_DEMO_GITEA" = true ]; then
   COMMAND=enable
@@ -528,8 +534,8 @@ if [ "$FULL_DEMO" = true ] && [ "$COMMAND" != create ]; then
   echo "ERROR: --full-demo is supported only by create" >&2
   exit 1
 fi
-if [ "$FULL_DEMO_SATELLITE" = true ] && ! { [ "$COMMAND" = create ] && [ "$FULL_DEMO" = true ]; }; then
-  echo "ERROR: --satellite is supported only by create (it enables --ansible)" >&2
+if [ "$SATELLITE_ONLY" = true ] && [ "$COMMAND" != create ]; then
+  echo "ERROR: --satellite is supported only by create" >&2
   exit 1
 fi
 if [ "$FULL_DEMO_LIGHTSPEED" = true ] && ! { [ "$COMMAND" = create ] && [ "$FULL_DEMO" = true ]; }; then
@@ -2103,6 +2109,42 @@ _full_demo_satellite_build() {
   else
     bash "${SCRIPT_DIR}/satellite-lab/build-and-configure.sh"
   fi
+}
+
+# Satellite has no dependency on CRC, AAP, Fleet, Product Demos, or the local
+# dashboard. Keep its focused create profile separate from the AAP full-demo,
+# while collecting the exact manifest consent before its child automation turns
+# quiet. The Satellite builder owns its workflow journal and safely maintains an
+# existing managed VM on rerun.
+cmd_satellite_only() {
+  local vaulted_feature_consents=""
+  local manifest_contract="${SCRIPT_DIR}/addons/satellite-manifest/scenario.json"
+
+  echo ""
+  printf "\033[1maap-demo create --satellite\033[0m - Building and configuring the local Red Hat Satellite lab...\n"
+  echo "  This profile does not create or change CRC, AAP, Fleet, Product Demos, or Lightwell."
+  echo ""
+
+  vaulted_feature_consents=$(aap_demo_vault_get 'aap_demo.safety.feature_consents' 2>/dev/null || true)
+  if [ -n "$vaulted_feature_consents" ]; then
+    AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:+${AAP_DEMO_FEATURE_CONSENT},}${vaulted_feature_consents}"
+  fi
+
+  if ! _aap_demo_feature_consent_has satellite-manifest; then
+    aap_demo_addon_safety_gate "$manifest_contract" || return 1
+    vaulted_feature_consents="${vaulted_feature_consents:+${vaulted_feature_consents},}satellite-manifest"
+    AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:+${AAP_DEMO_FEATURE_CONSENT},}satellite-manifest"
+    aap_demo_vault_set 'aap_demo.safety.feature_consents' "$vaulted_feature_consents" || {
+      echo "ERROR: Could not retain the reviewed Satellite manifest acknowledgement in the encrypted Vault." >&2
+      return 1
+    }
+  fi
+  export AAP_DEMO_FEATURE_CONSENT
+
+  # The builder creates/downloads the manifest when needed, provisions the VM,
+  # and configures Satellite. QUIET applies only to its nested manifest action;
+  # consent was handled above before any state-changing work began.
+  QUIET=true bash "${SCRIPT_DIR}/satellite-lab/build-and-configure.sh"
 }
 
 _full_demo_apd_capacity_preflight() {
@@ -4379,6 +4421,8 @@ case "$COMMAND" in
       if ! cmd_full_demo; then
         exit 1
       fi
+    elif [ "$SATELLITE_ONLY" = true ]; then
+      cmd_satellite_only || exit $?
     else
       cmd_create
       _aap_demo_auto_dashboard

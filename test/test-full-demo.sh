@@ -33,6 +33,33 @@ if ! rg -q '^_aap_demo_stop_crc_for_resize\(\)' "$AAP_DEMO_SH" \
   exit 1
 fi
 
+satellite_only_function=$(sed -n '/^cmd_satellite_only()/,/^}$/p' "$AAP_DEMO_SH")
+if grep -Eq 'cmd_(create|deploy|full_demo|fleet|enable)[[:space:]]' <<<"$satellite_only_function" \
+  || ! grep -Fq 'satellite-lab/build-and-configure.sh' <<<"$satellite_only_function"; then
+  echo "FAIL: Satellite-only create must use only the Satellite builder" >&2
+  exit 1
+fi
+
+(
+  satellite_calls=$(mktemp)
+  trap 'rm -f "$satellite_calls"' EXIT
+  SCRIPT_DIR="$REPO_ROOT"
+  AAP_DEMO_FEATURE_CONSENT=''
+  aap_demo_vault_get() { return 1; }
+  aap_demo_vault_set() { printf 'vault %s=%s\n' "$1" "$2" >>"$satellite_calls"; }
+  _aap_demo_feature_consent_has() { [ "${AAP_DEMO_FEATURE_CONSENT:-}" = "$1" ]; }
+  aap_demo_addon_safety_gate() { printf 'consent %s\n' "$1" >>"$satellite_calls"; }
+  bash() {
+    [ "$1" = "$SCRIPT_DIR/satellite-lab/build-and-configure.sh" ] || return 1
+    printf 'build quiet=%s consent=%s\n' "${QUIET:-false}" "${AAP_DEMO_FEATURE_CONSENT:-}" >>"$satellite_calls"
+  }
+  eval "$satellite_only_function"
+  cmd_satellite_only >/dev/null
+  grep -Fxq "consent $REPO_ROOT/addons/satellite-manifest/scenario.json" "$satellite_calls"
+  grep -Fxq 'vault aap_demo.safety.feature_consents=satellite-manifest' "$satellite_calls"
+  grep -Fxq 'build quiet=true consent=satellite-manifest' "$satellite_calls"
+)
+
 aap_demo_addon_safety_gate_batch() {
   printf 'safety batch %s quiet=%s\n' "$*" "${QUIET:-false}" >>"$LOG_FILE"
 }
@@ -506,7 +533,7 @@ if QUIET=true "$AAP_DEMO_SH" status --satellite >/tmp/aap-demo-sat-error 2>&1; t
   rm -f /tmp/aap-demo-sat-error
   exit 1
 fi
-grep -Fq -- "--satellite is supported only by create (it enables --ansible)" /tmp/aap-demo-sat-error
+grep -Fq -- "--satellite is supported only by create" /tmp/aap-demo-sat-error
 rm -f /tmp/aap-demo-sat-error
 
 if QUIET=true "$AAP_DEMO_SH" status --lightspeed >/tmp/aap-demo-lightspeed-error 2>&1; then
@@ -570,7 +597,7 @@ while IFS='|' read -r args expected; do
   output=$(
     bash -s -- $args <<EOF
 $parser
-printf '%s|%s|%s|%s|%s|%s' "\$COMMAND" "\$FULL_DEMO" "\$FULL_DEMO_SATELLITE" "\$FULL_DEMO_LIGHTSPEED" "\$FULL_DEMO_GITEA" "\$FULL_DEMO_LIGHTWELL"
+printf '%s|%s|%s|%s|%s|%s|%s' "\$COMMAND" "\$FULL_DEMO" "\$FULL_DEMO_SATELLITE" "\$SATELLITE_ONLY" "\$FULL_DEMO_LIGHTSPEED" "\$FULL_DEMO_GITEA" "\$FULL_DEMO_LIGHTWELL"
 EOF
   )
   [[ "$output" == "$expected" ]] || {
@@ -578,12 +605,13 @@ EOF
     exit 1
   }
 done <<'EOF'
-create --ansible|create|true|false|false|false|false
---full-demo|create|true|false|false|false|false
---satellite|create|true|true|false|false|false
---lightspeed|create|true|false|true|false|false
-create --lightwell|create|true|true|true|true|true
---lightwell|create|true|true|true|true|true
+create --ansible|create|true|false|false|false|false|false
+--full-demo|create|true|false|false|false|false|false
+--satellite|create|false|false|true|false|false|false
+create --ansible --satellite|create|true|true|true|false|false|false
+--lightspeed|create|true|false|false|true|false|false
+create --lightwell|create|true|true|false|true|true|true
+--lightwell|create|true|true|false|true|true|true
 EOF
 
 : >"$LOG_FILE"

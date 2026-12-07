@@ -18,6 +18,8 @@ still run with [the older command](../guides/older-command.md).
 | Command | What it does |
 | --- | --- |
 | `create` | Build the local MicroShift cluster. |
+| `create --satellite` | Build and configure only the managed local Red Hat Satellite lab. It does not create or change CRC, AAP, Fleet, Product Demos, or Lightwell. It prompts once for the scoped Satellite-manifest consent when needed, then creates or reuses the manifest and Satellite VM. |
+| `create --ansible --satellite` | Build the complete AAP demo plus the Satellite lab and Satellite Demo content. |
 | `deploy` | Install AAP. Default channel is `stable-2.7`. See [Choose a version](../guides/choose-a-version.md) and [Subscription](../guides/subscription.md). |
 | `status` | Show the web address, the admin password, and whether things are up. |
 | `readiness [--json]` | Summarize local cluster state and configured add-ons with next commands. It reports its UTC observation time, local-only scope, and checks deliberately omitted. It never runs jobs or checks external credentials; **Configured** means saved local configuration, not a verified end-to-end scenario. |
@@ -69,3 +71,7 @@ These names exist so old habits are not a mystery, and they stop with "not imple
 with the list of implemented addons. `enable` with no name prints that list.
 
 Use the older command for portal, Automation Orchestrator, and the image cache.
+
+## Edit history
+
+- `2026-12-07T18:35:34Z` — Requested by: user — Change: make `aap-demo create --satellite` create and configure only Red Hat Satellite — Synopsis: Documented the focused Satellite-only command and the explicit full-demo alternative.

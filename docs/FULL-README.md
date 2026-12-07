@@ -349,6 +349,11 @@ API returns 401 and the addon stops with guidance. See
 (network setup → VM provision → installer → content → provisioning → bootc →
 integrations → AAP inventory).
 
+**Satellite-only:** `aap-demo create --satellite` creates or reuses the local
+Satellite VM, automatically prepares and imports its manifest, and configures
+Satellite without creating or changing CRC, AAP, Fleet, Product Demos, or
+Lightwell.
+
 **Full demo integration:** `aap-demo create --full-demo --satellite` builds and
 configures the Satellite lab automatically when the Satellite VM does not yet
 exist (via `satellite-lab/build-and-configure.sh`), then installs the Satellite
@@ -377,7 +382,8 @@ hosts in the Satellite inventory). See
 # Deployment
 aap-demo deploy              # Deploy AAP 2.7
 aap-demo create --ansible    # AAP + Ollama/AO/EDA + three RHEL 9 Fleet nodes + dashboard
-aap-demo create --satellite  # Adds the local Satellite lab and Satellite demo
+aap-demo create --satellite  # Creates and configures only the local Satellite lab
+aap-demo create --ansible --satellite  # AAP demo plus Satellite Demo content
 aap-demo create --lightwell  # Adds Satellite, Lightspeed, retained Gitea, and Lightwell
 
 # Cluster management
@@ -654,3 +660,7 @@ All tests use grep verification or command mocking to avoid destructive operatio
 ## Contributing
 
 For questions or contributions, open an issue or pull request on GitHub.
+
+## Edit history
+
+- `2026-12-07T18:35:34Z` — Requested by: user — Change: make `aap-demo create --satellite` create and configure only Red Hat Satellite — Synopsis: Distinguished the focused Satellite-only workflow from the explicit AAP full-demo integration.

@@ -163,7 +163,8 @@ aap-demo disable addon_name  # Disables addon
 # Deployment
 aap-demo deploy              # Deploy AAP 2.7
 aap-demo create --ansible    # AAP + Ollama/AO/MCP + three RHEL 9 Fleet nodes + boot recovery + dashboard
-aap-demo create --satellite  # Includes --ansible, then builds the Satellite lab and demo
+aap-demo create --satellite  # Builds and configures only the local Satellite lab
+aap-demo create --ansible --satellite  # AAP demo plus Satellite and Satellite Demo content
 aap-demo create --lightspeed # Includes --ansible, then enables local-model Lightspeed
 aap-demo create --lightwell  # Includes Ansible, Satellite, Lightspeed, and local Gitea prerequisites
 aap-demo --gitea             # Start only the retained local Gitea VM outside CRC
@@ -215,7 +216,7 @@ browser is available. Use `AAP_DEMO_DASHBOARD_AUTOSTART=false` to opt out, or
 run `aap-demo dashboard` later. Full-demo also installs a graphical-login
 autostart entry on Linux when recovery is enabled.
 
-The Satellite profile can also request three separate, minimal general VMs via
+The Satellite-only profile can also request three separate, minimal general VMs via
 Satellite image provisioning. They are not Fleet nodes. Provide a Satellite
 compute image explicitly; on the local KVM resource the domains appear in
 Virt-Manager. See [Satellite general VMs](satellite-lab/README.md#general-satellite-provisioned-vms).
@@ -278,8 +279,8 @@ and asks for a y/n confirmation. For hands-free runs, pass `--sno` or
 the unmet requirements when the host is too small):
 
 ```bash
-aap-demo create --satellite --sno        # hands-free SNO
-aap-demo create --satellite --microshift # hands-free MicroShift
+aap-demo create --ansible --satellite --sno        # hands-free SNO plus Satellite Demo
+aap-demo create --ansible --satellite --microshift # hands-free MicroShift plus Satellite Demo
 ```
 
 ### Automatic boot recovery
@@ -338,3 +339,7 @@ for retention, security, recovery and disabling instructions.
 - [Remaining roadmap](docs/ROADMAP.md) — deferred work, unblock conditions, and required evidence
 - [Design decisions](docs/adr/README.md)
 - [Contributing](CONTRIBUTING.md)
+
+## Edit history
+
+- `2026-12-07T18:35:34Z` — Requested by: user — Change: make `aap-demo create --satellite` create and configure only Red Hat Satellite — Synopsis: Distinguished the focused Satellite-only command from the explicit AAP-plus-Satellite demo profile.
