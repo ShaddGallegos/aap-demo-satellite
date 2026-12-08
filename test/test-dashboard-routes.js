@@ -16,6 +16,11 @@ assert.match(dashboardMarkup, /design-tokens\.css/);
 assert.match(dashboardStyles, /--red: #ee0000/);
 assert.match(dashboardStyles, /font-family: "Red Hat Text"/);
 assert.match(dashboardStyles, /button:focus-visible/);
+assert.match(dashboardStyles, /Operational data frequently contains long route names/);
+assert.match(dashboardStyles, /\.service-item > span:first-child/);
+assert.match(dashboardStyles, /\.route-row a \{[\s\S]*overflow-wrap: anywhere;[\s\S]*white-space: normal;/);
+assert.match(dashboardStyles, /\.view-menu \{[\s\S]*flex-wrap: wrap;[\s\S]*overflow-x: visible;/);
+assert.match(dashboardStyles, /\.role-switcher \{[\s\S]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/);
 console.log("PASS: dashboard applies local Red Hat/PatternFly-style tokens without external assets");
 
 const elements = new Map();

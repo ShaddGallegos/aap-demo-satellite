@@ -17,12 +17,33 @@
   box-sizing: border-box;
 }
 
+/*
+ * Operational data frequently contains long route names, node identities, and
+ * command output. Let content use the available card width instead of forcing
+ * a horizontal page scroll or silently truncating the evidence.
+ */
+:where(.panel, .summary-card, .addon-card, .operation-panel, .service-item, .service-detail, .route-main, .namespace-row > *, .service-detail-heading > *) {
+  min-width: 0;
+}
+
+:where(.panel p, .panel li, .panel dd, .panel code, .service-item span, .route-name, .namespace-name, .fleet-v2-name, .log-source, .log-node) {
+  overflow-wrap: anywhere;
+}
+
+:where(pre, .blueprint-preview, .connection-diagram, .operation-details pre, .mail-message pre) {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 [hidden] {
   display: none !important;
 }
 
 .view-menu {
   margin-top: 24px;
+  flex-wrap: wrap;
+  overflow-x: visible;
 }
 
 .demo-actions {
@@ -677,22 +698,20 @@ p {
 
 .route-row a {
   display: block;
-  overflow: hidden;
   color: var(--text);
   font-size: 14px;
   text-decoration: none;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .fleet-v2-name {
   display: block;
-  overflow: hidden;
   color: var(--text);
   font-size: 14px;
   font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .route-row a:hover {
@@ -1000,7 +1019,13 @@ h3 {
   gap: var(--aap-space-xs, 0.5rem);
 }
 
+.role-switcher {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .role-button {
+  min-width: 0;
   min-height: 36px;
   padding: 6px 10px;
   border: 1px solid #8c8c8c;
@@ -1653,6 +1678,11 @@ h3 {
   text-align: left;
 }
 
+.service-item > span:first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
 .service-item:hover,
 .service-item.active {
   border-color: #0066cc;
@@ -1684,6 +1714,10 @@ h3 {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
+}
+
+.service-detail-heading > :first-child {
+  min-width: 0;
 }
 
 .service-detail-heading h3 {
@@ -1829,7 +1863,7 @@ footer {
   }
 
   .role-button {
-    flex: 1;
+    width: 100%;
   }
 
   .services-list {
@@ -1874,5 +1908,13 @@ footer {
     max-width: 42%;
     white-space: normal;
     text-align: center;
+  }
+
+  .service-detail-heading {
+    flex-wrap: wrap;
+  }
+
+  .service-detail {
+    padding: 16px;
   }
 }
