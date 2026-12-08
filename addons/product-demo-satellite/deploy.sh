@@ -146,7 +146,7 @@ fi
 if [ "$SATELLITE_LAB_MODE" = true ] \
   && [ "${APD_SATELLITE_LAB_PLAYBOOKS_STAGED:-false}" != true ]; then
   echo "ERROR: Satellite demo playbooks could not be staged in AAP; credentials were not changed." >&2
-  echo "Automatic staging retries were exhausted; re-run 'aap-demo enable product-demo-satellite' after AAP is ready." >&2
+  echo "Temporary Controller staging retries were exhausted; inspect the Controller detail above, then re-run 'aap-demo enable product-demo-satellite'." >&2
   [ "$install_rc" -eq 75 ] && exit 75
   exit 1
 fi
@@ -166,7 +166,9 @@ fi
 apd_rerun_satellite_setup() {
   local setup_name="SETUP | Satellite"
   local template_id job_id
-  template_id=$(apd_satellite_template "$setup_name" "$APD_PROJECT_ID" | jq -er '.id') || return 1
+  # The local setup template is reconciled into the APD overlay project. The
+  # Default bootstrap project is only the launchpad for the installer job.
+  template_id=$(apd_satellite_template "$setup_name" "$APD_SATELLITE_OVERLAY_PROJECT_ID" "$APD_SATELLITE_PROJECT_ID" | jq -er '.id') || return 1
   if [ -z "$template_id" ]; then
     echo "  ⚠ $setup_name template not found; skipping re-run" >&2
     return 1

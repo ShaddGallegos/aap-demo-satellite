@@ -92,16 +92,49 @@ apd_satellite_overlay_ref() {
   git -C "${APD_SATELLITE_DIR}/../.." branch --show-current 2>/dev/null
 }
 
+apd_satellite_controller_detail() {
+  # Controller returns useful validation details in several shapes. Keep this
+  # single-line and redact URL userinfo or obvious key/value credentials before
+  # it reaches a terminal, journal, or the local notification capture.
+  jq -r '
+    def readable:
+      if type == "string" then .
+      elif type == "array" then map(readable) | join(", ")
+      elif type == "object" then to_entries
+        | map("\(.key): \(.value | readable)") | join("; ")
+      else "" end;
+    (.detail // .error // .errors // .non_field_errors // .message // "") | readable
+  ' 2>/dev/null | tr '\n' ' ' \
+    | sed -E 's#(https?://)[^/@[:space:]]+@#\1[redacted]@#g; s#([Pp]assword|[Tt]oken|[Ss]ecret)[^[:space:],;]*#\1=[redacted]#g' \
+    | cut -c1-500
+}
+
+apd_satellite_active_overlay_update() {
+  local project_id="$1" response
+  response=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
+    "${AAP_API}/project_updates/?project=${project_id}&order_by=-id&page_size=20") || return 75
+  jq -er '[.results[]? | select(.status == "pending" or .status == "waiting" or .status == "running")
+    | .id] | first // empty' <<<"$response"
+}
+
 apd_wait_for_project_update() {
-  local update_id="$1" attempt response status
+  local update_id="$1" attempt response status detail
   for attempt in $(seq 1 120); do
     response=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
-      "${AAP_API}/project_updates/${update_id}/") || return 1
-    status=$(jq -r '.status // empty' <<<"$response") || return 1
+      "${AAP_API}/project_updates/${update_id}/") || {
+        echo "WARNING: Controller was temporarily unavailable while checking Satellite overlay sync ${update_id}." >&2
+        return 75
+      }
+    status=$(jq -er '.status // empty' <<<"$response") || {
+      echo "ERROR: Controller returned an invalid status for Satellite overlay sync ${update_id}." >&2
+      return 1
+    }
     case "$status" in
       successful) return 0 ;;
       failed | error | canceled)
         echo "ERROR: Satellite overlay project sync ${update_id} ended as ${status}." >&2
+        detail=$(apd_satellite_controller_detail <<<"$response")
+        [ -z "$detail" ] || echo "  Controller detail: ${detail}" >&2
         return 1
         ;;
     esac
@@ -112,8 +145,13 @@ apd_wait_for_project_update() {
 }
 
 apd_ensure_satellite_overlay_project() {
-  local org_id repository ref response project_id update_id payload
-  org_id=$(apd_apd_org_id) || return 1
+  local requested_org_id="${1:-}" managed_project_name="${2:-AAP Demo Satellite Overlay}"
+  local org_id repository ref response create_response project_id update_id payload detail active_update active_rc encoded_name
+  if [ -n "$requested_org_id" ]; then
+    org_id="$requested_org_id"
+  else
+    org_id=$(apd_apd_org_id) || return 1
+  fi
   repository=$(apd_satellite_overlay_repository) || {
     echo "ERROR: Cannot determine a managed repository for Satellite overlay playbooks." >&2
     return 1
@@ -123,6 +161,10 @@ apd_ensure_satellite_overlay_project() {
     return 1
   }
   case "$repository" in
+    https://*@*)
+      echo "ERROR: Satellite overlay repository must not contain URL userinfo or credentials." >&2
+      return 2
+      ;;
     https://*) ;;
     *)
       echo "ERROR: Satellite overlay repository must be a verified HTTPS Git URL." >&2
@@ -136,41 +178,148 @@ apd_ensure_satellite_overlay_project() {
       ;;
   esac
 
+  encoded_name=$(jq -rn --arg name "$managed_project_name" '$name | @uri') || return 1
   response=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
-    "${AAP_API}/projects/?name=AAP%20Demo%20Satellite%20Overlay&organization=${org_id}") || return 1
-  project_id=$(jq -er 'if .count == 1 then .results[0].id elif .count == 0 then empty else error("duplicate Satellite overlay projects") end' <<<"$response") || return 1
-  payload=$(jq -cn --arg name 'AAP Demo Satellite Overlay' --arg repo "$repository" \
+    "${AAP_API}/projects/?name=${encoded_name}&organization=${org_id}") || {
+      echo "WARNING: Controller was temporarily unavailable while locating the managed Satellite overlay project." >&2
+      return 75
+    }
+  project_id=$(jq -er 'if .count == 1 then .results[0].id elif .count == 0 then "" else error("duplicate Satellite overlay projects") end' <<<"$response") || {
+      echo "ERROR: Controller returned an invalid managed Satellite overlay project response." >&2
+      return 1
+    }
+  payload=$(jq -cn --arg name "$managed_project_name" --arg repo "$repository" \
     --arg ref "$ref" --argjson organization "$org_id" '{name:$name, organization:$organization, scm_type:"git", scm_url:$repo, scm_branch:$ref, scm_clean:true, scm_update_on_launch:true, scm_delete_on_update:true}') || return 1
+
+  # A prior invocation can have created the project and launched its SCM
+  # update before the caller was interrupted. Wait for that owned update
+  # instead of issuing a competing PATCH or update request.
+  if [ -n "$project_id" ]; then
+    if active_update=$(apd_satellite_active_overlay_update "$project_id"); then
+      echo "  Reusing active managed Satellite overlay sync (id: ${active_update})"
+      apd_wait_for_project_update "$active_update" || return $?
+      APD_SATELLITE_OVERLAY_PROJECT_ID="$project_id"
+      export APD_SATELLITE_OVERLAY_PROJECT_ID
+      return 0
+    else
+      active_rc=$?
+      [ "$active_rc" -eq 75 ] && return 75
+    fi
+  fi
+
   if [ -z "$project_id" ]; then
-    project_id=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
-      -H 'Content-Type: application/json' -d "$payload" "${AAP_API}/projects/" | jq -er '.id') || return 1
-    echo "  ✓ Created managed Satellite overlay project (id: ${project_id})"
+    create_response=$(curl -sSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
+      -H 'Content-Type: application/json' -d "$payload" "${AAP_API}/projects/") || {
+        echo "WARNING: Controller was temporarily unavailable while creating the managed Satellite overlay project." >&2
+        return 75
+      }
+    project_id=$(jq -r '.id // empty' <<<"$create_response" 2>/dev/null || true)
+    if [ -z "$project_id" ]; then
+      # A competing retained run can win the create race. Re-read the exact
+      # owned project once so a repeat invocation converges instead of failing.
+      response=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
+        "${AAP_API}/projects/?name=${encoded_name}&organization=${org_id}") || {
+          echo "WARNING: Controller was temporarily unavailable while reconciling the managed Satellite overlay project." >&2
+          return 75
+        }
+      project_id=$(jq -er 'if .count == 1 then .results[0].id elif .count == 0 then "" else error("duplicate Satellite overlay projects") end' <<<"$response") || {
+        echo "ERROR: Controller returned an invalid managed Satellite overlay project response." >&2
+        return 1
+      }
+      if [ -z "$project_id" ]; then
+        detail=$(apd_satellite_controller_detail <<<"$create_response")
+        echo "ERROR: Controller did not create the managed Satellite overlay project." >&2
+        [ -z "$detail" ] || echo "  Controller detail: ${detail}" >&2
+        return 1
+      fi
+      echo "  ✓ Reused concurrently created Satellite overlay project (id: ${project_id})"
+    else
+      echo "  ✓ Created managed Satellite overlay project (id: ${project_id})"
+    fi
   else
-    curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X PATCH \
-      -H 'Content-Type: application/json' -d "$payload" "${AAP_API}/projects/${project_id}/" >/dev/null || return 1
+    response=$(curl -sSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X PATCH \
+      -H 'Content-Type: application/json' -d "$payload" "${AAP_API}/projects/${project_id}/") || {
+        echo "WARNING: Controller was temporarily unavailable while reconciling the managed Satellite overlay project." >&2
+        return 75
+      }
+    if ! jq -e '.id' >/dev/null <<<"$response"; then
+      detail=$(apd_satellite_controller_detail <<<"$response")
+      echo "ERROR: Controller rejected the managed Satellite overlay project update." >&2
+      [ -z "$detail" ] || echo "  Controller detail: ${detail}" >&2
+      return 1
+    fi
     echo "  ✓ Reconciled managed Satellite overlay project (id: ${project_id})"
   fi
-  update_id=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
-    "${AAP_API}/projects/${project_id}/update/" | jq -er '.id') || return 1
+
+  response=$(curl -sSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
+    "${AAP_API}/projects/${project_id}/update/") || {
+      echo "WARNING: Controller was temporarily unavailable while starting Satellite overlay sync." >&2
+      return 75
+    }
+  update_id=$(jq -r '.id // empty' <<<"$response" 2>/dev/null || true)
+  if [ -z "$update_id" ]; then
+    # Controller returns a validation response when an update was launched by
+    # another caller between our active-update check and this request. Reuse it.
+    if active_update=$(apd_satellite_active_overlay_update "$project_id"); then
+      update_id="$active_update"
+      echo "  Reusing active managed Satellite overlay sync (id: ${update_id})"
+    else
+      active_rc=$?
+      [ "$active_rc" -eq 75 ] && return 75
+      detail=$(apd_satellite_controller_detail <<<"$response")
+      echo "ERROR: Controller did not start the managed Satellite overlay sync." >&2
+      [ -z "$detail" ] || echo "  Controller detail: ${detail}" >&2
+      return 1
+    fi
+  fi
   echo "  Synchronizing managed Satellite overlay project..."
-  apd_wait_for_project_update "$update_id" || return 1
+  apd_wait_for_project_update "$update_id" || return $?
   APD_SATELLITE_OVERLAY_PROJECT_ID="$project_id"
   export APD_SATELLITE_OVERLAY_PROJECT_ID
 }
 
+apd_ensure_satellite_installer_project() {
+  local overlay_project_id="${APD_SATELLITE_OVERLAY_PROJECT_ID:-}" installer_project_id
+  [ -n "${DEFAULT_ORG_ID:-}" ] || {
+    echo "ERROR: Cannot resolve the Default organization for the Satellite installer project." >&2
+    return 1
+  }
+  apd_ensure_satellite_overlay_project "$DEFAULT_ORG_ID" "AAP Demo Satellite Installer Overlay" || return $?
+  installer_project_id="$APD_SATELLITE_OVERLAY_PROJECT_ID"
+  APD_SATELLITE_INSTALLER_PROJECT_ID="$installer_project_id"
+  export APD_SATELLITE_INSTALLER_PROJECT_ID
+  APD_SATELLITE_OVERLAY_PROJECT_ID="$overlay_project_id"
+  export APD_SATELLITE_OVERLAY_PROJECT_ID
+  echo "  ✓ Reconciled Default-org installer overlay project (id: ${installer_project_id})"
+}
+
 apd_stage_satellite_lab_playbooks() {
-  local org_id attempt attempts="${APD_SATELLITE_STAGE_ATTEMPTS:-3}"
-  local delay="${APD_SATELLITE_STAGE_RETRY_SECONDS:-5}"
+  local org_id attempt rc attempts="${APD_SATELLITE_STAGE_ATTEMPTS:-12}"
+  local delay="${APD_SATELLITE_STAGE_RETRY_SECONDS:-10}"
   case "$attempts" in '' | *[!0-9]* | 0 | [1-9][0-9][0-9]*) return 1 ;; esac
   case "$delay" in '' | *[!0-9]*) return 1 ;; esac
   org_id=$(apd_apd_org_id) || return 1
-  APD_SATELLITE_PROJECT_ID=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
-    "${AAP_API}/projects/?name=Ansible%20Product%20Demos&organization=${org_id}" \
-    | jq -er 'if .count == 1 then .results[0].id else error("Expected one APD project") end') || return 1
   for attempt in $(seq 1 "$attempts"); do
-    if apd_ensure_satellite_overlay_project; then
-      return 0
+    if APD_SATELLITE_PROJECT_ID=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
+      "${AAP_API}/projects/?name=Ansible%20Product%20Demos&organization=${org_id}" \
+      | jq -er 'if .count == 1 then .results[0].id else error("Expected one APD project") end'); then
+      rc=0
+    else
+      rc=$?
+      echo "WARNING: Controller is still reconciling the Ansible Product Demos project." >&2
+      rc=75
     fi
+    if [ "$rc" -eq 0 ]; then
+      if apd_ensure_satellite_overlay_project; then
+        return 0
+      else
+        rc=$?
+      fi
+    fi
+    # A validation, repository, or completed SCM failure will not resolve by
+    # repeating the same request. Only the documented temporary handoff gets
+    # the bounded retry behavior.
+    [ "$rc" -eq 75 ] || return "$rc"
     if [ "$attempt" -lt "$attempts" ]; then
       echo "  Waiting for the managed Satellite overlay project (${attempt}/${attempts}); retrying in ${delay}s..." >&2
       sleep "$delay"
@@ -192,8 +341,14 @@ apd_install_satellite_lab() {
   else
     return $?
   fi
+  # AAP requires a job template, its inventory, credential, and project to
+  # belong to one organization. The local overlay itself belongs to APD so its
+  # Satellite templates can remain there; create a second owned checkout in
+  # Default solely for the installer job and its Default-org credential.
+  apd_ensure_satellite_installer_project || return $?
   APD_SATELLITE_LAB_PLAYBOOKS_STAGED=true
-  template_id=$(apd_ensure_domain_job_template satellite "$APD_SATELLITE_OVERLAY_PROJECT_ID" "$APD_EE_ID" "$APD_CRED_ID") || return 1
+  template_id=$(apd_ensure_domain_job_template satellite "$APD_SATELLITE_INSTALLER_PROJECT_ID" "$APD_EE_ID" "$APD_CRED_ID" \
+    "addons/product-demo-satellite/playbooks/install-satellite-lab.yml") || return 1
   curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X PATCH \
     -H "Content-Type: application/json" \
     -d '{"playbook":"addons/product-demo-satellite/playbooks/install-satellite-lab.yml"}' \

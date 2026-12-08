@@ -38,6 +38,26 @@ operation.
 Review the redacted preview and save it, then use the plan commands below when
 you want command-line evidence as part of an approval record.
 
+### Select and deploy a saved blueprint
+
+The **Environment blueprints** panel on the dashboard Overview lists saved
+plans. Select **Select and deploy** beside one plan only after the named
+approval contact has reviewed it. The confirmation names the foundation and
+number of optional add-ons before it starts. It then runs these existing local
+CLI actions in order:
+
+1. `aap-demo environment verify` for the exact saved file.
+2. `aap-demo create` with the blueprint's profile and cluster preset.
+3. `aap-demo enable` once for each selected optional add-on, stopping at the
+   first failure.
+
+The operation panel streams redacted output and retains the result for local
+troubleshooting. The dashboard does not collect credentials or approval data;
+the required credentials, pre-approved feature consents, and any vendor
+prerequisites must already be available through the encrypted Vault and normal
+aap-demo setup. A missing prerequisite is reported safely and leaves remaining
+optional add-ons unstarted.
+
 ### Command line
 
 ```bash
@@ -71,8 +91,11 @@ external integration is configured.
 
 ## Safety boundary
 
-There is deliberately no `environment apply` or `environment destroy` yet.
-The existing explicit commands remain the only executable lifecycle interface:
+There is deliberately no `environment apply` or `environment destroy` CLI
+command. The dashboard deployment control is an explicit local action: it
+validates one selected blueprint and invokes the existing explicit commands.
+It never turns the file into a provider credential or silently approves a
+guarded feature. The equivalent commands remain available for terminal review:
 
 ```bash
 aap-demo create --lightwell --sno
@@ -86,9 +109,12 @@ adapters; see [Cloud and VMware planning profiles](cloud-provider-profiles.md).
 
 ## What comes next
 
-A future apply adapter must require a validated blueprint, an explicit scoped
-approval artifact, provider-specific read-only preflight evidence, a declared
-teardown policy, and narrow Vault-backed identities. It must produce redacted
-evidence and must refuse public management access, plaintext secrets, unbounded
-cost, or an unowned resource. It will not silently turn a planning file into a
-provider credential or unattended AI authority.
+Cloud and VMware remain read-only planning/preflight adapters. Any future
+provider deployment adapter must separately require provider-specific evidence,
+an explicit scoped approval artifact, a declared teardown policy, and narrow
+Vault-backed identities. It must refuse public management access, plaintext
+secrets, unbounded cost, or an unowned resource.
+
+## Edit history
+
+- `2026-12-08T18:10:09Z` — Requested by: user — Change: add a button to select and deploy a blueprint — Synopsis: Documented the explicit dashboard deployment sequence, confirmation, prerequisite boundary, and failure handling.

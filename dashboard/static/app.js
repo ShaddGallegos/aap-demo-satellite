@@ -358,15 +358,18 @@ function renderBlueprints(blueprints) {
       "Build a reviewable, non-secret platform plan with the guided Platform plans menu. The dashboard never displays ownership or credential-reference values after saving.";
     return;
   }
-  elements.blueprintGrid.innerHTML = items.map((blueprint) =>
-    summaryCard(
-      blueprint.name,
-      `${blueprint.cluster_preset} · create --${blueprint.create_profile} · ${blueprint.optional_addons} optional add-ons`,
-      blueprint.approval_required ? "" : "warning",
-    ),
+  elements.blueprintGrid.innerHTML = items.map((blueprint) => `
+    <article class="summary-card ${blueprint.approval_required ? "" : "warning"}">
+      <h3>${escapeHtml(blueprint.name)}</h3>
+      <p>${escapeHtml(`${blueprint.cluster_preset} · create --${blueprint.create_profile} · ${blueprint.optional_addons} optional add-ons`)}</p>
+      <button class="button primary blueprint-deploy" type="button" data-blueprint-deploy="${escapeHtml(blueprint.id)}" aria-label="Select and deploy ${escapeHtml(blueprint.name)}">Select and deploy</button>
+    </article>`,
   ).join("");
+  elements.blueprintGrid.querySelectorAll("button[data-blueprint-deploy]").forEach((button) => {
+    button.addEventListener("click", () => deployBlueprint(button.dataset.blueprintDeploy, items.find((item) => item.id === button.dataset.blueprintDeploy)));
+  });
   elements.blueprintMessage.textContent =
-    "Blueprints are local plans only. Review `aap-demo environment plan FILE` with the named approver before running any separate lifecycle command.";
+    "Select a saved blueprint to validate it and deploy its local foundation and chosen add-ons. Deployment requires a separate confirmation and uses only already-configured Vault references.";
 }
 
 function renderSecurityStatus(securityStatus) {
@@ -1813,6 +1816,34 @@ async function toggleAddon(addonId, action) {
     await api(`/api/addons/${encodeURIComponent(addonId)}/${action}`, {
       method: "POST",
       body: JSON.stringify(requestBody),
+    });
+    await refresh();
+    startOperationPolling();
+  } catch (error) {
+    showAlert(error.message);
+  }
+}
+
+async function deployBlueprint(blueprintId, blueprint) {
+  if (state.restarting || !blueprintId || !blueprint) return;
+  const addonText = blueprint.optional_addons
+    ? ` It will then enable ${blueprint.optional_addons} selected optional ${blueprint.optional_addons === 1 ? "add-on" : "add-ons"}.`
+    : " No optional add-ons are selected.";
+  const confirmed = window.confirm(
+    `Deploy '${blueprint.name}'? This validates the saved local blueprint, then runs aap-demo create --${blueprint.create_profile} for ${blueprint.cluster_preset}.${addonText} ` +
+    "This can create or change local lab resources. Confirm that the named approver reviewed the plan, capacity, prerequisites, and recovery path. Credentials remain in the encrypted Vault and are never entered here.",
+  );
+  if (!confirmed) return;
+  clearAlert();
+  try {
+    state.dismissedOperationId = null;
+    if (state.dismissTimer) {
+      clearTimeout(state.dismissTimer);
+      state.dismissTimer = null;
+    }
+    await api(`/api/environment-blueprints/${encodeURIComponent(blueprintId)}/deploy`, {
+      method: "POST",
+      body: JSON.stringify({confirm_deploy: true}),
     });
     await refresh();
     startOperationPolling();

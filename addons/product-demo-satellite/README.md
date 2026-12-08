@@ -78,6 +78,30 @@ overlays are reapplied when enabling or wiring; rerun either after a manual SCM
 project sync removes an overlay. Patching, approvals, and reboots are never
 launched by wiring.
 
+### Managed project staging recovery
+
+The local lab keeps its two overlay playbooks in the owned **AAP Demo Satellite
+Overlay** Controller project. On every enable, aap-demo finds that exact project,
+creates it when it is absent, reuses an already-running SCM sync after an
+interrupted run, and otherwise reconciles its repository and branch before
+starting one sync. Re-running the command is therefore safe; it never creates
+duplicate projects or changes Satellite credentials until the overlay is staged.
+
+Controller start-up races are retried automatically up to 12 times with a
+10-second wait. These are deliberately one-run, non-secret overrides for a
+slower Controller; they are not retained configuration:
+
+```bash
+APD_SATELLITE_STAGE_ATTEMPTS=12 \
+APD_SATELLITE_STAGE_RETRY_SECONDS=10 \
+aap-demo enable product-demo-satellite
+```
+
+If Controller rejects the project, repository, or SCM sync, aap-demo stops the
+addon with the sanitized Controller detail rather than repeating a permanent
+error. It leaves the existing Satellite credentials unchanged. Correct the
+reported condition and rerun the same command.
+
 Details and the integration boundaries are also in the
 [add-ons guide](../../docs/guides/addons.md#satellite-subscriptions-in-the-full-demo).
 
@@ -186,3 +210,7 @@ Prefer launching **SETUP | Satellite** directly if demo templates already exist.
 
 - [Product Demos — Satellite (upstream setup.yml)](https://github.com/ansible/product-demos/blob/main/satellite/setup.yml)
 - [Product Demos Repository](https://github.com/ansible/product-demos)
+
+## Edit history
+
+- `2026-12-08T17:56:25Z` — Requested by: user — Change: make Satellite Demo staging more idempotent — Synopsis: Documented managed Controller project creation, active-sync reuse, bounded transient recovery, and safe failure behavior.

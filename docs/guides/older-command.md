@@ -322,21 +322,25 @@ idempotent core wiring first, then automatically enables Satellite Demo
 content. This is also part of `aap-demo create --lightwell`: Lightwell selects
 Satellite, and Satellite Demo is reconciled after Lightwell provisioning so
 the AAP controller project is no longer racing initial setup. The profile
-retries that temporary controller/SCM handoff three times. If it still cannot
+retries that temporary controller/SCM handoff. The Satellite add-on treats a
+missing managed overlay project as a normal first-run condition, creates it,
+and reuses an in-flight owned SCM sync after an interrupted attempt. Each
+add-on staging invocation makes up to 12 attempts by default before returning
+its recoverable result to the full-demo wrapper. If it still cannot
 stage, the workflow records **Satellite Demo** as **deferred**, puts a clear
 notice in the local Project notifications and dashboard Logs page, and
 continues with the independent phases. Satellite installation remains
 successful; no Satellite credentials are changed while staging is unavailable.
 
-The defaults wait 10 seconds between full-demo attempts and five seconds
+The defaults wait 10 seconds between full-demo attempts and 10 seconds
 between the add-on's staging attempts. For a constrained troubleshooting run,
 you can adjust the bounded values without changing the normal automatic path:
 
 ```bash
 AAP_DEMO_SATELLITE_DEMO_RETRY_ATTEMPTS=3 \
 AAP_DEMO_SATELLITE_DEMO_RETRY_SECONDS=10 \
-APD_SATELLITE_STAGE_ATTEMPTS=3 \
-APD_SATELLITE_STAGE_RETRY_SECONDS=5 \
+APD_SATELLITE_STAGE_ATTEMPTS=12 \
+APD_SATELLITE_STAGE_RETRY_SECONDS=10 \
 aap-demo create --lightwell --sno
 ```
 
@@ -403,3 +407,4 @@ moves, its own page will say the new way to run it.
 - `2026-12-08T15:31:57Z` — Requested by: user — Change: add Dashboard guidance for Grafana, PQC,
   Gitea, Lightwell, and ServiceNow and provide one install command — Synopsis: Documented the ordered
   local learning and observability bundle and its explicit safety boundaries.
+- `2026-12-08T17:56:25Z` — Requested by: user — Change: make Satellite Demo staging more idempotent — Synopsis: Documented first-run overlay-project creation, active-sync reuse, and the longer bounded transient staging recovery.

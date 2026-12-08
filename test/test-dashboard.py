@@ -585,6 +585,7 @@ class DashboardUnitTests(unittest.TestCase):
             result = dashboard.environment_blueprints()
 
         self.assertEqual(result, [{
+            "id": "safe",
             "name": "local-lightwell-sno",
             "description": "A disposable lab",
             "cluster_preset": "openshift",
@@ -614,6 +615,7 @@ class DashboardUnitTests(unittest.TestCase):
             path = Path(directory) / "environments" / "customer-learning-lab.json"
             document = json.loads(path.read_text(encoding="utf-8"))
             self.assertTrue(saved["saved"])
+            self.assertEqual(saved["id"], "customer-learning-lab")
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
             self.assertEqual(document["cluster"]["preset"], "microshift")
             self.assertEqual(document["credential_refs"]["redhat_pull_secret_ref"], "aap_demo.redhat.pull_secret")
@@ -1284,6 +1286,7 @@ class DashboardHttpTests(unittest.TestCase):
             self.assertNotIn("ownership", payload)
             self.assertNotIn("credential_refs", payload)
             self.assertTrue((Path(directory) / "environments" / "dashboard-plan.json").is_file())
+            self.assertEqual(payload["id"], "dashboard-plan")
 
     def test_disable_requires_confirmation_and_protects_dependencies(self) -> None:
         status, _ = self.request(

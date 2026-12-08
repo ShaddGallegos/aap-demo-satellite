@@ -38,6 +38,16 @@ else
   exit 1
 fi
 
+if grep -Fq 'apd_ensure_satellite_installer_project' "$satellite_lib" \
+  && grep -Fq 'AAP Demo Satellite Installer Overlay' "$satellite_lib" \
+  && grep -Fq 'addons/product-demo-satellite/playbooks/install-satellite-lab.yml' "$satellite_lib" \
+  && grep -Fq 'apd_satellite_template "$setup_name" "$APD_SATELLITE_OVERLAY_PROJECT_ID" "$APD_SATELLITE_PROJECT_ID"' "$satellite_deploy"; then
+  echo "PASS: Satellite installer and setup template stay in their matching Controller organizations"
+else
+  echo "FAIL: Satellite installer must use a Default-org checkout and rerun setup from the APD overlay" >&2
+  exit 1
+fi
+
 # The managed Satellite overlay project may be momentarily unavailable while
 # AAP reconciles its SCM task. Staging retries that handoff and uses EX_TEMPFAIL
 # only after its bounded attempts are exhausted.
@@ -49,7 +59,8 @@ apd_apd_org_id() { printf '2'; }
 curl() { printf '%s' '{"count":1,"results":[{"id":29}]}'; }
 apd_ensure_satellite_overlay_project() {
   stage_calls=$((stage_calls + 1))
-  [ "$stage_calls" -ge 2 ]
+  [ "$stage_calls" -ge 2 ] && return 0
+  return 75
 }
 sleep() { :; }
 APD_SATELLITE_STAGE_ATTEMPTS=3 APD_SATELLITE_STAGE_RETRY_SECONDS=0 apd_stage_satellite_lab_playbooks
@@ -61,7 +72,7 @@ else
   exit 1
 fi
 stage_calls=0
-apd_ensure_satellite_overlay_project() { stage_calls=$((stage_calls + 1)); return 1; }
+apd_ensure_satellite_overlay_project() { stage_calls=$((stage_calls + 1)); return 75; }
 if APD_SATELLITE_STAGE_ATTEMPTS=3 APD_SATELLITE_STAGE_RETRY_SECONDS=0 apd_stage_satellite_lab_playbooks; then
   echo "FAIL: Satellite overlay staging accepted exhausted retries" >&2
   exit 1
@@ -72,6 +83,63 @@ else
   }
 fi
 unset -f apd_apd_org_id apd_ensure_satellite_overlay_project sleep
+source "$satellite_lib"
+
+# A missing overlay project is the normal first-run state. jq's -e mode treats
+# an empty stream as an error, so the reconciler must use an explicit empty
+# value and create the owned project rather than deferring forever.
+apd_apd_org_id() { printf '2'; }
+apd_satellite_overlay_repository() { printf 'https://example.invalid/aap-demo-satellite.git'; }
+apd_satellite_overlay_ref() { printf 'main'; }
+overlay_create_calls=0
+curl() {
+  local url="" argument
+  for argument in "$@"; do
+    case "$argument" in https://*) url="$argument" ;; esac
+  done
+  case "$url" in
+    *'/projects/?name=AAP%20Demo%20Satellite%20Overlay'*) printf '%s' '{"count":0,"results":[]}' ;;
+    *'/projects/73/update/'*) printf '%s' '{"id":73}' ;;
+    *'/projects/'*) overlay_create_calls=$((overlay_create_calls + 1)); printf '%s' '{"id":73}' ;;
+    *'/project_updates/73/'*) printf '%s' '{"status":"successful"}' ;;
+    *) echo "Unexpected overlay project API call: $url" >&2; return 1 ;;
+  esac
+}
+apd_ensure_satellite_overlay_project >/dev/null
+if [ "$APD_SATELLITE_OVERLAY_PROJECT_ID" = 73 ]; then
+  echo "PASS: missing managed Satellite overlay project is created on the first run"
+else
+  echo "FAIL: missing managed Satellite overlay project was not created" >&2
+  exit 1
+fi
+unset -f apd_apd_org_id apd_satellite_overlay_repository apd_satellite_overlay_ref curl
+
+# An interrupted invocation can leave the owned SCM update running. A retry
+# must wait for it, not patch the project or start a competing update.
+source "$satellite_lib"
+apd_apd_org_id() { printf '2'; }
+apd_satellite_overlay_repository() { printf 'https://example.invalid/aap-demo-satellite.git'; }
+apd_satellite_overlay_ref() { printf 'main'; }
+curl() {
+  local url="" argument
+  for argument in "$@"; do
+    case "$argument" in https://*) url="$argument" ;; esac
+  done
+  case "$url" in
+    *'/projects/?name=AAP%20Demo%20Satellite%20Overlay'*) printf '%s' '{"count":1,"results":[{"id":73}]}' ;;
+    *'/project_updates/?project=73'*) printf '%s' '{"results":[{"id":88,"status":"running"}]}' ;;
+    *'/project_updates/88/'*) printf '%s' '{"status":"successful"}' ;;
+    *) echo "FAIL: retry issued a competing overlay request: $url" >&2; return 1 ;;
+  esac
+}
+apd_ensure_satellite_overlay_project >/dev/null
+if [ "$APD_SATELLITE_OVERLAY_PROJECT_ID" = 73 ]; then
+  echo "PASS: active managed Satellite overlay sync is reused after an interrupted run"
+else
+  echo "FAIL: active managed Satellite overlay sync was not reused" >&2
+  exit 1
+fi
+unset -f apd_apd_org_id apd_satellite_overlay_repository apd_satellite_overlay_ref curl
 
 resolver_response=''
 curl() {
@@ -98,7 +166,7 @@ echo "PASS: Satellite template resolver rejects ambiguous matches"
 wire_block=$(sed -n '/^wire_apd_satellite()/,/^wire_apd_openshift()/p' "$REPO_ROOT/includes/addon-wire.sh")
 if grep -Fq 'apd_resolve_domain_install_ids || return 1' <<<"$wire_block" \
   && grep -Fq 'apd_stage_satellite_lab_playbooks || return 1' <<<"$wire_block" \
-  && grep -Fq 'apd_satellite_template "SETUP | Satellite" "$APD_SATELLITE_PROJECT_ID" "$APD_PROJECT_ID"' <<<"$wire_block"; then
+  && grep -Fq 'apd_satellite_template "SETUP | Satellite" "$APD_SATELLITE_OVERLAY_PROJECT_ID" "$APD_SATELLITE_PROJECT_ID"' <<<"$wire_block"; then
   echo "PASS: post-install Satellite wiring resolves its canonical and overlay projects"
 else
   echo "FAIL: post-install Satellite wiring must not use an unscoped template lookup" >&2

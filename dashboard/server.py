@@ -38,6 +38,7 @@ MAX_BODY_BYTES = 4096
 MAX_MAIL_BYTES = 1024 * 1024
 MAX_MAIL_TEXT_BYTES = 12000
 MAX_BLUEPRINT_BYTES = 128 * 1024
+BLUEPRINT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
 MAX_WORKFLOW_JOURNAL_BYTES = 128 * 1024
 MAX_DASHBOARD_LOG_BYTES = 96 * 1024
 MAX_DASHBOARD_LOG_LINES = 160
@@ -609,6 +610,7 @@ def environment_blueprints() -> list[dict[str, Any]]:
             if not all(isinstance(addon, str) for addon in optional_addons):
                 continue
             blueprints.append({
+                "id": path.stem,
                 "name": name[:120],
                 "description": description[:300],
                 "cluster_preset": cluster["preset"],
@@ -1060,12 +1062,189 @@ class DashboardApp:
             temporary.unlink(missing_ok=True)
         return {
             "saved": True,
+            "id": filename.removesuffix(".json"),
             "name": values["name"],
             "cluster_preset": preset,
             "create_profile": definition["create_profile"],
             "optional_addons": len(optional_addons),
             "approval_required": True,
         }
+
+    def _deployment_blueprint(self, blueprint_id: Any) -> tuple[Path, str, str, str, list[str]]:
+        """Load one local blueprint without exposing its private labels to a browser."""
+        if not isinstance(blueprint_id, str) or not BLUEPRINT_ID.fullmatch(blueprint_id):
+            raise ValueError("Choose a saved local blueprint")
+        root = self._blueprints_root()
+        if root.is_symlink() or not root.is_dir():
+            raise RuntimeError("Environment blueprint directory is not available")
+        path = root / f"{blueprint_id}.json"
+        try:
+            metadata = path.lstat()
+            if stat.S_ISLNK(metadata.st_mode) or not stat.S_ISREG(metadata.st_mode):
+                raise RuntimeError("Selected environment blueprint is not a regular local file")
+            if metadata.st_size > MAX_BLUEPRINT_BYTES:
+                raise RuntimeError("Selected environment blueprint is too large")
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError as error:
+            raise RuntimeError("Selected environment blueprint no longer exists") from error
+        except (OSError, json.JSONDecodeError) as error:
+            raise RuntimeError("Selected environment blueprint cannot be read safely") from error
+        if not isinstance(document, dict):
+            raise ValueError("Selected environment blueprint is invalid")
+        provider = document.get("provider")
+        cluster = document.get("cluster")
+        intent = document.get("intent")
+        governance = document.get("governance")
+        name = document.get("name")
+        if not (
+            document.get("schema_version") == 1
+            and isinstance(name, str) and 0 < len(name) <= 80
+            and isinstance(provider, dict) and provider.get("kind") == "local"
+            and isinstance(cluster, dict) and cluster.get("preset") in {"openshift", "microshift"}
+            and cluster.get("ownership") == "aap-demo"
+            and isinstance(intent, dict) and intent.get("create_profile") in {"ansible", "satellite", "lightspeed", "lightwell"}
+            and isinstance(intent.get("optional_addons"), list)
+            and isinstance(governance, dict)
+            and governance.get("change_approval_required") is True
+            and governance.get("external_actions_allowed") is False
+        ):
+            raise ValueError("Selected environment blueprint does not meet local deployment safeguards")
+        addons = intent["optional_addons"]
+        if (
+            any(not isinstance(addon, str) or addon not in self.addons for addon in addons)
+            or len(addons) != len(set(addons))
+        ):
+            raise ValueError("Selected environment blueprint contains unavailable optional add-ons")
+        return path, name, intent["create_profile"], cluster["preset"], list(addons)
+
+    def start_blueprint_deployment(self, blueprint_id: Any, *, confirmed: bool = False) -> dict[str, Any]:
+        """Start one explicitly confirmed local blueprint deployment.
+
+        The browser supplies only the opaque local filename and a confirmation.
+        The complete blueprint remains local and is independently verified by
+        the CLI before the foundation or any selected add-on is changed.
+        """
+        if confirmed is not True:
+            raise ValueError("Confirm deployment of the selected blueprint")
+        if sys.platform == "win32":
+            raise RuntimeError("Blueprint deployment is available from the local Linux or macOS dashboard only")
+        blueprint = self._deployment_blueprint(blueprint_id)
+        with self.operation.lock:
+            if self.restart_requested:
+                raise RuntimeError("The dashboard is restarting")
+            if self.operation.status == "running":
+                raise RuntimeError("Another dashboard operation is already running")
+            operation_id = secrets.token_hex(8)
+            self.operation.operation_id = operation_id
+            self.operation.addon = "environment-blueprint"
+            self.operation.action = "deploy"
+            self.operation.status = "running"
+            self.operation.message = f"Validating and deploying local blueprint: {blueprint[1]}"
+            self.operation.output = ""
+            self.operation.started_at = time.time()
+            self.operation.completed_at = None
+        threading.Thread(
+            target=self._execute_blueprint_deployment,
+            args=(operation_id, blueprint),
+            daemon=True,
+        ).start()
+        return self.operation.snapshot()
+
+    def _execute_blueprint_deployment(
+        self, operation_id: str, blueprint: tuple[Path, str, str, str, list[str]],
+    ) -> None:
+        path, name, profile, preset, addons = blueprint
+        process: subprocess.Popen[str] | None = None
+        output_lines: list[str] = []
+        timed_out = False
+        try:
+            create_preset = "--sno" if preset == "openshift" else "--microshift"
+            commands: list[tuple[str, list[str]]] = [
+                ("Verifying the selected blueprint", self.cli_command("environment", "verify", str(path))),
+                ("Deploying the selected local foundation", self.cli_command("create", f"--{profile}", create_preset)),
+            ]
+            commands.extend((f"Enabling selected add-on: {addon}", self.cli_command("enable", addon)) for addon in addons)
+            environment = self.command_environment()
+            deadline = time.monotonic() + OPERATION_TIMEOUT_SECONDS
+            for description, command in commands:
+                output_lines.append(f"\n==> {description}\n")
+                with self.operation.lock:
+                    if self.operation.operation_id == operation_id:
+                        self.operation.message = description
+                        self.operation.output = redact_output("".join(output_lines))
+                process = subprocess.Popen(
+                    command,
+                    cwd=self.repo_root,
+                    env=environment,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    encoding="utf-8" if sys.platform == "win32" else None,
+                    bufsize=1,
+                )
+                output_queue: queue.Queue[str | None] = queue.Queue()
+
+                def read_output() -> None:
+                    assert process and process.stdout
+                    for line in process.stdout:
+                        output_queue.put(line)
+                    output_queue.put(None)
+
+                reader = threading.Thread(target=read_output, daemon=True)
+                reader.start()
+                output_complete = False
+                while process.poll() is None or not output_complete:
+                    if time.monotonic() >= deadline:
+                        timed_out = True
+                        process.terminate()
+                        try:
+                            process.wait(timeout=10)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                        break
+                    try:
+                        item = output_queue.get(timeout=0.25)
+                    except queue.Empty:
+                        continue
+                    if item is None:
+                        output_complete = True
+                        continue
+                    output_lines.append(item)
+                    with self.operation.lock:
+                        if self.operation.operation_id == operation_id:
+                            self.operation.output = redact_output("".join(output_lines))
+                reader.join(timeout=2)
+                while not output_queue.empty():
+                    item = output_queue.get_nowait()
+                    if item is not None:
+                        output_lines.append(item)
+                if process.stdout:
+                    process.stdout.close()
+                return_code = process.wait()
+                if timed_out or return_code != 0:
+                    break
+            combined = "".join(output_lines)
+            success = not timed_out and return_code == 0
+            status = "succeeded" if success else "failed"
+            message = (
+                f"Blueprint {name} deployed"
+                if success else f"Blueprint {name} deployment timed out"
+                if timed_out else f"Blueprint {name} deployment failed with exit code {return_code}"
+            )
+        except Exception as error:  # surfaced through the operation endpoint
+            if process and process.poll() is None:
+                process.terminate()
+            combined = "".join(output_lines) + str(error)
+            status = "failed"
+            message = f"Blueprint {name} deployment failed"
+        with self.operation.lock:
+            if self.operation.operation_id != operation_id:
+                return
+            self.operation.status = status
+            self.operation.message = message
+            self.operation.output = redact_output(combined)
+            self.operation.completed_at = time.time()
+        self.invalidate_inventory()
 
     def report_preferences(self) -> dict[str, bool]:
         path = self._reports_root() / "preferences.json"
@@ -2121,6 +2300,30 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
                     self.json_response(HTTPStatus.BAD_REQUEST, {"error": str(error)})
                 except (RuntimeError, OSError) as error:
                     self.json_response(HTTPStatus.CONFLICT, {"error": str(error)})
+                return
+
+            blueprint_deploy = re.fullmatch(
+                r"/api/environment-blueprints/([A-Za-z0-9][A-Za-z0-9._-]{0,79})/deploy",
+                urlparse(self.path).path,
+            )
+            if blueprint_deploy:
+                if set(body) != {"confirm_deploy"}:
+                    self.json_response(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": "Blueprint deployment accepts an explicit confirmation only; credentials stay in the encrypted Vault"},
+                    )
+                    return
+                try:
+                    operation = app.start_blueprint_deployment(
+                        blueprint_deploy[1], confirmed=body.get("confirm_deploy") is True,
+                    )
+                except ValueError as error:
+                    self.json_response(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+                    return
+                except RuntimeError as error:
+                    self.json_response(HTTPStatus.CONFLICT, {"error": str(error)})
+                    return
+                self.json_response(HTTPStatus.ACCEPTED, operation)
                 return
 
             fleet_power = re.fullmatch(r"/api/fleet/([1-9][0-9]*)/power", urlparse(self.path).path)

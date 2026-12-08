@@ -27,7 +27,16 @@ set -e
 
 _err() { printf '\033[0;31mERROR:\033[0m %s\n' "$*" >&2; }
 
-trap '_err "aap-demo.sh failed unexpectedly at line $LINENO (exit code $?)"' ERR
+_aap_demo_error_trap() {
+  local line="$1" rc="$2"
+  # EX_TEMPFAIL is an expected, already-explained deferred outcome used by
+  # bounded Controller staging. Do not obscure its actionable add-on message
+  # with an inaccurate "unexpected" CLI error.
+  [ "$rc" -eq 75 ] && return 0
+  _err "aap-demo.sh failed unexpectedly at line ${line} (exit code ${rc})"
+}
+
+trap '_aap_demo_error_trap "$LINENO" "$?"' ERR
 
 # Resolve symlinks to get actual script directory
 SOURCE="${BASH_SOURCE[0]}"
@@ -4712,7 +4721,7 @@ case "$COMMAND" in
         check_python_windows || exit 1
         ;;
     esac
-    cmd_enable "${EXTRA_ARGS[@]}"
+    cmd_enable "${EXTRA_ARGS[@]}" || exit $?
     # Cluster-backed add-ons change what the dashboard reports. Reuse/start it
     # after a successful install so users do not have to open it separately.
     # Gitea and local-cache can run without a cluster, so neither starts a

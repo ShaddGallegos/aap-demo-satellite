@@ -307,8 +307,15 @@ apd_ensure_domain_job_template() {
   local project_id="$2"
   local ee_id="$3"
   local cred_id="$4"
+  local playbook="${5:-setup_demo.yml}"
 
   local template_name extra_vars template_id encoded_name inventory_id
+  case "$playbook" in
+    '' | /* | *'..'* | *[!A-Za-z0-9._/-]*)
+      echo "❌ ERROR: Installer playbook path is invalid" >&2
+      return 2
+      ;;
+  esac
   template_name=$(apd_domain_template_name "$demo")
   extra_vars=$(apd_domain_extra_vars_yaml "$demo")
   inventory_id="${APD_INVENTORY_ID:-$(apd_default_inventory_id)}"
@@ -320,7 +327,8 @@ apd_ensure_domain_job_template() {
   local template_payload template_result
   template_payload=$(jq -n \
     --arg name "$template_name" \
-    --arg desc "Install Ansible Product Demos ${demo} domain via setup_demo.yml" \
+    --arg desc "Install Ansible Product Demos ${demo} domain via ${playbook}" \
+    --arg playbook "$playbook" \
     --arg extra_vars "$extra_vars" \
     --argjson project_id "$project_id" \
     --argjson inventory_id "$inventory_id" \
@@ -332,7 +340,7 @@ apd_ensure_domain_job_template() {
       job_type: "run",
       inventory: $inventory_id,
       project: $project_id,
-      playbook: "setup_demo.yml",
+      playbook: $playbook,
       ask_variables_on_launch: false,
       organization: $org_id,
       execution_environment: $ee_id,
@@ -367,7 +375,8 @@ apd_ensure_domain_job_template() {
         --argjson ee_id "$ee_id" \
         --argjson project_id "$project_id" \
         --arg extra_vars "$extra_vars" \
-        '{execution_environment: $ee_id, project: $project_id, extra_vars: $extra_vars, ask_variables_on_launch: false}')" \
+        --arg playbook "$playbook" \
+        '{execution_environment: $ee_id, project: $project_id, playbook: $playbook, extra_vars: $extra_vars, ask_variables_on_launch: false}')" \
       "${AAP_API}/job_templates/${template_id}/" >/dev/null 2>&1
     echo "✓ Job template already exists: ${template_name} (ID: ${template_id})" >&2
   else
