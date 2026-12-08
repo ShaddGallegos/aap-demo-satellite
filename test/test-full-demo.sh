@@ -19,6 +19,10 @@ source "$REPO_ROOT/includes/workflow-journal.sh"
 # gathered before QUIET=true phases and forwarded only within the workflow.
 source "$REPO_ROOT/includes/feature-gate.sh"
 
+# Resume selection is exercised by workflow-journal tests; ordinary orchestration
+# fixtures have no prior journal and must therefore follow the normal path.
+workflow_find_resumable_failure() { return 0; }
+
 full_demo_source=$(sed -n '/^_full_demo_auto_scale_apd_cpu() {$/,/^}$/p' "$AAP_DEMO_SH")
 if ! grep -Fq '[ "$host_cpus" -lt 4 ]' <<<"$full_demo_source" \
   || grep -Fq '^[4-9][0-9]*$' <<<"$full_demo_source"; then
@@ -49,6 +53,7 @@ fi
   aap_demo_vault_set() { printf 'vault %s=%s\n' "$1" "$2" >>"$satellite_calls"; }
   _aap_demo_feature_consent_has() { [ "${AAP_DEMO_FEATURE_CONSENT:-}" = "$1" ]; }
   aap_demo_addon_safety_gate() { printf 'consent %s\n' "$1" >>"$satellite_calls"; }
+  _satellite_build_syntax_preflight() { :; }
   bash() {
     [ "$1" = "$SCRIPT_DIR/satellite-lab/build-and-configure.sh" ] || return 1
     printf 'build quiet=%s consent=%s\n' "${QUIET:-false}" "${AAP_DEMO_FEATURE_CONSENT:-}" >>"$satellite_calls"
@@ -160,6 +165,14 @@ _aap_demo_release_operation_lock() {
 cmd_service() {
   printf 'service %s\n' "$*" >>"$LOG_FILE"
   [ "${FAIL_SERVICE_INSTALL:-false}" != true ]
+}
+
+_full_demo_boot_recovery_install() {
+  FULL_DEMO_BOOT_RECOVERY_DEFERRED=false
+  cmd_service install || {
+    FULL_DEMO_BOOT_RECOVERY_DEFERRED=true
+    return 75
+  }
 }
 
 cmd_dashboard() {
@@ -387,6 +400,24 @@ grep -Fq 'enable product-demo-satellite' "$LOG_FILE" || {
   exit 1
 }
 
+# A terminal Satellite failure can reuse proven successful prerequisite phases
+# only when a matching journal and its prepared manifest still exist. The
+# resumed workflow must not replay the long cluster or AAP setup sequence.
+(
+  : >"$LOG_FILE"
+  mkdir -p "$AAP_DEMO_DIR/satellite"
+  printf 'prepared manifest fixture' >"$AAP_DEMO_DIR/satellite/manifest.zip"
+  infra_get_state() { printf 'running'; }
+  workflow_find_resumable_failure() { printf '%s\n' "$AAP_DEMO_DIR/workflow-journals/full-demo.resume"; }
+  FULL_DEMO_SATELLITE=true AAP_DEMO_FEATURE_CONSENT=satellite-manifest cmd_full_demo >/dev/null
+  grep -Fxq 'satellite build-and-configure with prepared manifest' "$LOG_FILE"
+  grep -Fxq wire "$LOG_FILE"
+  if grep -Eq '^(create|deploy|enable setup-pah|credentials keepalive|enable product-demos|enable ollama|enable eda|enable ao|enable fleet|fleet (add|start|register)|satellite manifest prepare)' "$LOG_FILE"; then
+    echo "FAIL: verified Satellite resume replayed a completed prerequisite" >&2
+    exit 1
+  fi
+)
+
 # Hub credentials are collected before workflow_begin, before quiet phases can
 # show a spinner while waiting for a hidden secret prompt.
 : >"$LOG_FILE"
@@ -444,13 +475,14 @@ fi
 grep -Fxq wire "$LOG_FILE"
 
 : >"$LOG_FILE"
-if FAIL_SERVICE_INSTALL=true cmd_full_demo >"$LOG_FILE.output" 2>&1; then
-  echo "FAIL: full demo reported success without boot recovery"
+if ! FAIL_SERVICE_INSTALL=true cmd_full_demo >"$LOG_FILE.output" 2>&1; then
+  echo "FAIL: full demo failed even though boot recovery can be deferred"
   exit 1
 fi
-grep -Fq 'ERROR: Full demo boot recovery could not be installed' "$LOG_FILE.output"
-if grep -Fq 'dashboard' "$LOG_FILE" || grep -Fq 'automatic recovery are ready' "$LOG_FILE.output"; then
-  echo "FAIL: full demo continued after boot recovery failed"
+grep -Fq 'Boot recovery was deferred because its systemd validation did not complete' "$LOG_FILE.output"
+grep -Fxq 'notification Boot recovery deferred' "$LOG_FILE"
+if ! grep -Fq 'dashboard' "$LOG_FILE" || grep -Fq 'automatic recovery are ready' "$LOG_FILE.output"; then
+  echo "FAIL: full demo did not continue with the dashboard after boot recovery deferred"
   exit 1
 fi
 : >"$LOG_FILE"
@@ -677,12 +709,15 @@ fi
 : >"$LOG_FILE"
 FULL_DEMO_LIGHTWELL=true FULL_DEMO_SATELLITE=true FULL_DEMO_LIGHTSPEED=true \
   AAP_DEMO_FEATURE_CONSENT='' cmd_full_demo >"$LOG_FILE.output"
-grep -Fxq 'vault set aap_demo.safety.feature_consents=lightspeed' "$LOG_FILE"
 grep -Fxq 'vault set aap_demo.safety.feature_consents=lightspeed,satellite-manifest' "$LOG_FILE"
 grep -Fxq 'satellite manifest prepare consent=lightspeed,satellite-manifest' "$LOG_FILE"
 grep -Fxq "safety batch $REPO_ROOT/addons/lightspeed/scenario.json $REPO_ROOT/addons/satellite-manifest/scenario.json quiet=false" "$LOG_FILE"
 [ "$(grep -c '^safety batch ' "$LOG_FILE")" -eq 1 ] || {
   echo "FAIL: full-demo asked for more than one safety acknowledgement" >&2
+  exit 1
+}
+[ "$(grep -c '^vault set aap_demo.safety.feature_consents=' "$LOG_FILE")" -eq 1 ] || {
+  echo "FAIL: full-demo did not retain one atomic consent decision" >&2
   exit 1
 }
 

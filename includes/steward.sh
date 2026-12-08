@@ -54,13 +54,45 @@ _steward_issue_id() {
   printf 'STW-%s' "${digest:0:12}"
 }
 
+_steward_recommendation() {
+  # Recommendations are intentionally deterministic and read-only. A finding
+  # is evidence to review, never standing authorization to loosen security or
+  # change a product configuration automatically.
+  local source="$1" summary="$2"
+  case "$source:$summary" in
+    security-audit:*SSH*|security-audit:*TOFU*)
+      printf '%s' 'AAP_DEMO_SSH_TRUST_MODE=verify aap-demo preflight'
+      ;;
+    security-audit:*TLS*|security-audit:*insecure*)
+      printf '%s' 'aap-demo preflight'
+      ;;
+    security-audit:*detect-secrets*|security-audit:*guardrail*)
+      printf '%s' 'bash scripts/security-audit.sh'
+      ;;
+    preflight:*)
+      printf '%s' 'aap-demo preflight'
+      ;;
+    diagnose:*)
+      printf '%s' 'aap-demo diagnose'
+      ;;
+    integrations:*)
+      printf '%s' 'aap-demo check-integrations'
+      ;;
+    *)
+      printf '%s' 'aap-demo steward report'
+      ;;
+  esac
+}
+
 _steward_add_finding() {
-  local findings="$1" source="$2" severity="$3" summary="$4" id
+  local findings="$1" source="$2" severity="$3" summary="$4" id recommendation
   summary=$(printf '%s' "$summary" | tr '\n\r\t' '   ' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
   [ -n "$summary" ] || return 0
   id=$(_steward_issue_id "$source" "$summary")
+  recommendation=$(_steward_recommendation "$source" "$summary")
   jq -cn --arg id "$id" --arg source "$source" --arg severity "$severity" \
-    --arg summary "$summary" '{id:$id,source:$source,severity:$severity,summary:$summary}' >>"$findings"
+    --arg summary "$summary" --arg recommendation "$recommendation" \
+    '{id:$id,source:$source,severity:$severity,summary:$summary,recommendation:$recommendation}' >>"$findings"
   printf '\n' >>"$findings"
 }
 
@@ -168,17 +200,54 @@ _steward_render_tracking() {
     return 1
   fi
   jq -r '
-    def rows($issues): $issues[] | "| \(.id) | \(.severity) | \(.source) | \(.first_seen) | \(.last_seen) | \(.occurrences) | \(.summary | gsub("\\|"; "\\\\|")) |";
+    def rows($issues): $issues[] | "| \(.id) | \(.severity) | \(.source) | \(.first_seen) | \(.last_seen) | \(.occurrences) | \(.summary | gsub("\\|"; "\\\\|")) | \(.recommendation // "aap-demo steward report") |";
     "<!-- aap-demo-steward: v1 -->", "# Fix tracking", "",
     "Generated from sanitized, local read-only inspection evidence. This file contains no credentials and does not authorize a repair, scheduled action, LLM request, MCP tool call, or vendor ticket.", "",
     "Last scan: \(.last_scan // "not yet scanned")", "", "## Open findings", "",
-    "| ID | Severity | Source | First seen | Last seen | Occurrences | Summary |", "| --- | --- | --- | --- | --- | --- | --- |",
-    (if ([.issues[] | select(.status == "open")] | length) == 0 then "| — | — | — | — | — | — | No open findings. |" else rows([.issues[] | select(.status == "open")]) end),
-    "", "## Watching", "", "| ID | Severity | Source | First seen | Last seen | Occurrences | Summary |", "| --- | --- | --- | --- | --- | --- | --- |",
-    (if ([.issues[] | select(.status == "watch")] | length) == 0 then "| — | — | — | — | — | — | No deferred findings. |" else rows([.issues[] | select(.status == "watch")]) end),
+    "| ID | Severity | Source | First seen | Last seen | Occurrences | Summary | Recommended next command |", "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    (if ([.issues[] | select(.status == "open")] | length) == 0 then "| — | — | — | — | — | — | No open findings. | — |" else rows([.issues[] | select(.status == "open")]) end),
+    "", "## Watching", "", "| ID | Severity | Source | First seen | Last seen | Occurrences | Summary | Recommended next command |", "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    (if ([.issues[] | select(.status == "watch")] | length) == 0 then "| — | — | — | — | — | — | No deferred findings. | — |" else rows([.issues[] | select(.status == "watch")]) end),
     "", "## Safety boundary", "",
     "Evidence is stored privately under the local aap-demo state directory. Review a finding before any repair. Future LLM, MCP, scheduler, remediation, advisory-watch, or vendor-ticket features must be separately enabled and approval-gated."
   ' "$state" | _steward_atomic_write "$tracking"
+}
+
+_steward_set_notification_fingerprint() {
+  local fingerprint="$1" state temporary
+  state=$(_steward_state_file)
+  temporary=$(umask 077 && mktemp "${state}.tmp.XXXXXX") || return 1
+  if ! jq --arg fingerprint "$fingerprint" '.best_practice_notification_fingerprint = $fingerprint' "$state" >"$temporary"; then
+    rm -f "$temporary"
+    return 1
+  fi
+  chmod 600 "$temporary" && mv -f "$temporary" "$state"
+}
+
+_steward_notify_best_practice_findings() {
+  # The reports helper captures only local mail. If the steward is sourced on
+  # its own (for example by a unit test), keep its read-only behavior intact.
+  declare -F _reports_capture_notification >/dev/null 2>&1 || return 0
+  local state open fingerprint previous count command body
+  state=$(_steward_state_file)
+  open=$(jq -c '[.issues[] | select(.status == "open") | {id,summary,recommendation}] | sort_by(.id)' "$state") || return 1
+  fingerprint=$(_steward_issue_id best-practice-notification "$open")
+  previous=$(jq -r '.best_practice_notification_fingerprint // ""' "$state") || return 1
+  [ "$fingerprint" = "$previous" ] && return 0
+  count=$(jq 'length' <<<"$open") || return 1
+  if [ "$count" -eq 0 ]; then
+    _steward_set_notification_fingerprint "$fingerprint"
+    return 0
+  fi
+  command=$(jq -r '.[0].recommendation // "aap-demo steward report"' <<<"$open") || return 1
+  body="The local best-practice steward found ${count} unresolved finding(s) in sanitized, read-only evidence.
+
+Recommended next command (read-only):
+${command}
+
+Review the finding and product-owner guidance before any change. This notice does not authorize weakening TLS, SSH trust, RBAC, credential handling, content signatures, or vendor defaults. No LLM, MCP tool, vendor API, or remediation action was used."
+  _reports_capture_notification "Best-practice review needs attention" "$body" >/dev/null || return 1
+  _steward_set_notification_fingerprint "$fingerprint"
 }
 
 _steward_scan() {
@@ -214,6 +283,11 @@ _steward_scan() {
     return 1
   }
   echo "  ✓ Sanitized integration evidence: ${report##*/}"
+  report=$(_steward_capture security-audit "$findings" "$timestamp" bash "$SCRIPT_DIR/scripts/security-audit.sh") || {
+    rm -f "$findings"
+    return 1
+  }
+  echo "  ✓ Sanitized repository guardrail evidence: ${report##*/}"
   _steward_update_state "$findings" "$timestamp" "$timestamp" || {
     rm -f "$findings"
     echo "ERROR: Cannot update private steward state" >&2
@@ -222,6 +296,11 @@ _steward_scan() {
   tracking=$(_steward_tracking_file)
   _steward_render_tracking "$tracking" || {
     rm -f "$findings"
+    return 1
+  }
+  _steward_notify_best_practice_findings || {
+    rm -f "$findings"
+    echo "ERROR: Cannot route the best-practice notification to the Local Capture Mailbox" >&2
     return 1
   }
   rm -f "$findings"

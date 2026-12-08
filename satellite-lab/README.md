@@ -115,6 +115,10 @@ set `SAT_ORG` if more than one organization matches.
   imports your supplied file. The addon requires the account's "View/Renew
   Subscription Information" permission; see
   [../addons/satellite-manifest/README.md](../addons/satellite-manifest/README.md).
+  Interpret final install statuses using the [exit-status and workflow-outcome
+  reference](../docs/glossary.md#exit-status-and-workflow-outcomes). In
+  particular, a deferred Satellite maintenance or Satellite Demo outcome is
+  distinct from a fatal integrity, trust, or manifest-upload error.
 - The Discovery boot image is cached after its first download at
   `/var/lib/libvirt/images/aap-demo-fdi-image-latest.tar`. On a recreated
   Satellite VM, the builder validates and seeds that copy before
@@ -313,6 +317,10 @@ preserves its installer settings, maintains Satellite, and refreshes/imports the
 manifest without rebuilding the VM or syncing repositories. Manifest import
 selects the sole organization with repositories, or the sole organization on
 a new server. Set `SAT_ORG` when multiple content organizations exist.
+Foreman can return `MANIFEST_SAME` when the refreshed archive is already the
+current subscription manifest. The builder recognizes that exact no-change
+response as a successful reconciliation; transfer, SSH, organization-selection,
+and all other import errors still stop for review.
 To do just that step independently:
 
 ```bash
@@ -336,15 +344,23 @@ never reapplies initial organization, administrator, or network settings there.
 A VM without the Satellite RPM continues through installation. An incomplete
 installation with the RPM already present stops with repair guidance.
 
-Existing and newly installed servers receive package-update checks. Changes use
-`satellite-maintain update check/run`, not an unrestricted Satellite package
-upgrade. Entitled adjacent minor releases are discovered from Red Hat's
-repository list. Only the maintenance wrapper and its Ruby gem are staged with
-the Foreman package protector disabled so both packages can advance together.
-The wrapper's target is
-verified, and `satellite-maintain upgrade check/run` performs each supported
-minor upgrade in sequence. Unavailable paths and failed checks stop the build;
-there are no skipped checks or automatic OS-major migrations.
+Existing and newly installed servers receive package-update checks. When the
+installed Satellite release already matches the newest entitled minor release,
+the wrapper runs `satellite-maintain packages check-update`; no available
+packages is a successful no-op, while available packages use
+`satellite-maintain packages update` to update all supported packages. This is
+the supported all-package interface; the builder does not run direct DNF
+updates against a Satellite installation. A version upgrade is considered only
+when a newer entitled adjacent Satellite release is actually discovered. If the
+newest entitled release cannot be determined, the wrapper skips version
+upgrades and performs only the supported package check.
+
+Entitled adjacent minor releases are discovered from Red Hat's repository list.
+Only the maintenance wrapper and its Ruby gem are staged with the Foreman
+package protector disabled so both packages can advance together. The wrapper's
+target is verified, and `satellite-maintain upgrade check/run` performs each
+supported minor upgrade in sequence. There are no skipped checks or automatic
+OS-major migrations.
 
 On an unregistered guest using entitlement certificates, native RHSM can report
 that several repositories were enabled while retaining only the last one. If a
@@ -360,7 +376,16 @@ publishing mismatch without changing Satellite configuration. Set
 `SATELLITE_MAINTENANCE_PACKAGE_RETRY_SECONDS` (0–999) for one run when needed.
 The recovery never uses `--whitelist=packages-update`, `--nobest`, or
 `--skip-broken`: a dependency conflict is not treated as a false positive.
-After the bounded retry, repair the repository state or contact Red Hat Support.
+After the bounded retry, a failed package update or version upgrade is recorded
+as a deferred maintenance phase, retains the managed checkpoint, and creates a
+local-only **Local Capture Mailbox** notice with the operation type, safe
+triage guidance, and a read-only next command. The builder continues only with
+remaining independently safe reconciliation phases; it never marks the
+maintenance operation successful or bypasses a failed validation. Review the
+notice and workflow journal before rerunning `aap-demo create --satellite`.
+Other critical maintenance failures, such as an incomplete installation or a
+failed post-maintenance health check, still stop the build for review.
+
 Host-entitlement fallback keeps copied private keys root-readable only (mode
 `0600`); it does not make private keys world-readable alongside public certificates.
 
@@ -528,3 +553,6 @@ sudo rm -f /etc/sysctl.d/99-satlab-forward.conf
 
 - `2026-12-07T18:35:34Z` — Requested by: user — Change: make `aap-demo create --satellite` create and configure only Red Hat Satellite — Synopsis: Made the focused Satellite-only workflow the documented automatic path and preserved the explicit full-demo integration command.
 - `2026-12-07T22:05:20Z` — Requested by: user — Change: retry a failed Satellite upgrade and use the vendor false-positive guidance — Synopsis: Documented bounded RHSM/DNF cache-refresh maintenance retries and why package-check bypasses remain manual support decisions.
+- `2026-12-08T16:38:49Z` — Requested by: user — Change: make Satellite updates idempotent and notify on upgrade or update failure — Synopsis: Documented the supported all-package check/update path, release-gated version upgrades, deferred maintenance triage, and local-only notifications.
+- `2026-12-08T17:03:39Z` — Requested by: user — Change: continue the idempotent Satellite reconciliation after an unchanged manifest import — Synopsis: Documented the explicit Foreman `MANIFEST_SAME` no-change outcome and preserved fatal handling for all other import failures.
+- `2026-12-08T17:39:26Z` — Requested by: user — Change: add Red Hat and project exit codes to the glossary and install readmes — Synopsis: Linked Satellite installation guidance to the shared exit-status reference and distinguished deferred from fatal results.

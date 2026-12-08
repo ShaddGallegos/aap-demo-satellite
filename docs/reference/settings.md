@@ -95,6 +95,11 @@ temporary paths, and credentials are intentionally not settings: do not save
 them in a config file. The [credential Vault guide](../credential-vault.md)
 explains where secret values belong.
 
+`AAP_DEMO_GRAFANA_DIR` is an advanced one-run state-location override for the
+retained local Grafana VM. It is deliberately not a saved setting. The normal
+path is `${XDG_DATA_HOME:-~/.local/share}/aap-demo/grafana`; a zero uninstall
+refuses to clear an overridden path.
+
 `AAP_DEMO_FEATURE_CONSENT` is a temporary, comma-separated list of reviewed
 guarded, experimental, or preview feature IDs for an unattended run. It is
 never saved merely because it was supplied in an environment. Before quiet
@@ -194,3 +199,5 @@ only that host's obsolete entry from the applicable file before reconnecting.
 - `2026-12-04T19:25:24Z` — Requested by: user — Change: collect full-demo consent once at the prompt stage and automate approved actions — Synopsis: Documented the one-time consolidated review and exact consent injection before quiet automation.
 - `2026-12-07T16:30:32Z` — Requested by: user — Change: automatically recover a CPU-blocked AAP deployment — Synopsis: Documented the bounded, default-on Bash compatibility recovery and its opt-out.
 - `2026-12-07T22:05:20Z` — Requested by: user — Change: retry a failed Satellite upgrade and use the vendor false-positive guidance — Synopsis: Documented bounded, cache-refresh Satellite maintenance retries and the deliberate refusal to bypass package dependency checks automatically.
+- `2026-12-07T22:46:35Z` — Requested by: user — Change: add a retained Grafana node and dashboard
+  observability view — Synopsis: Documented the non-persistent Grafana state-path override and zero-reset guard.

@@ -16,7 +16,7 @@ reset_case() {
   printf 6.17.12 >"$TEST_DIR/version"
   printf 6.17 >"$TEST_DIR/target"
   printf 0 >"$TEST_DIR/pending"
-  RELEASES="" BACKUP_FAIL=false CHECK_FAIL=false PARTIAL=false REBOOT_RC=0 DISCOVERY_RC="" NO_APPLY=false ACTIVE_TASKS='[]' SATELLITE_MAINTENANCE_CHECKPOINT=""
+  RELEASES="" BACKUP_FAIL=false CHECK_FAIL=false PARTIAL=false REBOOT_RC=0 PACKAGE_DISCOVERY_RC="" NO_APPLY=false ACTIVE_TASKS='[]' SATELLITE_MAINTENANCE_CHECKPOINT=""
   OFFLINE_REPO_BUG=false UPGRADE_FAIL=false REGISTERED=false REPO_ENABLE_FAIL=false REPO_ENABLE_NOOP=false
   ENABLED_REPOS="" REPO_BUG_TRIGGERED=false UPDATE_RUN_FAILS=0
   unset SATELLITE_MAINTENANCE_PACKAGE_RETRY_ATTEMPTS SATELLITE_MAINTENANCE_PACKAGE_RETRY_SECONDS
@@ -43,17 +43,17 @@ satellite-maintain() {
   printf '%s\n' "$*" >>"$LOG"
   case "$1 ${2:-}" in
     'backup offline') [ "$BACKUP_FAIL" != true ] ;;
-    'update check' | 'upgrade check') [ "$CHECK_FAIL" != true ] ;;
-    'update run')
+    'packages check-update') return "${PACKAGE_DISCOVERY_RC:-$(cat "$TEST_DIR/pending")}" ;;
+    'packages update')
       if [ "$UPDATE_RUN_FAILS" -gt 0 ]; then
         UPDATE_RUN_FAILS=$((UPDATE_RUN_FAILS - 1))
         return 1
       fi
       if [ "$NO_APPLY" != true ]; then
         printf 0 >"$TEST_DIR/pending"
-        printf 6.17.99 >"$TEST_DIR/version"
       fi
       ;;
+    'upgrade check') [ "$CHECK_FAIL" != true ] ;;
     'upgrade run')
       [ "$UPGRADE_FAIL" != true ] || return 1
       if [ "$OFFLINE_REPO_BUG" = true ] && [ "$REPO_BUG_TRIGGERED" != true ]; then
@@ -84,11 +84,13 @@ dnf() {
 }
 subscription-manager() {
   local release
-  case "${2:-}" in
+  case "${1:-}" in
     refresh)
       printf 'subscription-manager %s\n' "$*" >>"$LOG"
       return 0
       ;;
+  esac
+  case "${2:-}" in
     --list-enabled)
       for release in $ENABLED_REPOS; do printf 'Repo ID: %s\n' "$release"; done
       return
@@ -133,15 +135,16 @@ reset_case
 printf 100 >"$TEST_DIR/pending"
 RELEASES=6.17
 satellite_maintenance_main >"$TEST_DIR/output"
-[[ "$(cat "$TEST_DIR/version")" == 6.17.99 ]]
+[[ "$(cat "$TEST_DIR/version")" == 6.17.12 ]]
 ! grep -q '^upgrade run' "$LOG"
 ! grep -q '^dnf .*satellite-maintenance-' "$LOG"
-grep -q 'already the latest entitled release; skipping version upgrade' "$TEST_DIR/output"
+grep -q '^packages update$' "$LOG"
+grep -q 'at the latest entitled release; checking all supported packages' "$TEST_DIR/output"
 reset_case
 printf 100 >"$TEST_DIR/pending"
 RELEASES=6.17 UPDATE_RUN_FAILS=1 SATELLITE_MAINTENANCE_PACKAGE_RETRY_SECONDS=0 \
   satellite_maintenance_main >"$TEST_DIR/output" 2>&1
-[[ "$(grep -c '^update run' "$LOG")" == 2 ]]
+[[ "$(grep -c '^packages update' "$LOG")" == 2 ]]
 grep -q '^subscription-manager refresh$' "$LOG"
 grep -q '^dnf clean all$' "$LOG"
 grep -q '^dnf makecache --refresh$' "$LOG"
@@ -164,27 +167,25 @@ satellite_maintenance_main >"$TEST_DIR/output"
 [[ "$(cat "$TEST_DIR/version")" == 6.19.0 ]]
 [[ "$(grep -c '^upgrade run' "$LOG")" == 2 ]]
 awk '
-  /^self-upgrade$/ {self_upgrade=NR}
-  /^dnf .* upgrade satellite-maintain/ {if(!self_upgrade || self_upgrade>NR) exit 1}
-  /^(update|upgrade) check/ {check=NR}
-  /^(update|upgrade) run/ {if(!check || check<self_upgrade) exit 1}
+  /^dnf .* upgrade satellite-maintain/ {stage=NR}
+  /^upgrade check/ {check=NR; if(!stage || stage>NR) exit 1}
+  /^upgrade run/ {if(!check || check>NR) exit 1}
 ' "$LOG"
 satellite_maintenance_main >"$TEST_DIR/output"
 [[ "$(grep -c '^upgrade run' "$LOG")" == 2 ]]
 ! grep -q '^backup offline' "$LOG"
-for failure in check discovery partial; do
+for failure in discovery partial; do
   reset_case
   printf 100 >"$TEST_DIR/pending"
   case "$failure" in
-    check) CHECK_FAIL=true ;;
-    discovery) DISCOVERY_RC=1 ;;
+    discovery) PACKAGE_DISCOVERY_RC=1 ;;
     partial) PARTIAL=true ;;
   esac
   if satellite_maintenance_main >"$TEST_DIR/output" 2>&1; then
     echo "FAIL: $failure failure was ignored" >&2
     exit 1
   fi
-  ! grep -Eq '^(update|upgrade) run|^dnf .* upgrade satellite-maintain' "$LOG"
+  ! grep -Eq '^(packages update|upgrade) run|^dnf .* upgrade satellite-maintain' "$LOG"
 done
 
 # A fresh VM must never be provisioned against an existing Pulp export.  The
@@ -229,6 +230,7 @@ fi
 grep -q 'Package updates remain' "$TEST_DIR/output"
 reset_case
 printf 6.19 >"$TEST_DIR/target"
+RELEASES=6.19
 if satellite_maintenance_main >"$TEST_DIR/output" 2>&1; then
   echo "FAIL: unsupported release jump was accepted" >&2
   exit 1
@@ -374,7 +376,7 @@ done
   }
   _stage_maintenance() {
     echo maintenance >>"$LOG"
-    [ "${MAINTENANCE_FAIL:-false}" != true ]
+    [ "${MAINTENANCE_FAIL:-false}" != true ] || return 75
   }
   _stage_upload_manifest() { echo import >>"$LOG"; }
   _stage_content() { echo content >>"$LOG"; }
@@ -396,11 +398,48 @@ done
   SSH_READY=false main >"$TEST_DIR/output"
   [[ "$(cat "$LOG")" == $'network\nmanifest\nprovision\nwait\nmaintenance\nimport\nregister\nprovisioning\nintegrations\nsettings\nmedia\nsync-plan\nopenscap\ntrust' ]]
   : >"$LOG"
-  if MAINTENANCE_FAIL=true main >"$TEST_DIR/output" 2>&1; then exit 1; fi
-  [[ "$(cat "$LOG")" == maintenance ]]
+  MAINTENANCE_FAIL=true main >"$TEST_DIR/output"
+  [[ "$(cat "$LOG")" == $'maintenance\nmanifest\nimport\nregister\nprovisioning\nintegrations\nsettings\nmedia\nsync-plan\nopenscap\ntrust' ]]
+  jq -e '.status == "succeeded" and any(.phases[]; .name == "maintenance" and .status == "deferred")' \
+    "$_WORKFLOW_JOURNAL" >/dev/null
   : >"$LOG"
   if STATE_FAIL=true main >"$TEST_DIR/output" 2>&1; then exit 1; fi
   [[ ! -s "$LOG" ]]
+)
+(
+  # A supported package or version-maintenance failure becomes a deferred
+  # workflow phase and a local-only triage notice. The managed checkpoint is
+  # retained for deliberate rollback or inspection.
+  source "$REPO_ROOT/satellite-lab/build-and-configure.sh"
+  AAP_DEMO_DIR="$TEST_DIR/maintenance-notice"
+  mock_scp() { :; }
+  mock_virsh() {
+    case "$1" in
+      snapshot-list) : ;;
+      snapshot-create-as) printf 'create %s\n' "$*" >>"$LOG" ;;
+      snapshot-delete) printf 'delete %s\n' "$*" >>"$LOG" ;;
+      *) return 1 ;;
+    esac
+  }
+  mock_ssh() {
+    case "$1" in
+      'cat /proc/sys/kernel/random/boot_id') printf 'test-boot\n' ;;
+      'bash -s') cat >/dev/null; return 75 ;;
+      *) return 1 ;;
+    esac
+  }
+  sleep() { :; }
+  SAT_SCP=mock_scp SAT_SSH=mock_ssh VIRSH=mock_virsh
+  : >"$LOG"
+  rc=0
+  _stage_maintenance >"$TEST_DIR/output" 2>&1 || rc=$?
+  [ "$rc" -eq 75 ]
+  grep -q '^create snapshot-create-as satellite aap-demo-maintenance-' "$LOG"
+  ! grep -q '^delete snapshot-delete satellite aap-demo-maintenance-' "$LOG"
+  notice=$(find "$AAP_DEMO_DIR/reports/outbox" -maxdepth 1 -name '*.eml' -type f | head -n1)
+  [ -n "$notice" ]
+  grep -Fq 'Satellite package update needs triage' "$notice"
+  grep -Fq 'aap-demo steward scan' "$notice"
 )
 (
   source "$REPO_ROOT/satellite-lab/build-and-configure.sh"
@@ -465,6 +504,15 @@ done
   _stage_upload_manifest >"$TEST_DIR/output"
   [[ "$(cat "$TEST_DIR/imported-org")" == 'Demo Org' ]]
   rm "$TEST_DIR/imported-org"
+  mock_ssh() {
+    [ "$1" = 'bash -s' ] || return 1
+    cat >/dev/null
+    printf '%s\n' 'Import is the same as existing data The following conflicts were found: [ MANIFEST_SAME ]' >&2
+    return 1
+  }
+  _stage_upload_manifest >"$TEST_DIR/output"
+  grep -Fq 'Subscription manifest is already imported; no upload change required' "$TEST_DIR/output"
+  mock_ssh() { bash -s; }
   if CONTENT_ORGS=2 _stage_upload_manifest >"$TEST_DIR/output" 2>&1; then
     echo "FAIL: ambiguous content organizations were accepted" >&2
     exit 1

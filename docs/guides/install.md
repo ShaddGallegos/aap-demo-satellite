@@ -43,6 +43,22 @@ aap-demo version
 
 That upgrades the pipx install. It does not rebuild your cluster.
 
+## Exit statuses and deferred work
+
+After an install command, `0` means the command completed; it does not mean
+every optional component was installed. Read the final workflow summary and
+Dashboard Notifications for **deferred** work. A nonzero status means a strict
+boundary stopped the command; retain the terminal output and inspect the local
+journal before retrying. The [exit-status reference](../glossary.md#exit-status-and-workflow-outcomes)
+lists the aap-demo workflow signals and the Red Hat command families used by
+the installer. It deliberately does not treat a numeric code from one product
+as the meaning of the same code in another product.
+
+For an AAP CR that requests `nfs-local-rwx`, `aap-demo deploy` now reconciles
+the missing local NFS server and provisioner before it starts OLM or AAP work.
+If that storage cannot become ready, deployment stops with the local evidence;
+it does not silently switch the requested RWX storage to another class.
+
 ## If an older aap-demo is already on this computer
 
 The older installer puts a bash script on your `PATH` at `~/.local/bin/aap-demo`. pipx wants that same spot.
@@ -66,3 +82,7 @@ pipx uninstall aap-demo
 ```
 
 Your cluster files stay on disk until you delete them with `aap-demo destroy` first, or remove the folders yourself.
+
+## Edit history
+
+- `2026-12-08T17:39:26Z` — Requested by: user — Change: add Red Hat and project exit codes to the glossary and install readmes — Synopsis: Added installer-facing guidance for successful, deferred, and fatal outcomes with a link to the authoritative exit-status reference.

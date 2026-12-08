@@ -33,10 +33,44 @@ hardware or applications.
 ## What it inspects
 
 The steward invokes only the existing read-only `preflight`, `diagnose`, and
-`check-integrations` handlers. It neither launches jobs nor uses MCP tools.
-It records failed checks and warnings as deterministic IDs. Findings seen on a
-later scan stay **open**; findings not seen again become **watching**, rather
-than being silently treated as fixed.
+`check-integrations` handlers, plus the repository's
+`scripts/security-audit.sh` guardrail check. It neither launches jobs nor uses
+MCP tools. It records failed checks and warnings as deterministic IDs. Findings
+seen on a later scan stay **open**; findings not seen again become **watching**,
+rather than being silently treated as fixed.
+
+The repository guardrail check verifies the controls the project can safely
+verify locally, including required credential and operation-lock helpers,
+repository secret-scanning guardrails, TLS/SSH posture warnings, and the
+pinned secret scanner. It is evidence, not a claim that every product setting
+or external environment is compliant. Product updates and vendor guidance must
+still be reviewed against the applicable product documentation and support
+scope before a change is made.
+
+## Local notifications and copyable next steps
+
+When the set of unresolved findings changes, the steward writes a local-only
+notification to the **Local Capture Mailbox**. The dashboard Notifications view
+renders its text safely and offers a copy button only for a small allowlist of
+read-only diagnostic commands. It never executes a command, launches a job, or
+accepts an arbitrary command from a message.
+
+The command is a starting point for evidence collection, not a repair. Review
+the output, the matching product-owner documentation, and the change impact
+before making any change. A failure to apply a best practice is reported for
+review; it is never handled by silently disabling TLS validation, relaxing SSH
+trust, weakening RBAC, exposing credentials, or changing vendor defaults.
+
+## Workflow failure policy
+
+All components that run through the shared workflow layer follow the same
+boundary. A component can continue only when it returns a documented deferred
+status and the remaining phases are independently safe. A fatal integrity,
+trust, health, syntax, or configuration failure stops later phases and creates
+a local-only Local Capture Mailbox notice containing the workflow component,
+exit status, and a copyable read-only triage command. Raw command output is not
+copied into mail because it can contain local environment details; use the
+workflow journal and terminal for detailed local evidence.
 
 Private sanitized evidence and state are stored under
 `~/.aap-demo/steward/` (or `AAP_DEMO_STEWARD_DIR`) with restrictive modes.
@@ -64,3 +98,8 @@ phases must keep these controls:
 Ansible Lightspeed and Satellite MCP must not become the unattended control
 plane merely because they can summarize data. Follow the product support and
 Technology Preview boundaries documented in the [AI integration guide](guides/ai-integrations.md).
+
+## Edit history
+
+- `2026-12-08T16:00:48Z` — Requested by: user — Change: add project best-practice and security-practice notifications with guided fixes — Synopsis: Documented the repository guardrail scan, local-only best-practice alerts, copyable read-only next steps, and the non-autonomous enforcement boundary.
+- `2026-12-08T16:45:12Z` — Requested by: user — Change: continue on recoverable errors and route fatal errors to local notifications for all components possible — Synopsis: Documented the shared deferred-versus-fatal workflow boundary and sanitized local triage notices.

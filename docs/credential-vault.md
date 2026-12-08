@@ -31,6 +31,7 @@ entry is not an error until its feature is enabled.
 | Private Automation Hub | `aap_demo.pah.username`, `aap_demo.pah.password`, `aap_demo.pah.token` |
 | Fleet access | `aap_demo.fleet.ssh_private_key`, `aap_demo.fleet.legacy_ssh_private_key`, `aap_demo.fleet.node_<index>.password` |
 | Gitea | `aap_demo.gitea.admin_password` |
+| Grafana | `aap_demo.grafana.admin_password` |
 | Lightwell | `aap_demo.lightwell.openflake_password`, `aap_demo.lightwell.postgres_password`, `aap_demo.lightwell.openflake_secret`, `aap_demo.lightwell.gitea_token`, `aap_demo.lightwell.ao_client_id`, `aap_demo.lightwell.ao_client_secret` |
 | Satellite lab | `aap_demo.satellite.admin_password`, `aap_demo.satellite.root_password`, `aap_demo.satellite.provisioning_root_password` |
 | Automation Orchestrator | `aap_demo.ao.initial_admin_password` |
@@ -114,3 +115,8 @@ Live rotation, external credential updates, and revocation are deliberately
 deferred until an authorized owner supplies the target environment and approves
 the change. The isolated tests prove that an unreadable Vault and an absent Fleet
 identity fail closed; they do not qualify a customer integration.
+
+## Edit history
+
+- `2026-12-07T22:46:35Z` — Requested by: user — Change: add a retained Grafana node and dashboard
+  observability view — Synopsis: Documented the Grafana administrator password's encrypted Vault ownership.

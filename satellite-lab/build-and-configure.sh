@@ -22,6 +22,8 @@ source "${REPO_ROOT}/includes/credential-vault.sh"
 source "${REPO_ROOT}/includes/satellite-ca-trust.sh"
 # shellcheck source=../includes/workflow-journal.sh
 source "${REPO_ROOT}/includes/workflow-journal.sh"
+# shellcheck source=../includes/reports.sh
+source "${REPO_ROOT}/includes/reports.sh"
 
 SAT_IP="${SATELLITE_LAB_IP:-192.168.122.20}"
 SAT_HOST="${SATELLITE_LAB_HOST:-satellite.demo.lab}"
@@ -137,6 +139,43 @@ _satellite_cleanup_maintenance_snapshot() {
   }
   _log "✓ Removed successful Satellite maintenance checkpoint"
   SATELLITE_MAINTENANCE_SNAPSHOT=""
+}
+
+_satellite_notify_maintenance_deferred() {
+  # A maintenance command can expose a package-repository problem without
+  # making the rest of the declarative lab configuration unsafe to inspect or
+  # reconcile. Keep the notification deliberately bounded: command output can
+  # contain subscription and environment details, so only the operation class
+  # and exit status enter the local mailbox.
+  local operation="$1" rc="$2" body
+  declare -F _reports_capture_notification >/dev/null 2>&1 || return 0
+  body="Satellite ${operation} did not complete (maintenance exit status ${rc}).
+
+The existing Satellite configuration was preserved. aap-demo continued with the remaining reconciliation phases where they were independently safe to run; no package check, content signature, TLS verification, or repository validation was bypassed.
+
+Recommended next command (read-only):
+aap-demo steward scan
+
+Review the current workflow journal and the supported Satellite maintenance evidence before retrying. After review, rerun 'aap-demo create --satellite' to retry the idempotent Satellite reconciliation. No LLM, MCP tool, vendor API, or automatic remediation was used."
+  _reports_capture_notification "Satellite ${operation} needs triage" "$body" >/dev/null
+}
+
+_satellite_notify_fatal_failure() {
+  # Fatal failures preserve the strict stop boundary. Do not copy raw command
+  # output to mail: installer, subscription, and SSH output can contain local
+  # environment details. The workflow journal and terminal remain the detailed
+  # local evidence sources.
+  local rc="$1" body
+  declare -F _reports_capture_notification >/dev/null 2>&1 || return 0
+  body="Satellite reconciliation stopped on a fatal integrity, trust, health, or configuration error (exit status ${rc}).
+
+No remaining Satellite phases were run after the fatal boundary. Existing configuration and any managed maintenance checkpoint were preserved for review.
+
+Recommended next command (read-only):
+aap-demo steward scan
+
+Review the current workflow journal and supported Satellite maintenance evidence before retrying. No LLM, MCP tool, vendor API, or automatic remediation was used."
+  _reports_capture_notification "Satellite reconciliation stopped" "$body" >/dev/null
 }
 
 _satellite_ensure_ssh_store() {
@@ -743,14 +782,27 @@ _stage_maintenance() {
     if [ "$rc" -eq 0 ]; then
       _satellite_cleanup_maintenance_snapshot || return 1
     fi
+    case "$rc" in
+      75 | 76)
+        local operation="package update"
+        [ "$rc" -eq 76 ] && operation="version upgrade"
+        _satellite_notify_maintenance_deferred "$operation" "$rc" || {
+          _err "Could not route the Satellite maintenance notice to the Local Capture Mailbox"
+          return 1
+        }
+        _err "Satellite ${operation} did not complete; preserving its checkpoint and deferring maintenance triage while remaining safe reconciliation phases continue"
+        return 75
+        ;;
+    esac
     return "$rc"
   done
 }
 
 _stage_upload_manifest() {
+  local upload_output
   _log "▸ Stage: import subscription manifest"
   $SAT_SCP "$MANIFEST" "root@${SAT_IP}:/root/manifest.zip" || return 1
-  {
+  if upload_output=$({
     printf 'set -euo pipefail\norg=%q\n' "${SAT_ORG:-}"
     cat <<'REMOTE'
 if [ -z "$org" ]; then
@@ -775,7 +827,22 @@ if [ -z "$org" ]; then
 fi
 hammer subscription upload --organization "$org" --file /root/manifest.zip
 REMOTE
-  } | $SAT_SSH 'bash -s'
+  } | $SAT_SSH 'bash -s' 2>&1); then
+    [ -z "$upload_output" ] || printf '%s\n' "$upload_output"
+    return 0
+  fi
+
+  # Foreman returns a nonzero response for an exact re-import of the current
+  # subscription manifest. It reports MANIFEST_SAME even though no state is
+  # missing or unsafe; treat that specific, documented no-change response as
+  # successful reconciliation. Every other SCP, SSH, organization-selection,
+  # or manifest-upload failure remains fatal and keeps its terminal evidence.
+  if grep -Eqi 'MANIFEST_SAME|Import is the same as existing data' <<<"$upload_output"; then
+    _log "✓ Subscription manifest is already imported; no upload change required"
+    return 0
+  fi
+  [ -z "$upload_output" ] || printf '%s\n' "$upload_output" >&2
+  return 1
 }
 
 _stage_content() {
@@ -1061,7 +1128,9 @@ main() {
   fi
   if [ "$install_state" = installed ]; then
     _log "✓ Satellite RPM already installed; preserving its configuration"
-    workflow_phase maintenance _stage_maintenance || return 1
+    workflow_phase_defer_on_rc maintenance 75 satellite-maintenance-deferred \
+      "Satellite maintenance was deferred after a supported package update or version upgrade failed; a Local Capture Mailbox notice contains safe triage guidance. The existing Satellite configuration was preserved and the remaining reconciliation phases continued." \
+      _stage_maintenance || return 1
     workflow_phase manifest _stage_manifest || return 1
     workflow_phase upload-manifest _stage_upload_manifest || return 1
   else
@@ -1071,13 +1140,17 @@ main() {
     workflow_phase wait-install _stage_wait_install || return 1
     install_state=$(workflow_phase inspect-installation _sat_install_state) || return 1
     if [ "$install_state" = installed ]; then
-      workflow_phase maintenance _stage_maintenance || return 1
+      workflow_phase_defer_on_rc maintenance 75 satellite-maintenance-deferred \
+        "Satellite maintenance was deferred after a supported package update or version upgrade failed; a Local Capture Mailbox notice contains safe triage guidance. The existing Satellite configuration was preserved and the remaining reconciliation phases continued." \
+        _stage_maintenance || return 1
       workflow_phase upload-manifest _stage_upload_manifest || return 1
     else
       workflow_phase register _stage_register || return 1
       registration_reconciled=true
       workflow_phase installer _stage_installer || return 1
-      workflow_phase maintenance _stage_maintenance || return 1
+      workflow_phase_defer_on_rc maintenance 75 satellite-maintenance-deferred \
+        "Satellite maintenance was deferred after a supported package update or version upgrade failed; a Local Capture Mailbox notice contains safe triage guidance. The existing Satellite configuration was preserved and the remaining reconciliation phases continued." \
+        _stage_maintenance || return 1
       workflow_phase content _stage_content || return 1
     fi
   fi
@@ -1115,5 +1188,12 @@ main() {
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-  main "$@"
+  rc=0
+  main "$@" || rc=$?
+  if [ "$rc" -ne 0 ] && [ "${AAP_DEMO_WORKFLOW_PARENT:-}" != full-demo ] \
+    && [ "${_AAP_DEMO_WORKFLOW_FATAL_NOTIFIED:-false}" != true ]; then
+    _satellite_notify_fatal_failure "$rc" \
+      || _err "Could not route the fatal Satellite notice to the Local Capture Mailbox"
+  fi
+  exit "$rc"
 fi

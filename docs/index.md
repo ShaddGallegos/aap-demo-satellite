@@ -70,6 +70,10 @@ The [project home page](../README.md) is the short start. These pages are the re
   Prepared-service integration, human approvals, and dashboard links.
 - [Local Gitea VM](../addons/gitea/README.md) -
   Fedora 45 outside CRC, host-backed NFS, trusted Git access and dashboard controls.
+- [Local Grafana observability](grafana.md) - Retained Fedora 45 Grafana OSS VM,
+  dashboard inventory visualization, and explicit telemetry-source boundary.
+- [Complete local learning and observability lab](guides/complete-local-learning-lab.md) - Ordered
+  local Lightwell, Grafana, PQC, and ServiceNow demonstration preparation with Dashboard destinations.
 - [Satellite lab](../satellite-lab/README.md) -
   Local Satellite lifecycle, image-based general VM provisioning, and Virt-Manager visibility.
 
@@ -99,3 +103,8 @@ The [project home page](../README.md) is the short start. These pages are the re
 - `2026-12-07T22:21:04Z` — Requested by: user — Change: add a Red Hat PQC proof of concept
   operated through Ansible, AO, Satellite, and Lightspeed — Synopsis: Added the PQC readiness
   guide to the documentation index.
+- `2026-12-07T22:46:35Z` — Requested by: user — Change: add a retained Grafana node and dashboard
+  observability view — Synopsis: Added the Grafana lifecycle and observability guide to the documentation index.
+- `2026-12-08T15:31:57Z` — Requested by: user — Change: add Dashboard guidance for Grafana, PQC,
+  Gitea, Lightwell, and ServiceNow and provide one install command — Synopsis: Indexed the complete
+  local learning and observability lab guide.

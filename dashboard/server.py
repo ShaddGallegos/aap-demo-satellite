@@ -368,6 +368,36 @@ def load_catalog(repo_root: Path) -> dict[str, Any]:
     return catalog
 
 
+def discover_capabilities(repo_root: Path, catalog: dict[str, Any]) -> list[dict[str, str | bool]]:
+    """Expose valid feature contracts without granting dashboard execution rights."""
+    configured = {str(item["id"]): item for item in catalog["addons"]}
+    capabilities: list[dict[str, str | bool]] = []
+    for path in sorted((repo_root / "addons").glob("*/scenario.json")):
+        try:
+            document = json.loads(path.read_text(encoding="utf-8"))
+            contract_name = document["name"]
+            summary = document["summary"]
+            safety = document["safety"]
+            maturity = safety["maturity"]
+            notice = safety["notice"]
+        except (OSError, json.JSONDecodeError, KeyError, TypeError):
+            continue
+        identifier = path.parent.name
+        if not all(isinstance(value, str) and value for value in (identifier, contract_name, summary, maturity, notice)):
+            continue
+        dashboard_entry = configured.get(identifier)
+        capabilities.append({
+            "id": identifier[:80],
+            "name": str(dashboard_entry.get("name") if dashboard_entry else identifier.replace("-", " ").title())[:120],
+            "summary": summary[:600],
+            "maturity": maturity[:32],
+            "notice": notice[:600],
+            "category": str(dashboard_entry.get("category") if dashboard_entry else "Additional capability")[:80],
+            "dashboard_action": dashboard_entry is not None,
+        })
+    return capabilities
+
+
 def value_at_path(document: dict[str, Any], path: list[str]) -> Any:
     value: Any = document
     for key in path:
@@ -434,6 +464,111 @@ def gitea_services() -> list[dict[str, str]]:
         return [{"name": "Local Gitea · Fedora 45 VM / host NFS", "url": state["url"]}]
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise RuntimeError("Cannot read valid Gitea service links; inspect its managed state") from error
+
+
+def grafana_services() -> list[dict[str, str]]:
+    """Return only the validated credential-free Grafana service origin."""
+    root = Path(os.environ.get(
+        "AAP_DEMO_GRAFANA_DIR",
+        str(Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
+            / "aap-demo/grafana"),
+    ))
+    path = root / "state.json"
+    if not path.exists():
+        return []
+    try:
+        if path.stat().st_size > MAX_BODY_BYTES:
+            raise ValueError("state file is too large")
+        state = json.loads(path.read_text(encoding="utf-8"))
+        if not state.get("provisioned"):
+            return []
+        parsed = urlparse(state["url"])
+        if (
+            state["domain"] != "aap-demo-grafana"
+            or parsed.scheme != "https" or not parsed.hostname or parsed.port != 3000
+            or parsed.username or "@" in parsed.netloc or parsed.path not in ("", "/")
+            or parsed.query or parsed.fragment
+        ):
+            raise ValueError("invalid Grafana service origin")
+        return [{"name": "Local Grafana · Fedora 45 VM", "url": state["url"]}]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise RuntimeError("Cannot read valid Grafana service links; inspect its managed state") from error
+
+
+def service_catalog(
+    inventory: dict[str, Any], addons: list[dict[str, Any]],
+    gitea: list[dict[str, str]], grafana: list[dict[str, str]],
+) -> list[dict[str, str]]:
+    """Return a small credential-free index shared by services and local events."""
+    services: list[dict[str, str]] = []
+
+    def append(
+        identifier: str, name: str, category: str, state: str, detail: str,
+        source: str, node: str, url: str = "",
+    ) -> None:
+        services.append({
+            "id": identifier, "name": name[:120], "category": category,
+            "state": state if state in {"healthy", "warning", "error", "disabled"} else "warning",
+            "detail": detail[:240], "source": source[:120], "node": node[:120], "url": url,
+        })
+
+    cluster = inventory.get("cluster", {})
+    append(
+        "local-cluster", "Local OpenShift cluster", "Platform",
+        "healthy" if cluster.get("state") == "running" else "warning",
+        f"Cluster state: {cluster.get('state', 'unknown')}", "Local cluster",
+        platform.node() or "Local dashboard host",
+    )
+    for addon in addons:
+        addon_id = str(addon.get("id", ""))
+        if not addon_id:
+            continue
+        # A provisioned independent VM gets its own richer service record below.
+        if (addon_id == "gitea" and gitea) or (addon_id == "grafana" and grafana):
+            continue
+        configured = addon.get("enabled") is True
+        addon_state_value = str(addon.get("state", "unknown"))
+        state = "healthy" if configured and addon_state_value not in {"degraded", "unknown"} else "warning" if configured else "disabled"
+        name = str(addon.get("name") or addon_id)
+        append(
+            f"addon-{addon_id}", name, "Add-on", state,
+            f"{addon_state_value}. {'Configured.' if configured else 'Not configured.'}",
+            f"Add-on: {name}", platform.node() or "Local dashboard host",
+        )
+    for route in inventory.get("routes", []):
+        namespace, name = str(route.get("namespace", "unknown")), str(route.get("name", "unknown"))
+        if namespace == "openshift-authentication" and name == "oauth-openshift":
+            continue
+        admitted = route.get("admitted") is True
+        url = route.get("url") if isinstance(route.get("url"), str) else ""
+        append(
+            f"route-{namespace}-{name}", name, "OpenShift route", "healthy" if admitted else "warning",
+            f"{namespace} / {'admitted' if admitted else 'pending admission'}",
+            f"Route: {namespace}/{name}", "OpenShift cluster", url,
+        )
+    for node in inventory.get("fleet", []):
+        index = str(node.get("index", "unknown"))
+        hostname = str(node.get("hostname") or f"Fleet node {index}")
+        running = node.get("state") == "running"
+        append(
+            f"fleet-{index}", hostname, "Fleet node", "healthy" if running else "warning",
+            f"Node state: {node.get('state', 'unknown')}", f"Fleet: {hostname}", hostname,
+        )
+    for node in inventory.get("fleet_v2", []):
+        namespace, name = str(node.get("namespace", "unknown")), str(node.get("name", "unknown"))
+        ready = node.get("ready") is True
+        append(
+            f"fleet-v2-{namespace}-{name}", name, "Kubernetes Fleet node", "healthy" if ready else "warning",
+            f"{namespace} / {node.get('state', 'unknown')}", f"Kubernetes Fleet: {namespace}/{name}",
+            str(node.get("node") or "Node not reported"),
+        )
+    for identifier, items, detail, source in (
+        ("gitea", gitea, "Independent local VM with host-backed repository storage", "Add-on: Local Gitea VM"),
+        ("grafana", grafana, "Independent local VM; native observability console", "Add-on: Local Grafana VM"),
+    ):
+        for service in items:
+            append(identifier, service["name"], "External VM", "healthy", detail, source, "Managed local VM", service["url"])
+    return services[:160]
 
 
 def environment_blueprints() -> list[dict[str, Any]]:
@@ -1299,6 +1434,8 @@ class DashboardApp:
                 "projected_vm_disk_gib", {}
             ).get(definition["id"])
             addons.append(addon)
+        gitea = gitea_services() if "gitea" in enabled else []
+        grafana = grafana_services() if "grafana" in enabled else []
         return {
             "inventory": inventory,
             "addons": addons,
@@ -1310,7 +1447,10 @@ class DashboardApp:
                 "fresh": fresh,
             },
             "lightwell_services": lightwell_services() if "lightwell" in enabled else [],
-            "gitea_services": gitea_services() if "gitea" in enabled else [],
+            "gitea_services": gitea,
+            "grafana_services": grafana,
+            "services": service_catalog(inventory, addons, gitea, grafana),
+            "capabilities": discover_capabilities(self.repo_root, self.catalog),
             "environment_blueprints": environment_blueprints(),
             "environment_blueprint_profiles": environment_blueprint_profiles(),
             "workflow": workflow_summary(),
@@ -1325,7 +1465,14 @@ class DashboardApp:
         safe_source = redact_output(source).strip()[:120] or "Local dashboard"
         safe_node = redact_output(node or platform.node()).strip()[:120] or "Local dashboard host"
         resolved_severity = severity or log_severity(safe_message)
+        event_type = next((kind for prefix, kind in (
+            ("Workflow", "workflow"), ("Add-on:", "addon"), ("Workload:", "workload"),
+            ("Namespace:", "namespace"), ("Route:", "route"), ("Fleet:", "fleet"),
+            ("Kubernetes Fleet:", "fleet"), ("Dashboard", "dashboard"),
+        ) if safe_source.startswith(prefix)), "system")
         record = {
+            "schema_version": "1",
+            "event_type": event_type,
             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "source": safe_source,
             "node": safe_node,
@@ -1863,6 +2010,8 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
                 self.file_response(app.static_dir / "index.html", "text/html; charset=utf-8")
             elif path == "/app.css":
                 self.file_response(app.static_dir / "app.css", "text/css; charset=utf-8")
+            elif path == "/design-tokens.css":
+                self.file_response(app.static_dir / "design-tokens.css", "text/css; charset=utf-8")
             elif path == "/app.js":
                 self.file_response(app.static_dir / "app.js", "text/javascript; charset=utf-8")
             elif path == "/terminal":

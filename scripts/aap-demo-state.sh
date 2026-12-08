@@ -15,7 +15,15 @@ state_user() {
     AAP_DEMO_LOCK_TOKEN="${AAP_DEMO_LOCK_TOKEN:-}" "$@"
 }
 
-state_cli() { state_user bash "$STATE_REPO/aap-demo.sh" "$@"; }
+# The root service owns the operation lock before it invokes this trusted local
+# CLI child. Reacquiring that same lock for `start` is intentionally forbidden
+# for ordinary nested commands, so pass a narrow internal marker only here.
+# Other users still see the root service's lock and cannot start a second
+# lifecycle operation.
+state_cli() {
+  state_user env AAP_DEMO_DISABLE_LOCK=true AAP_DEMO_SERVICE_INTERNAL=1 \
+    bash "$STATE_REPO/aap-demo.sh" "$@"
+}
 
 state_fleet_ssh() {
   # shellcheck disable=SC2016

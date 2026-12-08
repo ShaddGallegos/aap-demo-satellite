@@ -3,18 +3,25 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="color-scheme" content="dark">
+    <meta name="color-scheme" content="light">
     <title>aap-demo Dashboard</title>
     <link rel="stylesheet" href="/app.css">
+    <link rel="stylesheet" href="/design-tokens.css">
   </head>
   <body>
     <div class="shell">
       <header class="topbar">
         <div class="topbar-identity">
-          <h1>RedHat Management</h1>
-          <p class="topbar-context">Local learning environment</p>
+          <p class="brand-product">AAP Demo</p>
+          <h1>Local management console</h1>
+          <p class="topbar-context">Red Hat Ansible Automation Platform learning environment</p>
         </div>
         <div class="topbar-actions">
+          <div class="role-switcher" role="group" aria-label="Dashboard focus">
+            <button class="role-button active" type="button" data-role="operator" aria-pressed="true">Operator</button>
+            <button class="role-button" type="button" data-role="learner" aria-pressed="false">Learner</button>
+            <button class="role-button" type="button" data-role="observer" aria-pressed="false">Observe</button>
+          </div>
           <span id="last-updated" class="muted">Loading...</span>
           <button id="refresh-button" class="button secondary" type="button">Refresh</button>
           <button id="restart-button" class="button secondary compact" type="button"
@@ -42,6 +49,8 @@
             aria-controls="logs-view" aria-pressed="false">Logs</button>
           <button class="filter-button" type="button" data-view="addons"
             aria-controls="addons-view" aria-pressed="false">Add-ons</button>
+          <button class="filter-button" type="button" data-view="capabilities"
+            aria-controls="capabilities-view" aria-pressed="false">Capabilities</button>
           <button class="filter-button" type="button" data-view="access"
             aria-controls="access-view" aria-pressed="false">Services and Fleet</button>
           <button class="filter-button" type="button" data-view="mail"
@@ -62,6 +71,17 @@
         </section>
 
         <section id="summary-grid" class="summary-grid" aria-label="Environment summary"></section>
+
+        <section id="role-focus-panel" class="role-focus-panel panel" aria-labelledby="role-focus-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Role-focused landing view</p>
+              <h2 id="role-focus-heading">Operator workspace</h2>
+            </div>
+          </div>
+          <p id="role-focus-message" class="muted"></p>
+          <div id="role-focus-actions" class="role-focus-actions"></div>
+        </section>
 
         <section id="capacity-panel" class="capacity-panel panel" aria-labelledby="capacity-heading">
           <div class="panel-heading">
@@ -101,6 +121,19 @@
           <div id="security-status-actions" class="security-status-actions">
             <button id="security-status-refresh" class="button secondary" type="button">Check security status</button>
           </div>
+        </section>
+
+        <section id="observability-panel" class="capacity-panel panel" aria-labelledby="observability-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Local observability</p>
+              <h2 id="observability-heading">Grafana observability</h2>
+            </div>
+            <span id="observability-status" class="pill disabled">Not configured</span>
+          </div>
+          <div id="observability-grid" class="capacity-grid"></div>
+          <p id="observability-message" class="capacity-message muted" role="status">Install the local Grafana add-on to provide a dedicated observability endpoint.</p>
+          <div id="observability-actions" class="security-status-actions"></div>
         </section>
 
         <section id="workflow-panel" class="capacity-panel panel" aria-labelledby="workflow-heading">
@@ -245,7 +278,31 @@
         <section id="addon-grid" class="addon-grid" aria-live="polite"></section>
         </div>
 
+        <section id="capabilities-view" data-view-panel="capabilities" class="capabilities-panel panel" hidden aria-labelledby="capabilities-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Automatic feature discovery</p>
+              <h2 id="capabilities-heading">Project capabilities</h2>
+              <p class="muted">Read-only inventory of valid project feature contracts. A capability only receives dashboard controls after it is explicitly reviewed and allow-listed.</p>
+            </div>
+          </div>
+          <div id="capabilities-list" class="capabilities-list" aria-live="polite"></div>
+        </section>
+
         <section id="access-view" data-view-panel="access" class="details-grid" hidden>
+          <article class="panel service-catalog-panel">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Unified component context</p>
+                <h2>Service catalog</h2>
+                <p class="muted">Choose a service for current health, source node, native console, and linked local evidence.</p>
+              </div>
+            </div>
+            <div id="services-list" class="services-list" aria-live="polite"></div>
+            <section id="service-detail" class="service-detail" aria-live="polite">
+              <p class="empty-state">Choose a service to view its operational context.</p>
+            </section>
+          </article>
           <article class="panel">
             <div class="panel-heading">
               <div>
@@ -277,9 +334,9 @@
           </div>
           <div class="mail-layout">
             <div id="mail-list" class="mail-list" aria-label="Captured messages"></div>
-            <article class="mail-message"><h3 id="mail-subject">Select a notification</h3><pre id="mail-content"></pre></article>
+            <article class="mail-message"><h3 id="mail-subject">Select a notification</h3><pre id="mail-content"></pre><div id="mail-actions" class="mail-actions" aria-live="polite"></div></article>
           </div>
-          <p class="muted">Weekly reports and supported project notices are routed here. Create a report with <code>aap-demo reports send</code>; report-capture preferences apply only to reports and reset with <code>aap-demo reports --reconfigure</code>.</p>
+          <p class="muted">Weekly reports and supported project notices are routed here. Best-practice notices may include a copyable, read-only next command; they never run a repair from the dashboard. Create a report with <code>aap-demo reports send</code>; report-capture preferences apply only to reports and reset with <code>aap-demo reports --reconfigure</code>.</p>
         </section>
       </main>
 

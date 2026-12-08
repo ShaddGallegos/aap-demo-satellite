@@ -5,6 +5,8 @@ TEST_DIR=$(mktemp -d)
 trap 'rm -rf "$TEST_DIR"' EXIT
 AAP_DEMO_DIR="$TEST_DIR/state"
 source "$ROOT/includes/workflow-journal.sh"
+# shellcheck source=../includes/reports.sh
+source "$ROOT/includes/reports.sh"
 
 workflow_begin full-demo >"$TEST_DIR/output"
 successful="$_WORKFLOW_JOURNAL"
@@ -42,6 +44,10 @@ fi
 jq -e '.status == "failed" and .phases[-1].status == "failed"' "$failed" >/dev/null
 grep -q 'Inspect its output and current state' "$TEST_DIR/error"
 grep -Fq $'\033[31mfailed\033[0m' "$TEST_DIR/error"
+fatal_notice=$(find "$AAP_DEMO_DIR/reports/outbox" -maxdepth 1 -name '*.eml' -type f | head -n1)
+[ -n "$fatal_notice" ]
+grep -Fq 'satellite component needs triage' "$fatal_notice"
+grep -Fq 'aap-demo steward scan' "$fatal_notice"
 workflow_record_recovery satellite maintenance
 jq -e '.status == "failed" and .recoveries == [{phase:"maintenance",status:"succeeded",completed:.recoveries[0].completed}]' "$failed" >/dev/null
 
@@ -55,6 +61,25 @@ jq -e '.status == "succeeded" and .phases[-1].status == "deferred" and
   .diagnostics[-1] == {phase:"satellite-demo",severity:"warning",category:"satellite-demo-deferred",time:.diagnostics[-1].time}' "$deferred" >/dev/null
 workflow_record_recovery full-demo satellite-demo
 jq -e '.recoveries == [{phase:"satellite-demo",status:"succeeded",completed:.recoveries[0].completed}]' "$deferred" >/dev/null
+
+# Resume is allowed only when the requested phase is the terminal failure and
+# all named predecessors have an explicit successful record in the same
+# environment.
+AAP_DEMO_WORKFLOW_ENVIRONMENT='resume-fixture' workflow_begin full-demo >"$TEST_DIR/output"
+resume_candidate="$_WORKFLOW_JOURNAL"
+workflow_phase deploy true
+workflow_phase setup-pah true
+if workflow_phase satellite false >"$TEST_DIR/resume-error" 2>&1; then
+  echo 'FAIL: resume fixture did not preserve terminal failure' >&2
+  exit 1
+fi
+resume_found=$(workflow_find_resumable_failure full-demo satellite resume-fixture deploy setup-pah)
+[ "$resume_found" = "$resume_candidate" ]
+resume_missing=$(workflow_find_resumable_failure full-demo satellite resume-fixture deploy product-demos)
+if [ -n "$resume_missing" ]; then
+  echo 'FAIL: resume accepted an unverified predecessor' >&2
+  exit 1
+fi
 
 workflow_begin full-demo >"$TEST_DIR/output"
 lightwell_deferred="$_WORKFLOW_JOURNAL"

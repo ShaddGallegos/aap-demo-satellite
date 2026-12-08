@@ -47,6 +47,12 @@ assert_completes status aap-demo fleet auth st
 assert_completes rhel9 aap-demo fleet add --image ""
 assert_completes --image=rhel10 aap-demo fleet add --image=rhel
 assert_completes --full-demo aap-demo create --
+assert_completes --grafana aap-demo create --
+assert_completes --lightwell aap-demo create --
+assert_completes capabilities aap-demo cap
+assert_completes grafana aap-demo enable graf
+assert_completes gpu aap-demo ""
+assert_completes support-bundle aap-demo supp
 assert_completes --show-secrets aap-demo status --
 assert_completes --purge-data aap-demo disable ao --
 assert_completes save aap-demo enable local-cache s

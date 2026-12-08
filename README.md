@@ -193,6 +193,10 @@ aap-demo update              # Pull latest code and reinstall
 aap-demo help                # Full command reference
 ```
 
+For the ordered local learning bundle that adds Grafana, PQC readiness, and
+the local-only ServiceNow demonstration assets after the Lightwell foundation,
+see [Complete local learning and observability lab](docs/guides/complete-local-learning-lab.md).
+
 `aap-demo create --full-demo` is a fail-fast demo bootstrap.
 It creates a cluster sized for the included addons, deploys AAP 2.7, configures
 Automation Hub (including both Pulp remote sync tasks), enables the offline-token keepalive, enables Ollama,
@@ -291,7 +295,9 @@ a system service that resumes the latest CRC disks, settings, credentials and
 demo configuration in place at boot. It starts AAP, enabled addons/Fleet and the
 dashboard HTTP server before login; the browser opens at graphical login.
 There is no manual checkpoint step before reboot and no automatic rollback to an
-older backup. Recovery installation failures fail the full-demo command.
+older backup. If recovery validation cannot complete, the finished demo remains
+available and the dashboard's Project notifications records the retry command:
+`aap-demo service install`.
 
 ```bash
 aap-demo service install             # Retain only the latest completed state
@@ -320,6 +326,7 @@ for retention, security, recovery and disabling instructions.
 | Apply a subscription to AAP | [Subscription](docs/guides/subscription.md) |
 | Start, stop, and check on it later | [Daily use](docs/guides/daily-use.md) |
 | Add demo machines or other extras | [Add-ons](docs/guides/addons.md) |
+| Add local observability | [Local Grafana observability](docs/grafana.md) |
 | Keep using a feature the new command does not have yet | [The older command](docs/guides/older-command.md) |
 
 ## Look something up
@@ -328,6 +335,7 @@ for retention, security, recovery and disabling instructions.
 | --- | --- |
 | Every command | [Commands](docs/reference/commands.md) |
 | Memory, disk, and where files are saved | [Settings](docs/reference/settings.md) |
+| Exit statuses, deferred work, and product command boundaries | [Glossary: exit status and workflow outcomes](docs/glossary.md#exit-status-and-workflow-outcomes) |
 | A copy-paste first run | [Example: first cluster](docs/examples/first-cluster.md) |
 
 ## About this project
@@ -347,3 +355,11 @@ for retention, security, recovery and disabling instructions.
 - `2026-12-07T22:21:04Z` — Requested by: user — Change: add a Red Hat PQC proof of concept
   operated through Ansible, AO, Satellite, and Lightspeed — Synopsis: Added the friendly
   command entry point for the read-only PQC readiness asset pack.
+- `2026-12-07T22:46:35Z` — Requested by: user — Change: add a retained Grafana node and dashboard
+  observability view — Synopsis: Added the friendly observability entry point.
+- `2026-12-07T23:26:35Z` — Requested by: user — Change: prevent boot recovery from blocking a
+  completed full-demo — Synopsis: Documented the visible deferred-recovery boundary and retry path.
+- `2026-12-08T15:31:57Z` — Requested by: user — Change: add Dashboard guidance for Grafana, PQC,
+  Gitea, Lightwell, and ServiceNow and provide one install command — Synopsis: Linked the friendly
+  quick start to the ordered complete local learning-lab guide.
+- `2026-12-08T17:39:26Z` — Requested by: user — Change: add Red Hat and project exit codes to the glossary and install readmes — Synopsis: Linked the quick start to the exit-status and deferred-work reference.

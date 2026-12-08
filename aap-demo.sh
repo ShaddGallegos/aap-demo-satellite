@@ -188,6 +188,7 @@ SATELLITE_ONLY=false
 FULL_DEMO_LIGHTSPEED=false
 FULL_DEMO_LIGHTWELL=false
 FULL_DEMO_GITEA=false
+FULL_DEMO_GRAFANA=false
 SHOW_SECRETS=false
 
 for arg in "$@"; do
@@ -284,6 +285,9 @@ for arg in "$@"; do
     --gitea | --gittea)
       FULL_DEMO_GITEA=true
       ;;
+    --grafana)
+      FULL_DEMO_GRAFANA=true
+      ;;
     --sno)
       # Hands-free tier selection: full single-node OpenShift (skips the
       # interactive tier prompt). Validated against hardware minimums in create.
@@ -344,7 +348,7 @@ for arg in "$@"; do
         COMMAND="$arg"
       fi
       ;;
-    deploy | deploy-all | repair | trust-ca | clean | maintenance | credentials | stop | restart | service | setup | storage | watch | update | config | redeploy | redeploy-all | redhat-status | rh-status | kubeconfig | idle | preflight | diagnose | check-integrations | readiness | steward | reports | support-bundle | cloud | environment | patch-lab | must-gather | enable | disable | wire | system-info | dashboard | console | keycloak | gpu | v2 | version | help | --help | -h | --version | -V)
+    deploy | deploy-all | repair | trust-ca | clean | maintenance | credentials | stop | restart | service | setup | storage | watch | update | config | redeploy | redeploy-all | redhat-status | rh-status | kubeconfig | idle | preflight | capabilities | diagnose | check-integrations | readiness | steward | reports | support-bundle | cloud | environment | patch-lab | must-gather | enable | disable | wire | system-info | dashboard | console | keycloak | gpu | v2 | version | help | --help | -h | --version | -V)
       if [ "$COMMAND" = "cloud" ]; then
         EXTRA_ARGS+=("$arg")
       elif [ "$COMMAND" = "gpu" ]; then
@@ -424,7 +428,7 @@ for arg in "$@"; do
       # Subcommand args for fleet command
       EXTRA_ARGS+=("$arg")
       ;;
-    fleet | mcp-server | portal | portal-operator | setup-pah | ao | ao-eap | ao-pr-testing | apme-eap | local-cache | eda | product-demos-base | product-demos | product-demo-linux | product-demo-windows | product-demo-network | product-demo-cloud | product-demo-openshift | product-demo-satellite | product-demo-infrastructure | product-demo-eda | rhel-leapp-upgrade | pqc-readiness | windows-operations-lab | windows-winpe-recovery | opa | ollama | keycloak | satellite-manifest | openshift-delivery | openshift-security | openshift-quay | openshift-acm | lightspeed | lightwell | gitea | gittea)
+    fleet | mcp-server | portal | portal-operator | setup-pah | ao | ao-eap | ao-pr-testing | apme-eap | local-cache | eda | product-demos-base | product-demos | product-demo-linux | product-demo-windows | product-demo-network | product-demo-cloud | product-demo-openshift | product-demo-satellite | product-demo-infrastructure | product-demo-eda | rhel-leapp-upgrade | pqc-readiness | windows-operations-lab | windows-winpe-recovery | opa | ollama | keycloak | satellite-manifest | openshift-delivery | openshift-security | openshift-quay | openshift-acm | lightspeed | lightwell | gitea | gittea | grafana)
       # Addon names for enable/disable commands
       EXTRA_ARGS+=("$arg")
       ;;
@@ -492,9 +496,9 @@ fi
 
 if [ -z "$COMMAND" ] && { [ "$FULL_DEMO" = true ] || [ "$SATELLITE_ONLY" = true ]; }; then
   COMMAND=create
-elif [ -z "$COMMAND" ] && [ "$FULL_DEMO_GITEA" = true ]; then
+elif [ -z "$COMMAND" ] && { [ "$FULL_DEMO_GITEA" = true ] || [ "$FULL_DEMO_GRAFANA" = true ]; }; then
   COMMAND=enable
-  EXTRA_ARGS=(gitea)
+  if [ "$FULL_DEMO_GITEA" = true ]; then EXTRA_ARGS=(gitea); else EXTRA_ARGS=(grafana); fi
 fi
 
 # Check for unprocessed pending flag
@@ -503,8 +507,8 @@ if [ -n "$PENDING_FLAG" ]; then
   exit 1
 fi
 
-if [ "$OUTPUT_JSON" = true ] && [ "$COMMAND" != status ] && [ "$COMMAND" != system-info ] && [ "$COMMAND" != readiness ] && [ "$COMMAND" != check-integrations ] && [ "$COMMAND" != version ]; then
-  echo "ERROR: --json is supported only by status, system-info, readiness, check-integrations, and version" >&2
+if [ "$OUTPUT_JSON" = true ] && [ "$COMMAND" != status ] && [ "$COMMAND" != system-info ] && [ "$COMMAND" != readiness ] && [ "$COMMAND" != capabilities ] && [ "$COMMAND" != check-integrations ] && [ "$COMMAND" != version ]; then
+  echo "ERROR: --json is supported only by status, system-info, readiness, capabilities, check-integrations, and version" >&2
   exit 1
 fi
 if [ "$SHOW_SECRETS" = true ]; then
@@ -551,6 +555,10 @@ if [ "$FULL_DEMO_GITEA" = true ] && ! {
     || { [ "$COMMAND" = enable ] && [ "${EXTRA_ARGS[0]:-}" = gitea ]; }
 }; then
   echo "ERROR: --gitea/--gittea is standalone or used with create --full-demo" >&2
+  exit 1
+fi
+if [ "$FULL_DEMO_GRAFANA" = true ] && ! { [ "$COMMAND" = enable ] && [ "${EXTRA_ARGS[0]:-}" = grafana ]; }; then
+  echo "ERROR: --grafana starts the standalone local Grafana VM" >&2
   exit 1
 fi
 if [ "$MAINTENANCE_APPLY" = true ] && [ "$COMMAND" != maintenance ] && [ "$COMMAND" != gpu ]; then
@@ -1378,6 +1386,52 @@ cmd_must_gather() {
   echo "To share: tar czf must-gather.tar.gz ${dest_dir}"
 }
 
+cmd_capabilities() {
+  # Read-only counterpart to the dashboard Capability catalog. Directory names
+  # are the stable CLI identity because variants may reuse a contract name.
+  python3 - "$SCRIPT_DIR" "${OUTPUT_JSON:-false}" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+as_json = sys.argv[2] == "true"
+try:
+    catalog = json.loads((root / "config/addons-dashboard.json").read_text(encoding="utf-8"))
+    configured = {item["id"]: item for item in catalog.get("addons", []) if isinstance(item, dict)}
+except (OSError, ValueError, TypeError) as error:
+    raise SystemExit(f"ERROR: Cannot read the dashboard capability catalog: {error}")
+
+items = []
+for path in sorted((root / "addons").glob("*/scenario.json")):
+    try:
+        contract = json.loads(path.read_text(encoding="utf-8"))
+        identifier, summary = path.parent.name, contract["summary"]
+        safety = contract["safety"]
+        maturity, notice = safety["maturity"], safety["notice"]
+    except (OSError, ValueError, KeyError, TypeError):
+        continue
+    if not all(isinstance(value, str) and value for value in (identifier, summary, maturity, notice)):
+        continue
+    entry = configured.get(identifier, {})
+    items.append({
+        "id": identifier,
+        "name": entry.get("name", identifier.replace("-", " ").title()),
+        "category": entry.get("category", "Additional capability"),
+        "maturity": maturity,
+        "dashboard_action": identifier in configured,
+        "summary": summary,
+    })
+if as_json:
+    print(json.dumps({"schema_version": 1, "capabilities": items}, indent=2))
+else:
+    print("Project capabilities (read-only; dashboard controls are separately allow-listed):")
+    for item in items:
+        mode = "dashboard ready" if item["dashboard_action"] else "read-only"
+        print(f"  {item['id']:<28} {mode:<16} {item['maturity']:<12} {item['summary']}")
+PY
+}
+
 cmd_preflight() {
   echo ""
   printf "\033[1maap-demo preflight\033[0m - Validating prerequisites and capacity...\n"
@@ -2102,12 +2156,24 @@ _full_demo_prepare_satellite_manifest() {
   printf '%s' "$manifest_path"
 }
 
+_satellite_build_syntax_preflight() {
+  if ! command bash -n "${SCRIPT_DIR}/satellite-lab/build-and-configure.sh"; then
+    _reports_capture_notification "Satellite build script needs triage" \
+      "Satellite reconciliation did not start because the local Satellite build script has a shell syntax error. No Satellite change was attempted.\n\nRecommended next command (read-only):\naap-demo steward scan\n\nReview the local repository revision and workflow journal before retrying. No LLM, MCP tool, vendor API, or automatic remediation was used." \
+      >/dev/null || echo "WARNING: Could not route the Satellite syntax-error notice to the Local Capture Mailbox" >&2
+    _AAP_DEMO_WORKFLOW_FATAL_NOTIFIED=true
+    _err "Satellite build script failed shell syntax validation; no Satellite change was attempted."
+    return 1
+  fi
+}
+
 _full_demo_satellite_build() {
   local manifest_path="${1:-}"
+  _satellite_build_syntax_preflight || return 1
   if [ -n "$manifest_path" ]; then
-    MANIFEST="$manifest_path" bash "${SCRIPT_DIR}/satellite-lab/build-and-configure.sh"
+    AAP_DEMO_WORKFLOW_PARENT=full-demo MANIFEST="$manifest_path" bash "${SCRIPT_DIR}/satellite-lab/build-and-configure.sh"
   else
-    bash "${SCRIPT_DIR}/satellite-lab/build-and-configure.sh"
+    AAP_DEMO_WORKFLOW_PARENT=full-demo bash "${SCRIPT_DIR}/satellite-lab/build-and-configure.sh"
   fi
 }
 
@@ -2144,6 +2210,7 @@ cmd_satellite_only() {
   # The builder creates/downloads the manifest when needed, provisions the VM,
   # and configures Satellite. QUIET applies only to its nested manifest action;
   # consent was handled above before any state-changing work began.
+  _satellite_build_syntax_preflight || return 1
   QUIET=true bash "${SCRIPT_DIR}/satellite-lab/build-and-configure.sh"
 }
 
@@ -2499,6 +2566,19 @@ _full_demo_gitea_preflight() {
   bash "${SCRIPT_DIR}/addons/gitea/deploy.sh" --preflight
 }
 
+_full_demo_boot_recovery_install() {
+  # Boot recovery is a post-install resilience feature. The environment is
+  # already usable when its local systemd validation needs operator follow-up,
+  # so record that boundary as deferred instead of invalidating every completed
+  # full-demo phase.
+  FULL_DEMO_BOOT_RECOVERY_DEFERRED=false
+  if cmd_service install; then
+    return 0
+  fi
+  FULL_DEMO_BOOT_RECOVERY_DEFERRED=true
+  return 75
+}
+
 # Validate the exact registry scope Satellite uses before its quiet workflow
 # begins. Credentials stay in a mode-0600 temporary netrc file rather than
 # the process command line, and no response body or secret is printed.
@@ -2568,6 +2648,7 @@ cmd_full_demo() {
   # as the exact feature scope for child workflow commands.
   local AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:-}"
   local cluster_state vaulted_feature_consents=""
+  local resume_from_satellite=false resume_journal="" resume_manifest=""
   local -a consent_features=() consent_contracts=()
   if [ "${FULL_DEMO_GITEA:-false}" = true ]; then
     _full_demo_gitea_preflight || return 1
@@ -2815,6 +2896,27 @@ cmd_full_demo() {
   fi
   workflow_plan+=(system-info boot-recovery dashboard)
 
+  # Resume only a narrow, proven terminal Satellite failure.  A matching
+  # journal is necessary but not sufficient: the local cluster must still be
+  # running and the prepared manifest must still exist.  This avoids replaying
+  # a long completed AAP deployment while refusing to guess at missing state.
+  if [ "$FULL_DEMO_SATELLITE" = true ] && [ "$cluster_state" = running ]; then
+    local -a satellite_resume_prerequisites=(deploy setup-pah credential-keepalive product-demos ollama eda orchestrator fleet-start fleet-register satellite-manifest)
+    [ "${FULL_DEMO_GITEA:-false}" = true ] && satellite_resume_prerequisites=(gitea "${satellite_resume_prerequisites[@]}")
+    [ "${FULL_DEMO_LIGHTSPEED:-false}" = true ] && satellite_resume_prerequisites+=(lightspeed)
+    resume_manifest="${MANIFEST:-${MANIFEST_DIR:-${AAP_DEMO_DIR:-$HOME/.aap-demo}/satellite}/manifest.zip}"
+    resume_journal=$(workflow_find_resumable_failure full-demo satellite \
+      "${profile}; cluster=${CRC_PRESET:-auto}" "${satellite_resume_prerequisites[@]}") || return 1
+    if [ -n "$resume_journal" ] && [ -s "$resume_manifest" ]; then
+      resume_from_satellite=true
+      workflow_plan=(satellite wiring)
+      [ "${FULL_DEMO_LIGHTWELL:-false}" = true ] && workflow_plan+=(lightwell)
+      workflow_plan+=(satellite-demo system-info boot-recovery dashboard)
+      echo "✓ Verified completed full-demo phases in ${resume_journal##*/}; cluster is running and the prepared Satellite manifest is present."
+      echo "  Resuming at Satellite without replaying completed AAP, demo, Fleet, or prerequisite phases."
+    fi
+  fi
+
   AAP_DEMO_WORKFLOW_ENVIRONMENT="${profile}; cluster=${CRC_PRESET:-auto}" \
     workflow_begin full-demo || return 1
   workflow_set_plan "${workflow_plan[@]}" || {
@@ -2824,12 +2926,13 @@ cmd_full_demo() {
   local QUIET=true
   export QUIET ADDONS
 
-  if [ "${FULL_DEMO_GITEA:-false}" = true ]; then
-    workflow_phase gitea cmd_enable gitea || return 1
-  fi
-  if [ "$cluster_state" = running ]; then
-    echo "✓ OpenShift Local cluster is already running; reusing it"
-  elif aap_demo_service_managed; then
+  if [ "$resume_from_satellite" = false ]; then
+    if [ "${FULL_DEMO_GITEA:-false}" = true ]; then
+      workflow_phase gitea cmd_enable gitea || return 1
+    fi
+    if [ "$cluster_state" = running ]; then
+      echo "✓ OpenShift Local cluster is already running; reusing it"
+    elif aap_demo_service_managed; then
     echo "Resuming the existing managed demo without recreating CRC..."
     workflow_phase cluster-start cmd_start || return 1
   else
@@ -2905,6 +3008,14 @@ cmd_full_demo() {
       return 1
     }
   fi
+  else
+    echo ""
+    echo "▸ Resuming Satellite from verified prior workflow evidence..."
+    workflow_phase satellite _full_demo_satellite_build "$resume_manifest" || {
+      echo "ERROR: Satellite Build and Configure failed" >&2
+      return 1
+    }
+  fi
 
   workflow_phase wiring cmd_wire || return 1
   if [ "${FULL_DEMO_LIGHTWELL:-false}" = true ]; then
@@ -2939,17 +3050,22 @@ cmd_full_demo() {
   echo ""
   _aap_demo_release_operation_lock
   echo "  Installing boot recovery (requires sudo)..."
-  workflow_phase boot-recovery cmd_service install || {
-    echo "ERROR: Full demo boot recovery could not be installed. Resolve the error and rerun: aap-demo create --full-demo" >&2
-    return 1
-  }
+  FULL_DEMO_BOOT_RECOVERY_DEFERRED=false
+  workflow_phase_defer_on_rc boot-recovery 75 boot-recovery-deferred \
+    "Boot recovery was deferred because its systemd validation did not complete. The complete demo remains available; review the recovery service output and Project notifications, then retry aap-demo service install." \
+    _full_demo_boot_recovery_install || return 1
+  if [ "$FULL_DEMO_BOOT_RECOVERY_DEFERRED" = true ]; then
+    _reports_capture_notification "Boot recovery deferred" \
+      "Boot recovery could not validate its systemd service. The full demo is available now. Review the service output, then retry aap-demo service install." >/dev/null \
+      || echo "WARNING: Could not capture the boot recovery notice locally." >&2
+  fi
   echo ""
   echo "  Launching the aap-demo dashboard..."
   workflow_phase dashboard cmd_dashboard || return 1
   _aap_demo_auto_console
   workflow_finish || return 1
   echo ""
-  echo "✓ Full demo environment and automatic recovery are ready"
+  echo "✓ Full demo environment is ready"
   echo "  AAP, Product Demos, Automation Orchestrator, Ollama, and three Fleet nodes are configured."
 }
 
@@ -2986,6 +3102,58 @@ _enable_standard_ao() {
   cmd_enable ao
 }
 
+_ensure_aap_rwx_nfs_storage() {
+  local backing_size="${NFS_BACKING_STORAGE_SIZE:-50Gi}"
+  local default_sc nfs_ip server_manifest provisioner_manifest events
+
+  [[ "$backing_size" =~ ^([1-9][0-9]*)Gi$ ]] || {
+    echo "ERROR: NFS_BACKING_STORAGE_SIZE must be a whole-GiB value (for example, 50Gi)." >&2
+    return 1
+  }
+  kubectl get sc nfs-local-rwx &>/dev/null && return 0
+
+  server_manifest="${SCRIPT_DIR}/config/manifests/nfs-server.yaml"
+  provisioner_manifest="${SCRIPT_DIR}/config/manifests/nfs-provisioner.yaml"
+  [ -f "$server_manifest" ] && [ -f "$provisioner_manifest" ] || {
+    echo "ERROR: Required local NFS storage manifests are missing." >&2
+    return 1
+  }
+
+  echo "▸ Reconciling missing local NFS RWX storage for Automation Hub..."
+  oc adm policy add-scc-to-group privileged system:serviceaccounts:nfs-storage 2>/dev/null || true
+  default_sc=$(kubectl get sc -o jsonpath='{.items[?(@.metadata.annotations.storageclass\.kubernetes\.io/is-default-class=="true")].metadata.name}' 2>/dev/null | awk '{print $1}')
+  if [ -z "$default_sc" ]; then
+    case "${CURRENT_PRESET:-${CRC_PRESET:-microshift}}" in
+      openshift) default_sc=crc-csi-hostpath-provisioner ;;
+      *) default_sc=topolvm-provisioner ;;
+    esac
+  fi
+
+  sed -e "s/__DEFAULT_SC__/${default_sc}/g" \
+    -e "s/__NFS_BACKING_STORAGE_SIZE__/${backing_size}/g" \
+    "$server_manifest" | kubectl apply -f - || return 1
+  if ! kubectl wait --for=condition=Available deployment/nfs-server -n nfs-storage --timeout=120s; then
+    events=$(kubectl get events -n nfs-storage --field-selector involvedObject.name=nfs-backing-storage \
+      --sort-by=.metadata.creationTimestamp -o jsonpath='{range .items[*]}{.reason}{" "}{.message}{"\n"}{end}' 2>/dev/null || true)
+    echo "ERROR: Local NFS server did not become ready for RWX storage." >&2
+    [ -z "$events" ] || printf '%s\n' "$events" | tail -n 5 | sed 's/^/  /' >&2
+    return 1
+  fi
+
+  nfs_ip=$(kubectl get svc nfs-server -n nfs-storage -o jsonpath='{.spec.clusterIP}' 2>/dev/null || true)
+  [ -n "$nfs_ip" ] || {
+    echo "ERROR: Local NFS server has no ClusterIP; cannot create the RWX provisioner." >&2
+    return 1
+  }
+  sed "s/__NFS_SERVER_IP__/${nfs_ip}/g" "$provisioner_manifest" | kubectl apply -f - || return 1
+  kubectl wait --for=condition=Available deployment/nfs-provisioner -n nfs-storage --timeout=120s || return 1
+  kubectl get sc nfs-local-rwx &>/dev/null || {
+    echo "ERROR: NFS provisioner became available but did not create nfs-local-rwx." >&2
+    return 1
+  }
+  echo "✓ nfs-local-rwx StorageClass is ready for Automation Hub file storage"
+}
+
 _verify_aap_storage_prerequisites() {
   local cr_name="${CR:-minimal}"
   local cr_file="${SCRIPT_DIR}/config/crs/aap-${cr_name}.yaml"
@@ -3002,10 +3170,8 @@ _verify_aap_storage_prerequisites() {
     return 0
   fi
 
-  echo "ERROR: AAP CR '${cr_name}' requires the missing nfs-local-rwx StorageClass"
-  echo "  Hub file storage cannot be provisioned without RWX NFS storage."
-  echo "  Run 'aap-demo create' to provision the NFS storage layer, then retry deploy."
-  return 1
+  echo "AAP CR '${cr_name}' requires nfs-local-rwx; reconciling the local storage layer before deploy."
+  _ensure_aap_rwx_nfs_storage || return 1
 }
 
 cmd_deploy() {
@@ -3830,7 +3996,7 @@ cmd_fleet() {
 # ---------------------------------------------------------------------------
 # product-demos installs all APD domains (runs product-demos-base automatically).
 # product-demos-base and individual domain addons are hidden from status; enable directly if needed.
-AVAILABLE_ADDONS="fleet gitea mcp-server portal portal-operator setup-pah ao ao-pr-testing apme-eap local-cache eda product-demos product-demo-satellite product-demo-infrastructure product-demo-eda rhel-leapp-upgrade pqc-readiness windows-operations-lab windows-winpe-recovery opa ollama keycloak satellite-manifest openshift-delivery openshift-security openshift-quay openshift-acm lightspeed lightwell servicenow-ai-remediation"
+AVAILABLE_ADDONS="fleet gitea grafana mcp-server portal portal-operator setup-pah ao ao-pr-testing apme-eap local-cache eda product-demos product-demo-satellite product-demo-infrastructure product-demo-eda rhel-leapp-upgrade pqc-readiness windows-operations-lab windows-winpe-recovery opa ollama keycloak satellite-manifest openshift-delivery openshift-security openshift-quay openshift-acm lightspeed lightwell servicenow-ai-remediation"
 
 _ensure_addon_dependency() {
   local dep="$1"
@@ -3992,7 +4158,7 @@ cmd_enable() {
   local subcmd="${1:-}"
   local _skip_addon_save=false
   local _skip_cluster_verify=false
-  if [ "$addon" = gitea ]; then
+  if [ "$addon" = gitea ] || [ "$addon" = grafana ]; then
     _skip_cluster_verify=true
   fi
   if [ "$addon" = "local-cache" ]; then
@@ -4092,7 +4258,7 @@ cmd_enable() {
         || echo "WARNING: Lightwell succeeded but its historical recovery marker could not be recorded." >&2
       ;;
   esac
-  if [ "$addon" = "ao" ] || [ "$addon" = "lightwell" ] || [ "$addon" = gitea ]; then
+  if [ "$addon" = "ao" ] || [ "$addon" = "lightwell" ] || [ "$addon" = gitea ] || [ "$addon" = grafana ]; then
     # Gitea is independent of CRC. AO performs wiring before provisioning AAP templates and
     # importing workflows. A second login here can fail when AO's initial
     # password secret is stale after the instance has already been initialized.
@@ -4175,7 +4341,7 @@ cmd_disable() {
 
   if [ -f "$addon_dir/deploy.sh" ]; then
     echo "Disabling addon: $addon"
-    if [ "$addon" != gitea ]; then
+    if [ "$addon" != gitea ] && [ "$addon" != grafana ]; then
       setup_kubeconfig
     fi
     if ! bash "$addon_dir/deploy.sh" --delete "$@"; then
@@ -4499,6 +4665,9 @@ case "$COMMAND" in
     ;;
   preflight)
     cmd_preflight
+    ;;
+  capabilities)
+    cmd_capabilities
     ;;
   diagnose)
     # Check for --ai flag

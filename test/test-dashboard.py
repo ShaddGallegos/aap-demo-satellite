@@ -221,6 +221,26 @@ class DashboardUnitTests(unittest.TestCase):
                     with self.assertRaises(RuntimeError):
                         dashboard.gitea_services()
 
+    def test_grafana_link_is_allowlisted_without_auth_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "state.json"
+            document = {"domain": "aap-demo-grafana", "provisioned": True,
+                        "url": "https://192.168.122.56:3000"}
+            with patch.dict(os.environ, {"AAP_DEMO_GRAFANA_DIR": directory}):
+                path.write_text(json.dumps(document))
+                services = dashboard.grafana_services()
+                self.assertEqual(services[0]["url"], document["url"])
+                self.assertEqual(services, [{"name": "Local Grafana · Fedora 45 VM", "url": document["url"]}])
+                for url in (
+                    "javascript:alert(1)", "https://" + "user" + "@192.168.122.56:3000",
+                    "http://192.168.122.56:3000", "https://192.168.122.56:3000/arbitrary",
+                    "https://192.168.122.56:3001",
+                ):
+                    document["url"] = url
+                    path.write_text(json.dumps(document))
+                    with self.assertRaises(RuntimeError):
+                        dashboard.grafana_services()
+
     def test_lightwell_service_links_are_whitelisted_without_claiming_runtime_health(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "lightwell/services.json"
@@ -294,6 +314,10 @@ class DashboardUnitTests(unittest.TestCase):
         app.inventory = lambda: inventory
         payload = app.status_payload()
         addons = {addon["id"]: addon for addon in payload["addons"]}
+        self.assertTrue(any(service["id"] == "local-cluster" for service in payload["services"]))
+        self.assertTrue(all("source" in service and "node" in service for service in payload["services"]))
+        self.assertTrue(any(capability["id"] == "ao-eap" for capability in payload["capabilities"]))
+        self.assertFalse(next(capability for capability in payload["capabilities"] if capability["id"] == "ao-eap")["dashboard_action"])
         self.assertTrue(addons["mcp-server"]["supported"])
         self.assertFalse(addons["ollama"]["supported"])
         with patch.object(dashboard.sys, "platform", "win32"), \
@@ -890,9 +914,12 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertIn("error", {record["severity"] for record in payload["records"]})
         self.assertIn("failure", {record["severity"] for record in payload["records"]})
         self.assertTrue(all(record.get("node") for record in payload["records"]))
+        self.assertTrue(all(record.get("schema_version") == "1" for record in payload["records"]))
+        self.assertTrue(all(record.get("event_type") for record in payload["records"]))
         workload = next(record for record in payload["records"]
                         if record["source"] == "Workload: aap-operator/aap-mcp-server-abc")
         self.assertEqual(workload["node"], "worker-east-1")
+        self.assertEqual(workload["event_type"], "workload")
         for secret in ("dashboard-log-secret", "dashboard-password-secret", "operation-secret"):
             self.assertNotIn(secret, rendered)
 
@@ -984,7 +1011,9 @@ class DashboardUnitTests(unittest.TestCase):
     def test_dashboard_capacity_markup_and_rendering(self) -> None:
         markup = (REPO_ROOT / "dashboard/static/index.html").read_text(encoding="utf-8")
         script = (REPO_ROOT / "dashboard/static/app.js").read_text(encoding="utf-8")
-        self.assertIn("<h1>RedHat Management</h1>", markup)
+        self.assertIn('<p class="brand-product">AAP Demo</p>', markup)
+        self.assertIn("<h1>Local management console</h1>", markup)
+        self.assertIn("Red Hat Ansible Automation Platform learning environment", markup)
         self.assertIn("<h2>Environment Overview</h2>", markup)
         self.assertIn('id="capacity-panel"', markup)
         self.assertIn('role="status"', markup)
@@ -1009,7 +1038,10 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertIn("Maps are architectural learning aids", script)
         self.assertIn("Save local platform plan", script)
         self.assertIn('"/api/environment-blueprints"', script)
-        self.assertIn("dragstart", script)
+        self.assertIn("Download blueprint", script)
+        self.assertIn("data-blueprint-import", script)
+        self.assertIn('type=\"checkbox\"', script)
+        self.assertIn("importedBlueprintDraft", script)
 
     def test_host_os_falls_back_for_non_linux_inventory(self) -> None:
         app = dashboard.DashboardApp(REPO_ROOT, 0)

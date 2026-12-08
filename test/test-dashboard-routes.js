@@ -5,6 +5,19 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
+const dashboardMarkup = fs.readFileSync(path.join(__dirname, "../dashboard/static/index.html"), "utf8");
+const dashboardStyles = fs.readFileSync(path.join(__dirname, "../dashboard/static/app.css"), "utf8");
+assert.match(dashboardMarkup, /<p class="brand-product">AAP Demo<\/p>/);
+assert.match(dashboardMarkup, /Red Hat Ansible Automation Platform learning environment/);
+assert.match(dashboardMarkup, /data-role="operator"/);
+assert.match(dashboardMarkup, /id="services-list"/);
+assert.match(dashboardMarkup, /data-view="capabilities"/);
+assert.match(dashboardMarkup, /design-tokens\.css/);
+assert.match(dashboardStyles, /--red: #ee0000/);
+assert.match(dashboardStyles, /font-family: "Red Hat Text"/);
+assert.match(dashboardStyles, /button:focus-visible/);
+console.log("PASS: dashboard applies local Red Hat/PatternFly-style tokens without external assets");
+
 const elements = new Map();
 function element() {
   return {
@@ -65,6 +78,70 @@ assert.match(elements.get("#addon-grid").innerHTML, /Install \/ start VM/);
 context.renderAddons([{id: "gitea", name: "Local Gitea VM", category: "Infrastructure",
   enabled: true, state: "enabled", description: "NFS"}]);
 assert.match(elements.get("#addon-grid").innerHTML, /Stop VM \(retain data\)/);
+assert.match(elements.get("#addon-grid").innerHTML, /Source-control guidance/);
+context.renderAddons([{id: "grafana", name: "Local Grafana VM", category: "Observability",
+  enabled: true, state: "enabled", description: "Telemetry"}]);
+assert.match(elements.get("#addon-grid").innerHTML, /Stop VM \(retain data\)/);
+assert.match(elements.get("#addon-grid").innerHTML, /Observability guidance/);
+assert.match(elements.get("#addon-grid").innerHTML, /Grafana starts without a data source/);
+context.renderAddons([{id: "servicenow-ai-remediation", name: "ServiceNow AI Remediation", category: "Demo content",
+  enabled: false, state: "disabled", description: "Fixture"}]);
+assert.match(elements.get("#addon-grid").innerHTML, /ServiceNow demo guidance/);
+assert.match(elements.get("#addon-grid").innerHTML, /Preparation is local-only/);
+context.renderObservability({pods: [], routes: [], fleet: [], fleet_v2: []}, [
+  {name: "Local Grafana", url: "https://192.168.122.56:3000"},
+]);
+assert.match(elements.get("#observability-actions").innerHTML, /Open local Grafana/);
+assert.match(elements.get("#observability-message").textContent, /data source/);
+vm.runInContext('state.payload = {workflow: {workflow: "full-demo", status: "running"}};', context);
+context.renderServiceCatalog([{
+  id: "route-aap-operator-aap", name: "AAP", category: "OpenShift route", state: "healthy",
+  detail: "aap-operator / admitted", source: "Route: aap-operator/aap", node: "OpenShift cluster",
+  url: "https://aap.example.test",
+}]);
+assert.match(elements.get("#services-list").innerHTML, /AAP/);
+assert.match(elements.get("#service-detail").innerHTML, /Source node/);
+assert.match(elements.get("#service-detail").innerHTML, /View related local events/);
+context.renderRoleFocus();
+assert.equal(elements.get("#role-focus-heading").textContent, "Operator workspace");
+context.renderCapabilities([{id: "ao-eap", name: "Ao Eap", category: "Additional capability", maturity: "preview", summary: "Fixture", notice: "Review first.", dashboard_action: false}]);
+assert.match(elements.get("#capabilities-list").innerHTML, /Read-only/);
+assert.match(elements.get("#capabilities-list").innerHTML, /Dashboard controls require explicit review/);
+context.renderCapabilities([{id: "pqc-readiness", name: "PQC Readiness", category: "Security", maturity: "guarded", summary: "Fixture", notice: "Review first.", dashboard_action: true}, {id: "lightwell", name: "Lightwell", category: "Demo content", maturity: "guarded", summary: "Fixture", notice: "Review first.", dashboard_action: true}]);
+assert.match(elements.get("#capabilities-list").innerHTML, /PQC readiness guidance/);
+assert.match(elements.get("#capabilities-list").innerHTML, /Open PQC workbook/);
+assert.match(elements.get("#capabilities-list").innerHTML, /Learning guidance/);
+assert.match(elements.get("#capabilities-list").innerHTML, /Open Lightwell workbook/);
+console.log("PASS: dashboard places bounded Grafana, PQC, Gitea, Lightwell, and ServiceNow guidance with its feature context");
+const blueprintProfiles = [{
+  id: "local-lightwell", title: "Local Lightwell learning lab", description: "Fixture",
+  name: "local-lightwell-sno", plan_description: "Fixture plan", create_profile: "lightwell",
+  optional_addons: ["openshift-delivery", "openshift-security"],
+}];
+const importedBlueprint = vm.runInContext(`importedBlueprintDraft(JSON.stringify({
+  schema_version: 1, kind: "aap-demo-dashboard-blueprint", profile: "local-lightwell",
+  name: "Imported plan", description: "A reviewed plan", cluster_preset: "openshift",
+  optional_addons: ["openshift-delivery"],
+  ownership: {customer_id: "customer-42", operator: "Demo Operator", approval_contact: "Approver", cost_center: "Training"},
+  credential_refs: {token: "ignored"}
+}), ${JSON.stringify(blueprintProfiles)})`, context);
+assert.equal(importedBlueprint.name, "Imported plan");
+assert.equal(JSON.stringify(importedBlueprint.optional_addons), JSON.stringify(["openshift-delivery"]));
+const portableBlueprint = vm.runInContext(`blueprintPortableDocument(${JSON.stringify(importedBlueprint)})`, context);
+assert.equal(portableBlueprint.kind, "aap-demo-dashboard-blueprint");
+assert.equal(Object.hasOwn(portableBlueprint, "credential_refs"), false);
+context.renderBlueprintBuilder(blueprintProfiles);
+const blueprintBuilderHtml = elements.get("#blueprint-builder").innerHTML;
+assert.match(blueprintBuilderHtml, /Foundation <span>\(choose one\)<\/span>/);
+assert.match(blueprintBuilderHtml, /type="radio"/);
+assert.match(blueprintBuilderHtml, /type="checkbox"/);
+assert.match(blueprintBuilderHtml, /Download blueprint/);
+assert.match(blueprintBuilderHtml, /data-blueprint-import/);
+assert.throws(() => vm.runInContext(`importedBlueprintDraft(JSON.stringify({
+  profile: "local-lightwell", name: "Bad plan", description: "Fixture", cluster_preset: "openshift",
+  optional_addons: ["unreviewed-addon"], ownership: {customer_id: "customer", operator: "operator", approval_contact: "approver", cost_center: "training"}
+}), ${JSON.stringify(blueprintProfiles)})`, context), /unavailable optional capability/);
+console.log("PASS: blueprint import/export preserves only reviewed non-secret planning fields");
 const demoPayload = {
   addons: [
     {id: "lightwell", name: "Lightwell CI/CD", category: "Demo content",
@@ -117,6 +194,8 @@ const glossaryHtml = elements.get("#workbook-content").innerHTML;
 assert.match(glossaryHtml, /Automation Controller/);
 assert.match(glossaryHtml, /What it does here/);
 assert.match(glossaryHtml, /Credential Vault/);
+assert.match(glossaryHtml, /Exit status and workflow outcome/);
+assert.match(glossaryHtml, /DNF check-update/);
 console.log("PASS: dashboard provides demo connection maps and a plain-language glossary");
 vm.runInContext('state.activeWorkbook = "pqc-readiness"; renderWorkbooks();', context);
 const pqcWorkbookHtml = elements.get("#workbook-content").innerHTML;
@@ -240,8 +319,12 @@ context.renderDemos(demoPayload);
 assert.match(elements.get("#demo-content").innerHTML, /href="https:\/\/satellite\.demo\.lab"/);
 assert.match(elements.get("#demo-content").innerHTML, /https:\/\/console\.redhat\.com/);
 console.log("PASS: demo submenus, scoped buttons, escaping, and no implicit job launches");
-context.renderMail({messages: [{id: "20261125T010203Z", subject: "AAP <report>", created: "fixture"}]});
+context.renderMail({messages: [{id: "20261125T010203Z", subject: "AAP <report>", created: "fixture", text: "Recommended next command (read-only):\naap-demo preflight"}]});
 assert.match(elements.get("#mail-list").innerHTML, /AAP &lt;report&gt;/);
+assert.match(elements.get("#mail-actions").innerHTML, /Copy read-only next command/);
+assert.match(elements.get("#mail-actions").innerHTML, /aap-demo preflight/);
+assert.equal(vm.runInContext('recommendedMailCommand("Recommended next command (read-only):\\naap-demo steward scan")', context), "aap-demo steward scan");
+assert.equal(vm.runInContext('recommendedMailCommand("Recommended next command (read-only):\\naap-demo trust-ca")', context), "");
 context.renderMail({messages: []});
 assert.match(elements.get("#mail-list").innerHTML, /No project notifications/);
 assert.match(elements.get("#mail-content").textContent, /supported project notices/);

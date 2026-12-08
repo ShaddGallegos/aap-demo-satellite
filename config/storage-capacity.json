@@ -22,6 +22,11 @@
       "host_gib": 40,
       "description": "The retained Gitea VM OS disk is thin-provisioned on the host; repository and database growth needs additional host capacity."
     },
+    "grafana": {
+      "vm_gib": 0,
+      "host_gib": 40,
+      "description": "The retained Grafana VM OS disk is thin-provisioned on the host; Grafana database, dashboards, plugins, and any approved local telemetry cache need additional host capacity."
+    },
     "lightwell": {
       "vm_gib": 0,
       "host_gib": 15,

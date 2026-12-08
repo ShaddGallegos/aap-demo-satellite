@@ -18,6 +18,12 @@ _help_addon_summary() {
     fleet)
       printf '%s\n' "Managed nodes for demos (requires AAP)"
       ;;
+    gitea)
+      printf '%s\n' "Retained local Gitea VM with host-backed NFS repositories"
+      ;;
+    grafana)
+      printf '%s\n' "Retained local Grafana OSS VM for optional observability"
+      ;;
     mcp-server)
       printf '%s\n' "MCP server for AI assistants (required by ao)"
       ;;
@@ -96,6 +102,12 @@ _help_addon_summary() {
     lightspeed)
       printf '%s\n' "Ansible Lightspeed assistant backed by the local Ollama LLM"
       ;;
+    lightwell)
+      printf '%s\n' "Approval-gated local CI/CD and patch-simulation learning lab"
+      ;;
+    servicenow-ai-remediation)
+      printf '%s\n' "Guarded ServiceNow approval and AI remediation asset pack"
+      ;;
     *)
       ;;
   esac
@@ -159,7 +171,7 @@ Health
   check-integrations [--json]
                     Inspect enabled connections without running jobs or tools
   steward [scan|report]
-                    Track sanitized read-only findings; no AI, repair, or ticket actions
+                    Track best-practice findings and local alerts; no AI, repair, or ticket actions
   reports [generate|send] [--reconfigure]
                     Create a weekly HTML report and local captured email; no external delivery
   support-bundle [preview|create]
@@ -176,6 +188,8 @@ Addons
 
 Other
   config            Configure aap-demo settings
+  capabilities [--json]
+                    List every valid project feature contract; only reviewed entries have dashboard actions
   credentials       Manage the optional offline-token keepalive
   cloud             Plan a private AWS, Azure, GCP, or VMware environment
   environment       Review a declarative local platform environment blueprint
@@ -199,6 +213,7 @@ Options
                       --satellite, --lightspeed, and --gitea)
   --gitea, --gittea   Install/start a Fedora 45 Gitea VM outside CRC, using host NFS
                       Standalone or with create --full-demo; disable retains data
+  --grafana           Install/start a Fedora 45 Grafana OSS VM outside CRC; disable retains data
   --sno               With create: use Single Node OpenShift (full control plane +
                       web console); skips the tier prompt, fails if SNO minimums unmet
   --microshift        With create: use MicroShift (minimal edge runtime); skips the
@@ -302,6 +317,10 @@ Notes
   create --ansible --satellite
                       Build the AAP full demo plus Satellite Demo content
   create --lightwell  Adds Satellite, Satellite Demo content, Lightspeed, retained Gitea, and Lightwell
+  Grafana: aap-demo --grafana
+                      Start the retained local Grafana observability VM
+  PQC readiness: aap-demo enable pqc-readiness
+                      Prepare read-only PQC discovery and remediation-review assets
   fleet               add, list, remove, destroy
                       --backend qemu|kube-native|all
                       add [N] --image <path> creates N RHEL VMs (requires: enable fleet)
@@ -359,6 +378,7 @@ Examples
     aap-demo create --lightwell --microshift
                                          # Ansible, Satellite, Lightspeed, Gitea, and Lightwell
     aap-demo --gitea                      # Start only the retained local Gitea VM
+    aap-demo --grafana                    # Start only the retained local Grafana VM
     Satellite requires Red Hat subscriptions and a Linux KVM/libvirt host.
     Reruns reuse Satellite, but maintenance can stop services and reboot its VM.
     Maintenance uses one managed libvirt checkpoint, retained only on failure.

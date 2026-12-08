@@ -24,9 +24,9 @@ fi
 all_addons=$(jq -r '.addons | keys | join(" ")' "$AAP_DEMO_CAPACITY_MODEL")
 all_plan=$(aap_demo_capacity_plan "$all_addons")
 [ "$(jq -r '.recommended_vm_disk_gib' <<<"$all_plan")" = 310 ]
-# host_only_gib includes Fleet, Gitea/Lightwell retained services, the local
-# image cache, and satellite-manifest's 1 GiB host-side manifest.
-[ "$(jq -r '.host_only_gib' <<<"$all_plan")" = 121 ]
+# host_only_gib includes Fleet, retained Gitea/Lightwell and Grafana services,
+# the local image cache, and satellite-manifest's 1 GiB host-side manifest.
+[ "$(jq -r '.host_only_gib' <<<"$all_plan")" = 161 ]
 [ "$(jq -r '.addons.fleet.vm_gib' <<<"$all_plan")" = 0 ]
 [ "$(jq -r '.addons.fleet.host_gib' <<<"$all_plan")" = 25 ]
 [ "$(jq -r '.addons.lightspeed.vm_gib' <<<"$all_plan")" = 2 ]

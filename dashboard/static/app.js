@@ -8,6 +8,8 @@ const state = {
   activeDemo: "lightwell",
   activeWorkbook: "getting-started",
   activePatchLab: "windows",
+  activeRole: "operator",
+  selectedService: null,
   polling: null,
   dismissedOperationId: null,
   dismissTimer: null,
@@ -38,6 +40,11 @@ const elements = {
   securityStatusMessage: document.querySelector("#security-status-message"),
   securityStatusActions: document.querySelector("#security-status-actions"),
   securityStatusRefresh: document.querySelector("#security-status-refresh"),
+  observabilityPanel: document.querySelector("#observability-panel"),
+  observabilityStatus: document.querySelector("#observability-status"),
+  observabilityGrid: document.querySelector("#observability-grid"),
+  observabilityMessage: document.querySelector("#observability-message"),
+  observabilityActions: document.querySelector("#observability-actions"),
   blueprintBuilder: document.querySelector("#blueprint-builder"),
   openBlueprintBuilder: document.querySelector("#open-blueprint-builder"),
   workflowGrid: document.querySelector("#workflow-grid"),
@@ -60,6 +67,7 @@ const elements = {
   capacityMessage: document.querySelector("#capacity-message"),
   capacityPanel: document.querySelector("#capacity-panel"),
   capacityStatus: document.querySelector("#capacity-status"),
+  capabilitiesList: document.querySelector("#capabilities-list"),
   clusterIndicator: document.querySelector("#cluster-indicator"),
   clusterState: document.querySelector("#cluster-state"),
   clusterSummary: document.querySelector("#cluster-summary"),
@@ -75,6 +83,7 @@ const elements = {
   logsSort: document.querySelector("#logs-sort"),
   logsSummary: document.querySelector("#logs-summary"),
   mailContent: document.querySelector("#mail-content"),
+  mailActions: document.querySelector("#mail-actions"),
   mailList: document.querySelector("#mail-list"),
   mailSubject: document.querySelector("#mail-subject"),
   namespaceList: document.querySelector("#namespace-list"),
@@ -89,6 +98,11 @@ const elements = {
   refreshButton: document.querySelector("#refresh-button"),
   restartButton: document.querySelector("#restart-button"),
   routesList: document.querySelector("#routes-list"),
+  roleFocusActions: document.querySelector("#role-focus-actions"),
+  roleFocusHeading: document.querySelector("#role-focus-heading"),
+  roleFocusMessage: document.querySelector("#role-focus-message"),
+  serviceDetail: document.querySelector("#service-detail"),
+  servicesList: document.querySelector("#services-list"),
   summaryGrid: document.querySelector("#summary-grid"),
 };
 
@@ -186,6 +200,90 @@ function renderSummary(inventory) {
   ].join("");
 }
 
+const roleFocus = {
+  operator: {
+    title: "Operator workspace",
+    message: "Review current workflow state, deferred work, and redacted diagnostics before taking an explicitly approved action.",
+    actions: [["logs", "Review diagnostics"], ["access", "Open service catalog"], ["mail", "Review notifications"]],
+  },
+  learner: {
+    title: "Learning workspace",
+    message: "Start with guided workbooks and readiness evidence, then open a native console only when the learning step calls for it.",
+    actions: [["howto", "Open guided workbooks"], ["readiness", "Check demo readiness"], ["demos", "Explore demos"]],
+  },
+  observer: {
+    title: "Observability workspace",
+    message: "Compare the live local inventory with normalized event evidence. Grafana is linked when installed, but no telemetry source is assumed.",
+    actions: [["access", "Inspect services"], ["logs", "Review events"], ["overview", "View environment summary"]],
+  },
+};
+
+function renderRoleFocus() {
+  const role = roleFocus[state.activeRole] || roleFocus.operator;
+  elements.roleFocusHeading.textContent = role.title;
+  elements.roleFocusMessage.textContent = role.message;
+  elements.roleFocusActions.innerHTML = role.actions.map(([view, label]) =>
+    `<button class="button secondary" type="button" data-role-view="${escapeHtml(view)}">${escapeHtml(label)}</button>`,
+  ).join("");
+  elements.roleFocusActions.querySelectorAll("button[data-role-view]").forEach((button) => {
+    button.addEventListener("click", () => selectView(button.dataset.roleView));
+  });
+  document.querySelectorAll("button[data-role]").forEach((button) => {
+    const active = button.dataset.role === state.activeRole;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+}
+
+function selectService(serviceId) {
+  state.selectedService = serviceId;
+  renderServiceCatalog(state.payload?.services || []);
+}
+
+function openServiceLogs(service) {
+  state.logSource = service.source;
+  state.logSeverity = "all";
+  selectView("logs");
+  renderLogs(state.logs);
+}
+
+function renderServiceCatalog(services) {
+  const items = Array.isArray(services) ? services : [];
+  if (!items.some((service) => service.id === state.selectedService)) {
+    state.selectedService = items[0]?.id || null;
+  }
+  elements.servicesList.innerHTML = items.length ? items.map((service) => `
+    <button class="service-item ${service.id === state.selectedService ? "active" : ""}" type="button" data-service-id="${escapeHtml(service.id)}">
+      <span><strong>${escapeHtml(service.name)}</strong><small>${escapeHtml(service.category)} · ${escapeHtml(service.node)}</small></span>
+      <span class="pill ${service.state === "healthy" ? "running" : service.state === "disabled" ? "disabled" : "degraded"}">${escapeHtml(service.state)}</span>
+    </button>`).join("") : '<p class="empty-state">No service context is available from the latest local inventory.</p>';
+  elements.servicesList.querySelectorAll("button[data-service-id]").forEach((button) => {
+    button.addEventListener("click", () => selectService(button.dataset.serviceId));
+  });
+  const service = items.find((item) => item.id === state.selectedService);
+  if (!service) {
+    elements.serviceDetail.innerHTML = '<p class="empty-state">Choose a service to view its operational context.</p>';
+    return;
+  }
+  const workflow = state.payload?.workflow;
+  const workflowText = workflow
+    ? `Latest workflow: ${workflow.workflow || "local workflow"} is ${workflow.status || "unknown"}.`
+    : "No local workflow journal is available.";
+  elements.serviceDetail.innerHTML = `
+    <div class="service-detail-heading"><div><p class="eyebrow">${escapeHtml(service.category)}</p><h3>${escapeHtml(service.name)}</h3></div><span class="pill ${service.state === "healthy" ? "running" : service.state === "disabled" ? "disabled" : "degraded"}">${escapeHtml(service.state)}</span></div>
+    <dl class="service-metadata"><div><dt>Current status</dt><dd>${escapeHtml(service.detail)}</dd></div><div><dt>Source node</dt><dd>${escapeHtml(service.node)}</dd></div><div><dt>Event source</dt><dd><code>${escapeHtml(service.source)}</code></dd></div><div><dt>Workflow context</dt><dd>${escapeHtml(workflowText)}</dd></div></dl>
+    <p class="muted">Recovery remains explicit: review local evidence first, then use only the targeted action shown by the workflow or native product console.</p>
+    ${featureGuidanceMarkup(service.id)}
+    <div class="service-detail-actions">
+      <button class="button secondary" type="button" data-service-logs>View related local events</button>
+      <button class="button secondary" type="button" data-service-notifications>Open notifications</button>
+      ${service.url ? `<a class="button secondary" href="${escapeHtml(service.url)}" target="_blank" rel="noopener noreferrer">Open native console</a>` : ""}
+    </div>`;
+  elements.serviceDetail.querySelector("button[data-service-logs]")?.addEventListener("click", () => openServiceLogs(service));
+  elements.serviceDetail.querySelector("button[data-service-notifications]")?.addEventListener("click", () => selectView("mail"));
+  bindFeatureGuidance(elements.serviceDetail);
+}
+
 function formatGib(value) {
   return value == null ? "Unavailable" : `${value} GiB`;
 }
@@ -222,6 +320,31 @@ function renderCapacity(inventory) {
     elements.capacityMessage.textContent =
       "Conservative planning estimates include safety headroom and are not exact product requirements. Host-only storage is separate from the CRC VM.";
   }
+}
+
+function renderObservability(inventory, grafanaServices) {
+  const services = Array.isArray(grafanaServices) ? grafanaServices : [];
+  const grafana = services[0];
+  const readyPods = inventory.pods.filter(
+    (pod) => pod.phase === "Running" && pod.ready_containers === pod.total_containers,
+  ).length;
+  const admittedRoutes = inventory.routes.filter((route) => route.admitted).length;
+  const configured = Boolean(grafana);
+  elements.observabilityPanel.classList.remove("warning");
+  elements.observabilityStatus.className = `pill ${configured ? "running" : "disabled"}`;
+  elements.observabilityStatus.textContent = configured ? "Grafana ready" : "Not configured";
+  elements.observabilityGrid.innerHTML = [
+    summaryCard("Cluster pods ready", `${readyPods}/${inventory.pods.length}`),
+    summaryCard("Admitted routes", admittedRoutes),
+    summaryCard("Fleet nodes", (inventory.fleet || []).length + (inventory.fleet_v2 || []).length),
+    summaryCard("Grafana endpoint", configured ? "Available" : "Not installed", configured ? "" : "warning"),
+  ].join("");
+  elements.observabilityMessage.textContent = configured
+    ? "This Red Hat-styled local overview is sourced from the dashboard's live, redacted inventory. Grafana is deliberately installed without a telemetry data source; add an approved Prometheus, Loki, or other source before expecting time-series data."
+    : "Install the local Grafana add-on to add a dedicated observability endpoint. This overview remains a local inventory visualization and does not imply that telemetry collection is configured.";
+  elements.observabilityActions.innerHTML = configured
+    ? `<a class="button secondary" href="${escapeHtml(grafana.url)}" target="_blank" rel="noopener noreferrer">Open local Grafana</a>`
+    : "";
 }
 
 function renderBlueprints(blueprints) {
@@ -329,6 +452,105 @@ function renderBlueprintPreview(profile) {
   }
 }
 
+function newBlueprintDraft(profile) {
+  return {
+    profile: profile.id, name: profile.name, description: profile.plan_description,
+    customer_id: "", operator: "", approval_contact: "", cost_center: "",
+    cluster_preset: "openshift", optional_addons: [...profile.optional_addons],
+  };
+}
+
+function blueprintPortableDocument(draft) {
+  return {
+    schema_version: 1,
+    kind: "aap-demo-dashboard-blueprint",
+    profile: draft.profile,
+    name: draft.name,
+    description: draft.description,
+    cluster_preset: draft.cluster_preset,
+    optional_addons: [...draft.optional_addons],
+    ownership: {
+      customer_id: draft.customer_id,
+      operator: draft.operator,
+      approval_contact: draft.approval_contact,
+      cost_center: draft.cost_center,
+    },
+  };
+}
+
+function blueprintFileName(name) {
+  const stem = String(name || "aap-demo-blueprint")
+    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return `${stem || "aap-demo-blueprint"}.json`;
+}
+
+function importedBlueprintText(value, label, maximum) {
+  if (typeof value !== "string") throw new Error(`${label} must be plain text.`);
+  const text = value.trim();
+  if (!text || text.length > maximum || /[\u0000-\u001f]/.test(text)) {
+    throw new Error(`${label} must be between 1 and ${maximum} printable characters.`);
+  }
+  return text;
+}
+
+function importedBlueprintDraft(text, profiles) {
+  let document;
+  try {
+    document = JSON.parse(text);
+  } catch {
+    throw new Error("Choose a valid JSON blueprint file.");
+  }
+  if (!document || typeof document !== "object" || Array.isArray(document)) {
+    throw new Error("Choose a JSON blueprint object.");
+  }
+  const legacyIntent = document.intent && typeof document.intent === "object" ? document.intent : {};
+  const profileId = typeof document.profile === "string"
+    ? document.profile
+    : profiles.find((profile) => profile.create_profile === legacyIntent.create_profile)?.id;
+  const profile = profiles.find((item) => item.id === profileId);
+  if (!profile) throw new Error("The imported blueprint uses an unsupported foundation.");
+  const cluster = document.cluster && typeof document.cluster === "object" ? document.cluster : {};
+  const preset = document.cluster_preset ?? cluster.preset;
+  if (!["openshift", "microshift"].includes(preset)) {
+    throw new Error("Choose Single-node OpenShift or MicroShift in the imported blueprint.");
+  }
+  const addons = document.optional_addons ?? legacyIntent.optional_addons;
+  if (!Array.isArray(addons) || addons.some((addon) => typeof addon !== "string" || !profile.optional_addons.includes(addon))) {
+    throw new Error("The imported blueprint includes an unavailable optional capability.");
+  }
+  if (new Set(addons).size !== addons.length) throw new Error("The imported blueprint repeats an optional capability.");
+  const ownership = document.ownership && typeof document.ownership === "object" ? document.ownership : document;
+  const draft = {
+    profile: profile.id,
+    name: importedBlueprintText(document.name, "Plan name", 80),
+    description: importedBlueprintText(document.description, "Description", 300),
+    customer_id: importedBlueprintText(ownership.customer_id, "Customer ID", 160),
+    operator: importedBlueprintText(ownership.operator, "Operator", 160),
+    approval_contact: importedBlueprintText(ownership.approval_contact, "Approval contact", 160),
+    cost_center: importedBlueprintText(ownership.cost_center, "Cost center", 160),
+    cluster_preset: preset,
+    optional_addons: [...addons],
+  };
+  if (!/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}$/.test(draft.name)) {
+    throw new Error("Plan name may use letters, numbers, spaces, dots, underscores, and hyphens.");
+  }
+  return draft;
+}
+
+function downloadBlueprint(draft) {
+  const payload = JSON.stringify(blueprintPortableDocument(draft), null, 2) + "\n";
+  const blob = new Blob([payload], {type: "application/json"});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = blueprintFileName(draft.name);
+  link.hidden = true;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 function renderBlueprintBuilder(profiles) {
   const safeProfiles = Array.isArray(profiles) ? profiles : [];
   if (!safeProfiles.length) {
@@ -338,81 +560,87 @@ function renderBlueprintBuilder(profiles) {
   let profile = blueprintProfile(safeProfiles);
   if (!state.blueprintDraft || !profile || state.blueprintDraft.profile !== profile.id) {
     profile = safeProfiles[0];
-    state.blueprintDraft = {
-      profile: profile.id, name: profile.name, description: profile.plan_description,
-      customer_id: "", operator: "", approval_contact: "", cost_center: "",
-      cluster_preset: "openshift", optional_addons: [...profile.optional_addons],
-    };
+    state.blueprintDraft = newBlueprintDraft(profile);
   }
   const draft = state.blueprintDraft;
-  const available = profile.optional_addons.filter((addon) => !draft.optional_addons.includes(addon));
   const field = (id, label, value, hint = "") => `
     <label class="blueprint-field" for="blueprint-${id}"><span>${escapeHtml(label)}</span>
       <input id="blueprint-${id}" data-blueprint-field="${id}" maxlength="${id === "description" ? "300" : id === "name" ? "80" : "160"}" value="${escapeHtml(value)}" required>
       ${hint ? `<small>${escapeHtml(hint)}</small>` : ""}
     </label>`;
-  const addonButton = (addon) => `<button class="blueprint-addon" type="button" data-blueprint-addon="${escapeHtml(addon)}">Add ${escapeHtml(addon)}</button>`;
   elements.blueprintBuilder.innerHTML = `
-    <div class="blueprint-profile-grid" role="radiogroup" aria-label="Platform foundation">
-      ${safeProfiles.map((item) => `<button class="blueprint-profile ${item.id === profile.id ? "active" : ""}" type="button" data-blueprint-profile="${escapeHtml(item.id)}" aria-pressed="${item.id === profile.id}"><strong>${escapeHtml(item.title)}</strong><span>${escapeHtml(item.description)}</span></button>`).join("")}
-    </div>
     <form id="blueprint-form" class="blueprint-form">
-      <section><h3>1. Name the plan</h3><div class="blueprint-fields">
+      <section><h3>1. Choose a foundation</h3><p class="muted">Select one starting point. Changing it resets only the optional capabilities to that foundation’s recommendations.</p>
+        <fieldset class="blueprint-select-group"><legend>Foundation <span>(choose one)</span></legend><div class="blueprint-profile-grid">
+          ${safeProfiles.map((item) => `<label class="blueprint-profile ${item.id === profile.id ? "active" : ""}"><input type="radio" name="blueprint-profile" value="${escapeHtml(item.id)}" data-blueprint-profile="${escapeHtml(item.id)}" ${item.id === profile.id ? "checked" : ""}><span><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.description)}</small></span></label>`).join("")}
+        </div></fieldset>
+      </section>
+      <section><h3>2. Name the plan</h3><div class="blueprint-fields">
         ${field("name", "Plan name", draft.name, "Saved only under ~/.aap-demo/environments/")}
         ${field("description", "What is this for?", draft.description)}
       </div></section>
-      <section><h3>2. Choose the local cluster</h3><div class="blueprint-choice-row">
-        <button class="blueprint-choice ${draft.cluster_preset === "openshift" ? "active" : ""}" type="button" data-blueprint-preset="openshift" aria-pressed="${draft.cluster_preset === "openshift"}">Single-node OpenShift</button>
-        <button class="blueprint-choice ${draft.cluster_preset === "microshift" ? "active" : ""}" type="button" data-blueprint-preset="microshift" aria-pressed="${draft.cluster_preset === "microshift"}">MicroShift</button>
-      </div></section>
-      <section><h3>3. Add optional capabilities</h3><p class="muted">Click to add. You can also drag selected items to organize your review order; order does not change what will run.</p>
-        <div class="blueprint-addon-row">${available.map(addonButton).join("") || "<span class=\"muted\">All available options selected.</span>"}</div>
-        <div id="blueprint-selected-addons" class="blueprint-selected-addons" aria-label="Selected optional add-ons">${draft.optional_addons.map((addon) => `<div class="blueprint-chip" draggable="true" data-selected-addon="${escapeHtml(addon)}"><span>${escapeHtml(addon)}</span><button type="button" data-remove-addon="${escapeHtml(addon)}" aria-label="Remove ${escapeHtml(addon)}">×</button></div>`).join("") || "<span class=\"muted\">No optional capabilities selected.</span>"}</div>
+      <section><h3>3. Choose the local cluster</h3><fieldset class="blueprint-select-group"><legend>Cluster type <span>(choose one)</span></legend><div class="blueprint-choice-row">
+        <label class="blueprint-choice ${draft.cluster_preset === "openshift" ? "active" : ""}"><input type="radio" name="blueprint-preset" value="openshift" data-blueprint-preset="openshift" ${draft.cluster_preset === "openshift" ? "checked" : ""}> <span>Single-node OpenShift</span></label>
+        <label class="blueprint-choice ${draft.cluster_preset === "microshift" ? "active" : ""}"><input type="radio" name="blueprint-preset" value="microshift" data-blueprint-preset="microshift" ${draft.cluster_preset === "microshift" ? "checked" : ""}> <span>MicroShift</span></label>
+      </div></fieldset></section>
+      <section><h3>4. Add optional capabilities</h3><p class="muted">Choose any that belong in this plan. Leave a box clear when it is not part of the review.</p>
+        <fieldset class="blueprint-select-group"><legend>Optional capabilities <span>(choose any)</span></legend><div class="blueprint-options">
+          ${profile.optional_addons.map((addon) => `<label class="blueprint-option"><input type="checkbox" data-blueprint-addon="${escapeHtml(addon)}" value="${escapeHtml(addon)}" ${draft.optional_addons.includes(addon) ? "checked" : ""}><span>${escapeHtml(addon.replace(/-/g, " "))}</span></label>`).join("")}
+        </div></fieldset>
       </section>
-      <section><h3>4. Assign accountability</h3><p class="muted">These labels are required for review. They are not credentials and will be redacted after saving.</p><div class="blueprint-fields">
+      <section><h3>5. Assign accountability</h3><p class="muted">These labels are required for review. They are not credentials and will be redacted after saving.</p><div class="blueprint-fields">
         ${field("customer_id", "Customer ID", draft.customer_id)}
         ${field("operator", "Operator", draft.operator)}
         ${field("approval_contact", "Approval contact", draft.approval_contact)}
         ${field("cost_center", "Cost center", draft.cost_center)}
       </div></section>
-      <section><h3>5. Review and save</h3><p class="muted">Preview excludes accountability labels and credential-reference names. Saving creates a mode-600 local plan only; it does not validate credentials or deploy anything.</p><pre id="blueprint-preview" class="blueprint-preview"></pre><button class="button primary" type="submit">Save local platform plan</button></section>
+      <section><h3>6. Review, export, or save</h3><p class="muted">The portable download contains the plan details shown in this form, but never credential references. Your browser normally saves it to Downloads; choose another location in your browser if needed. Saving creates a mode-600 local plan only; it does not validate credentials or deploy anything.</p><pre id="blueprint-preview" class="blueprint-preview"></pre><div class="blueprint-actions"><button class="button secondary" type="button" data-blueprint-export>Download blueprint</button><label class="button secondary blueprint-import-button">Import blueprint<input type="file" accept="application/json,.json" data-blueprint-import></label><button class="button secondary" type="button" data-blueprint-reset>Start over</button><button class="button primary" type="submit">Save local platform plan</button></div><p id="blueprint-import-status" class="muted" role="status">${escapeHtml(state.blueprintBuilderMessage || "Import loads a plan into this form for review; it never saves or deploys automatically.")}</p></section>
     </form>`;
   renderBlueprintPreview(profile);
-  elements.blueprintBuilder.querySelectorAll("[data-blueprint-profile]").forEach((button) => button.addEventListener("click", () => {
-    const next = safeProfiles.find((item) => item.id === button.dataset.blueprintProfile);
+  elements.blueprintBuilder.querySelectorAll("[data-blueprint-profile]").forEach((input) => input.addEventListener("change", () => {
+    const next = safeProfiles.find((item) => item.id === input.dataset.blueprintProfile);
     if (!next) return;
-    state.blueprintDraft = {...state.blueprintDraft, profile: next.id, name: next.name, description: next.plan_description, optional_addons: [...next.optional_addons]};
+    state.blueprintDraft = newBlueprintDraft(next);
+    state.blueprintBuilderMessage = `Selected ${next.title}; optional capabilities were reset to its recommended choices.`;
     renderBlueprintBuilder(safeProfiles);
   }));
   elements.blueprintBuilder.querySelectorAll("[data-blueprint-field]").forEach((input) => input.addEventListener("input", () => {
     state.blueprintDraft[input.dataset.blueprintField] = input.value;
     renderBlueprintPreview(profile);
   }));
-  elements.blueprintBuilder.querySelectorAll("[data-blueprint-preset]").forEach((button) => button.addEventListener("click", () => {
-    state.blueprintDraft.cluster_preset = button.dataset.blueprintPreset;
-    renderBlueprintBuilder(safeProfiles);
+  elements.blueprintBuilder.querySelectorAll("[data-blueprint-preset]").forEach((input) => input.addEventListener("change", () => {
+    state.blueprintDraft.cluster_preset = input.dataset.blueprintPreset;
+    renderBlueprintPreview(profile);
   }));
-  elements.blueprintBuilder.querySelectorAll("[data-blueprint-addon], [data-remove-addon]").forEach((button) => button.addEventListener("click", () => {
-    const addon = button.dataset.blueprintAddon || button.dataset.removeAddon;
-    state.blueprintDraft.optional_addons = button.dataset.removeAddon
-      ? state.blueprintDraft.optional_addons.filter((item) => item !== addon)
-      : [...state.blueprintDraft.optional_addons, addon];
-    renderBlueprintBuilder(safeProfiles);
+  elements.blueprintBuilder.querySelectorAll("[data-blueprint-addon]").forEach((input) => input.addEventListener("change", () => {
+    const addon = input.dataset.blueprintAddon;
+    state.blueprintDraft.optional_addons = input.checked
+      ? [...new Set([...state.blueprintDraft.optional_addons, addon])]
+      : state.blueprintDraft.optional_addons.filter((item) => item !== addon);
+    renderBlueprintPreview(profile);
   }));
-  elements.blueprintBuilder.querySelectorAll("[data-selected-addon]").forEach((chip) => {
-    chip.addEventListener("dragstart", () => { state.draggingBlueprintAddon = chip.dataset.selectedAddon; });
-    chip.addEventListener("dragover", (event) => event.preventDefault());
-    chip.addEventListener("drop", (event) => {
-      event.preventDefault();
-      const from = state.blueprintDraft.optional_addons.indexOf(state.draggingBlueprintAddon);
-      const to = state.blueprintDraft.optional_addons.indexOf(chip.dataset.selectedAddon);
-      if (from >= 0 && to >= 0 && from !== to) {
-        const reordered = [...state.blueprintDraft.optional_addons];
-        reordered.splice(to, 0, reordered.splice(from, 1)[0]);
-        state.blueprintDraft.optional_addons = reordered;
-        renderBlueprintBuilder(safeProfiles);
-      }
-    });
+  elements.blueprintBuilder.querySelector("button[data-blueprint-export]").addEventListener("click", () => downloadBlueprint(state.blueprintDraft));
+  elements.blueprintBuilder.querySelector("button[data-blueprint-reset]").addEventListener("click", () => {
+    state.blueprintDraft = newBlueprintDraft(profile);
+    state.blueprintBuilderMessage = "Started a fresh plan with this foundation’s recommended choices.";
+    renderBlueprintBuilder(safeProfiles);
+  });
+  elements.blueprintBuilder.querySelector("input[data-blueprint-import]").addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > 128 * 1024) {
+      showAlert("The blueprint file must be smaller than 128 KiB.");
+      event.target.value = "";
+      return;
+    }
+    try {
+      state.blueprintDraft = importedBlueprintDraft(await file.text(), safeProfiles);
+      state.blueprintBuilderMessage = `Imported '${state.blueprintDraft.name}' for review. It has not been saved or deployed.`;
+      renderBlueprintBuilder(safeProfiles);
+    } catch (error) {
+      showAlert(error.message);
+      event.target.value = "";
+    }
   });
   elements.blueprintBuilder.querySelector("#blueprint-form").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -528,7 +756,7 @@ function renderCategories(addons) {
 }
 
 function selectView(view) {
-  if (!["overview", "platform-plans", "demos", "howto", "patch-labs", "readiness", "logs", "addons", "access", "mail"].includes(view)) {
+  if (!["overview", "platform-plans", "demos", "howto", "patch-labs", "readiness", "logs", "addons", "capabilities", "access", "mail"].includes(view)) {
     return;
   }
   state.activeView = view;
@@ -742,6 +970,7 @@ const glossaryTerms = [
   {term: "ServiceNow", synopsis: "External service-management platform.", definition: "A third-party system for incidents, requests, approvals, and records.", role: "The optional recovery demo can prepare an approval-gated integration without contacting ServiceNow during preparation."},
   {term: "Credential Vault", synopsis: "Encrypted local secret store.", definition: "The project-managed Ansible Vault file at ~/.ansible/conf/env.yml.", role: "It stores secret values outside the repository; this dashboard never returns them."},
   {term: "Cloud or VMware profile", synopsis: "Non-secret deployment plan.", definition: "A mode-0600 JSON plan containing ownership, network, identity-reference, and node-plan information.", role: "It supports read-only provider preflight only and never creates provider resources."},
+  {term: "Exit status and workflow outcome", synopsis: "A command result, not a universal product-health score.", definition: "0 means the command completed. aap-demo uses internal 75 for independently safe deferred work and 76 for a deferred Satellite version-upgrade path; those signals are normally recorded as a named warning, not exposed as a final CLI failure. DNF check-update uses 100 for updates available. Other nonzero statuses require the command output and workflow journal.", role: "Use Dashboard Notifications and the workflow journal to distinguish deferred work, such as Satellite Demo staging, from a fatal boundary. Read docs/glossary.md#exit-status-and-workflow-outcomes in the local checkout for the complete command-family reference."},
 ];
 
 const demoMaps = [
@@ -904,7 +1133,8 @@ function renderLogs(payload) {
     const severity = logSeverityClass(record.severity);
     const node = record.node || "Local dashboard host";
     const symbol = {info: "i", warning: "!", error: "×", failure: "×"}[severity];
-    return `<article class="log-entry ${severity}"><header><span class="log-severity ${severity}"><span aria-hidden="true">${symbol}</span> ${escapeHtml(logSeverityLabel(severity))}</span><span class="log-source">${escapeHtml(record.source || "Local dashboard")}</span><span class="log-node">Node: ${escapeHtml(node)}</span><time>${escapeHtml(record.timestamp || "Observed now")}</time></header><pre>${escapeHtml(record.message || "No detail provided.")}</pre>${logTriage(record, severity)}</article>`;
+    const eventType = String(record.event_type || "system").replace(/[^a-z-]/g, "") || "system";
+    return `<article class="log-entry ${severity}"><header><span class="log-severity ${severity}"><span aria-hidden="true">${symbol}</span> ${escapeHtml(logSeverityLabel(severity))}</span><span class="log-source">${escapeHtml(record.source || "Local dashboard")}</span><span class="log-kind">${escapeHtml(eventType)}</span><span class="log-node">Node: ${escapeHtml(node)}</span><time>${escapeHtml(record.timestamp || "Observed now")}</time></header><pre>${escapeHtml(record.message || "No detail provided.")}</pre>${logTriage(record, severity)}</article>`;
   }).join("") : '<p class="empty-state">No log records match these filters.</p>';
   elements.logsSourceFilter.onchange = () => {
     state.logSource = elements.logsSourceFilter.value;
@@ -961,12 +1191,38 @@ async function clearDashboardLog() {
   }
 }
 
+function recommendedMailCommand(text) {
+  const match = String(text || "").match(/^Recommended next command \(read-only\):\s*\r?\n([^\r\n]+)/m);
+  const command = match?.[1]?.trim() || "";
+  const allowed = new Set([
+    "aap-demo preflight",
+    "aap-demo diagnose",
+    "aap-demo check-integrations",
+    "aap-demo steward scan",
+    "aap-demo steward report",
+    "bash scripts/security-audit.sh",
+    "AAP_DEMO_SSH_TRUST_MODE=verify aap-demo preflight",
+  ]);
+  return allowed.has(command) ? command : "";
+}
+
+async function copyRecommendedMailCommand(command) {
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable");
+    await navigator.clipboard.writeText(command);
+    showAlert("Copied the read-only next command. Review its output before making any change.");
+  } catch (error) {
+    showAlert("Clipboard access is unavailable. Copy the command directly from the notification.");
+  }
+}
+
 function renderMail(mail) {
   const messages = Array.isArray(mail?.messages) ? mail.messages : [];
   if (!messages.length) {
     elements.mailList.innerHTML = '<p class="empty-state">No project notifications have been captured locally yet.</p>';
     elements.mailSubject.textContent = "No notification selected";
     elements.mailContent.textContent = "Run ‘aap-demo reports send’ to route a weekly report here; supported project notices also appear in this inbox.";
+    elements.mailActions.innerHTML = "";
     return;
   }
   if (!messages.some((message) => message.id === state.selectedMail)) {
@@ -989,6 +1245,13 @@ function renderMail(mail) {
   });
   elements.mailSubject.textContent = selected?.subject || "Project notification";
   elements.mailContent.textContent = selected?.text || "Select a notification to load its plain-text content.";
+  const command = recommendedMailCommand(selected?.text);
+  elements.mailActions.innerHTML = command ? `
+    <button class="secondary-button" type="button" data-copy-mail-command="${escapeHtml(command)}">Copy read-only next command</button>
+    <code>${escapeHtml(command)}</code>` : "";
+  elements.mailActions.querySelectorAll("button[data-copy-mail-command]").forEach((button) => {
+    button.addEventListener("click", () => copyRecommendedMailCommand(button.dataset.copyMailCommand));
+  });
 }
 
 function renderDemos(payload) {
@@ -1108,6 +1371,71 @@ function safetyTone(safety) {
   return ["experimental", "preview"].includes(safety?.maturity) ? "warning" : "";
 }
 
+// These are dashboard navigation aids, not operational state. Keep the
+// guidance local and explicit so a configured feature is never presented as
+// proof that an external integration is healthy or approved.
+const featureGuidance = {
+  grafana: {
+    title: "Observability guidance",
+    use: "Use the retained Grafana VM to visualize approved local telemetry after its data source and retention owner are decided.",
+    first: "Confirm the Grafana service is healthy here, then open its native console to configure an approved data source.",
+    boundary: "Grafana starts without a data source. The dashboard never adds telemetry, credentials, or third-party delivery.",
+    destination: {view: "access", service: "grafana", label: "Inspect Grafana service"},
+  },
+  gitea: {
+    title: "Source-control guidance",
+    use: "Use the retained Gitea VM for owned demo repositories, reviewed automation changes, and learning pull requests.",
+    first: "Confirm the Gitea service is healthy here, then open its native console and inspect the expected owned repository.",
+    boundary: "Repositories remain on host-backed local storage. This feature does not create a remote repository or vendor account.",
+    destination: {view: "access", service: "gitea", label: "Inspect Gitea service"},
+  },
+  lightwell: {
+    title: "Learning guidance",
+    use: "Use Lightwell to learn a bounded pull-request, CI, remediation, and human-promotion pattern across owned local services.",
+    first: "Follow the Lightwell workbook, then run its read-only integration check before deliberately launching the simulation.",
+    boundary: "A pull request stays human-reviewed; no unreviewed merge or production deployment is authorized.",
+    destination: {view: "howto", workbook: "lightwell", label: "Open Lightwell workbook"},
+  },
+  "pqc-readiness": {
+    title: "PQC readiness guidance",
+    use: "Use the asset pack to collect a compact cryptographic posture snapshot from a reviewed canary or Satellite-managed inventory.",
+    first: "Follow the PQC readiness workbook and keep detailed host evidence in its protected system of record.",
+    boundary: "Discovery and monitoring are read-only. Cryptographic changes require an exact protocol plan, canary evidence, rollback, and human approval.",
+    destination: {view: "howto", workbook: "pqc-readiness", label: "Open PQC workbook"},
+  },
+  "servicenow-ai-remediation": {
+    title: "ServiceNow demo guidance",
+    use: "Use this optional demonstration to study an approval-gated, allow-listed response to a bounded Fleet HTTP-service outage.",
+    first: "Review the ServiceNow-approved recovery map and verify AAP, EDA, AO, Fleet, and Gitea prerequisites before preparing local assets.",
+    boundary: "Preparation is local-only. A ServiceNow approval, exact target, reviewed playbook, bounded retries, and verification are required before a host can change.",
+    destination: {view: "howto", workbook: "demo-maps", label: "Open recovery map"},
+  },
+};
+
+function featureGuidanceMarkup(featureId) {
+  const guidance = featureGuidance[featureId];
+  if (!guidance) return "";
+  return `<section class="feature-guidance" aria-label="${escapeHtml(guidance.title)}">
+    <h4>${escapeHtml(guidance.title)}</h4>
+    <dl><div><dt>Use it for</dt><dd>${escapeHtml(guidance.use)}</dd></div><div><dt>First step</dt><dd>${escapeHtml(guidance.first)}</dd></div><div><dt>Boundary</dt><dd>${escapeHtml(guidance.boundary)}</dd></div></dl>
+    <button class="button secondary" type="button" data-feature-guidance="${escapeHtml(featureId)}">${escapeHtml(guidance.destination.label)}</button>
+  </section>`;
+}
+
+function bindFeatureGuidance(container) {
+  container.querySelectorAll("button[data-feature-guidance]").forEach((button) => button.addEventListener("click", () => {
+    const guidance = featureGuidance[button.dataset.featureGuidance];
+    if (!guidance) return;
+    if (guidance.destination.workbook) state.activeWorkbook = guidance.destination.workbook;
+    if (guidance.destination.service) {
+      state.selectedService = guidance.destination.service;
+      renderServiceCatalog(state.payload?.services || []);
+    }
+    selectView(guidance.destination.view);
+    if (guidance.destination.workbook) renderWorkbooks();
+  }));
+}
+
 function renderAddons(addons) {
   const operationRunning = state.payload?.operation?.status === "running";
   const filtered = addons.filter(
@@ -1124,8 +1452,9 @@ function renderAddons(addons) {
         ? `VM allowance: ${estimate.vm_gib ?? 0} GiB`
         : `Projected recommendation: ${addon.projected_vm_disk_gib ?? "?"} GiB` +
           (estimate.host_gib ? ` · Host-only: ${estimate.host_gib} GiB` : "");
-      const enableLabel = addon.id === "gitea" ? "Install / start VM" : "Enable";
-      const disableLabel = addon.id === "gitea" ? "Stop VM (retain data)" : "Disable";
+      const independentVm = ["gitea", "grafana"].includes(addon.id);
+      const enableLabel = independentVm ? "Install / start VM" : "Enable";
+      const disableLabel = independentVm ? "Stop VM (retain data)" : "Disable";
       const safety = addon.safety || {};
       const button = addon.supported === false
         ? '<button class="button" type="button" disabled>Unavailable on Windows</button>'
@@ -1143,7 +1472,11 @@ function renderAddons(addons) {
           <p class="addon-safety ${escapeHtml(safetyTone(safety))}"><strong>${escapeHtml(safetyLabel(safety))}:</strong> ${escapeHtml(safety.notice || "Review the add-on contract before enabling.")}</p>
           <p class="addon-meta">${escapeHtml(dependencies + availability)}</p>
           <p class="addon-capacity">${escapeHtml(addon.id === "gitea"
-            ? "Outside CRC: 2 CPUs, 2 GiB RAM, 40 GiB thin OS disk + host NFS" : capacityText)}</p>
+            ? "Outside CRC: 2 CPUs, 2 GiB RAM, 40 GiB thin OS disk + host NFS"
+            : addon.id === "grafana"
+              ? "Outside CRC: 2 CPUs, 4 GiB RAM, 40 GiB thin OS disk + retained Grafana data"
+              : capacityText)}</p>
+          ${featureGuidanceMarkup(addon.id)}
           <div class="addon-footer">
             <span class="muted">${escapeHtml(addon.short_name || addon.id)}</span>
             ${button}
@@ -1154,6 +1487,24 @@ function renderAddons(addons) {
   elements.addonGrid.querySelectorAll("button[data-action]").forEach((button) => {
     button.addEventListener("click", () => toggleAddon(button.dataset.addon, button.dataset.action));
   });
+  bindFeatureGuidance(elements.addonGrid);
+}
+
+function renderCapabilities(capabilities) {
+  const items = Array.isArray(capabilities) ? capabilities : [];
+  elements.capabilitiesList.innerHTML = items.length ? items.map((capability) => `
+    <article class="capability-card">
+      <div class="addon-heading"><h3>${escapeHtml(capability.name)}</h3><span class="pill ${capability.dashboard_action ? "enabled" : "disabled"}">${capability.dashboard_action ? "Dashboard ready" : "Read-only"}</span></div>
+      <p class="category">${escapeHtml(capability.category)}</p>
+      <p class="description">${escapeHtml(capability.summary)}</p>
+      <p class="addon-safety ${["preview", "experimental"].includes(capability.maturity) ? "warning" : ""}"><strong>${escapeHtml(capability.maturity)}:</strong> ${escapeHtml(capability.notice)}</p>
+      ${featureGuidanceMarkup(capability.id)}
+      <div class="addon-footer"><span class="muted">${escapeHtml(capability.id)}</span>${capability.dashboard_action ? '<button class="button secondary" type="button" data-capability-view="addons">Open Add-ons</button>' : '<span class="muted">Dashboard controls require explicit review.</span>'}</div>
+    </article>`).join("") : '<p class="empty-state">No valid project capability contracts were found.</p>';
+  elements.capabilitiesList.querySelectorAll("button[data-capability-view]").forEach((button) => {
+    button.addEventListener("click", () => selectView(button.dataset.capabilityView));
+  });
+  bindFeatureGuidance(elements.capabilitiesList);
 }
 
 function renderRoutes(routes, fleet = [], fleetV2 = [], externalServices = []) {
@@ -1300,21 +1651,25 @@ function renderOperation(operation) {
 function render(payload) {
   state.payload = payload;
   renderSummary(payload.inventory);
+  renderRoleFocus();
   renderCapacity(payload.inventory);
+  renderObservability(payload.inventory, payload.grafana_services || []);
   renderBlueprints(payload.environment_blueprints);
   renderSecurityStatus(state.securityStatus);
   renderBlueprintBuilder(payload.environment_blueprint_profiles);
   renderWorkflow(payload.workflow);
   renderCategories(payload.addons);
   renderAddons(payload.addons);
+  renderCapabilities(payload.capabilities);
   renderDemos(payload);
   renderWorkbooks();
   renderReadiness(payload);
   renderLogs(state.logs);
   renderRoutes(
     payload.inventory.routes, payload.inventory.fleet || [], payload.inventory.fleet_v2 || [],
-    payload.gitea_services || [],
+    [...(payload.gitea_services || []), ...(payload.grafana_services || [])],
   );
+  renderServiceCatalog(payload.services || []);
   renderNamespaces(payload.inventory.namespaces);
   renderMail(state.mail);
   renderOperation(payload.operation);
@@ -1358,6 +1713,8 @@ async function toggleAddon(addonId, action) {
     const confirmed = window.confirm(
       addonId === "gitea"
         ? "Stop the Gitea VM? Repositories, NFS storage and credentials will be retained. CRC is not changed."
+        : addonId === "grafana"
+          ? "Stop the Grafana VM? Grafana data and credentials will be retained. CRC is not changed."
         : `Disable ${addonId}? Workloads will be removed, but retained data and credentials will be preserved where supported.`,
     );
     if (!confirmed) {
@@ -1546,6 +1903,14 @@ async function restartDashboard() {
 
 elements.viewMenu.querySelectorAll("button[data-view]").forEach((button) => {
   button.addEventListener("click", () => selectView(button.dataset.view));
+});
+
+document.querySelectorAll("button[data-role]").forEach((button) => {
+  button.addEventListener("click", () => {
+    state.activeRole = button.dataset.role;
+    renderRoleFocus();
+    selectView("overview");
+  });
 });
 
 elements.openBlueprintBuilder.addEventListener("click", () => selectView("platform-plans"));

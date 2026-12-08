@@ -121,6 +121,7 @@ _maintenance_uninstall_preview() {
     echo "  • The complete encrypted credential Vault: $HOME/.ansible/conf/env.yml and .vaultpass.txt"
     echo "    (including credentials unrelated to aap-demo)"
     echo "  • The managed Gitea VM, OS disk, NFS export/repositories, CA trust, and local state"
+    echo "  • Grafana application data, local CA trust, and administrator credential (the Grafana VM and OS disk are retained)"
     echo "  • The aap-demo Satellite Discovery-image cache and off-VM recovery checkpoints"
   elif [ "$reconfigure" = true ]; then
     echo "  • The aap_demo entries in the encrypted credential Vault (Vault files are kept)"
@@ -137,7 +138,7 @@ _maintenance_uninstall_preview() {
   echo "Preserved:"
   echo "  • Source repository: ${SCRIPT_DIR}"
   if [ "$zero" = true ]; then
-    echo "  • No aap-demo credential Vault files, Gitea data, recovery state, or caches"
+    echo "  • No aap-demo credential Vault files, Gitea data, Grafana application data, recovery state, or caches"
   elif [ "$reconfigure" = true ]; then
     echo "  • Independent Gitea VM, OS disk, host NFS exports/data, local CA and service state"
     echo "  • Vault files env.yml and .vaultpass.txt (shared with other products/projects;"
@@ -386,6 +387,24 @@ _maintenance_remove_zero_gitea() {
   AAP_DEMO_GITEA_DIR="$expected_root" python3 "${SCRIPT_DIR}/addons/gitea/manage.py" purge || return 1
 }
 
+_maintenance_remove_zero_grafana_data() {
+  local expected_root="${XDG_DATA_HOME:-$HOME/.local/share}/aap-demo/grafana"
+  local configured_root="${AAP_DEMO_GRAFANA_DIR:-$expected_root}"
+
+  # The node is intentionally retained, but a zero reset must not target an
+  # arbitrary override. Only the standard managed state path is eligible.
+  [ "$configured_root" = "$expected_root" ] || {
+    echo "ERROR: --zero only clears the standard Grafana state path; unset AAP_DEMO_GRAFANA_DIR first." >&2
+    return 1
+  }
+  [ "$(uname -s)" = Linux ] || return 0
+  [ -f "${SCRIPT_DIR}/addons/grafana/deploy.sh" ] || {
+    echo "ERROR: Grafana zero-reset helper is unavailable" >&2
+    return 1
+  }
+  AAP_DEMO_GRAFANA_DIR="$expected_root" bash "${SCRIPT_DIR}/addons/grafana/deploy.sh" purge-data || return 1
+}
+
 _maintenance_remove_satellite() {
   local disk=/var/lib/libvirt/images/satellite.qcow2 domains interfaces disks active
   local -x LC_ALL=C
@@ -457,6 +476,7 @@ _maintenance_uninstall_apply() {
   _maintenance_remove_satellite || return 1
   if [ "$zero" = true ]; then
     _maintenance_remove_zero_gitea || return 1
+    _maintenance_remove_zero_grafana_data || return 1
   fi
 
   if command -v claude >/dev/null 2>&1; then
@@ -577,12 +597,17 @@ _maintenance_uninstall() {
     && command -v virsh >/dev/null 2>&1; then
     local domains
     domains=$(virsh -c qemu:///system list --all --name) || {
-      echo "ERROR: Cannot check retained Gitea before stripping shared Vault credentials" >&2
+      echo "ERROR: Cannot check retained independent VMs before stripping shared Vault credentials" >&2
       return 1
     }
     if grep -Fxq aap-demo-gitea <<<"$domains"; then
       echo "ERROR: --reconfigure would remove credentials for the retained Gitea VM." >&2
       echo "Use default uninstall to preserve its encrypted administrator/SSH credentials." >&2
+      return 1
+    fi
+    if grep -Fxq aap-demo-grafana <<<"$domains"; then
+      echo "ERROR: --reconfigure would remove credentials for the retained Grafana VM." >&2
+      echo "Use default uninstall to preserve its encrypted administrator/SSH credentials, or use --zero to clear Grafana data while retaining its node." >&2
       return 1
     fi
   fi

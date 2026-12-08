@@ -252,12 +252,24 @@ to select subscriptions in Red Hat Console, rather than importing an empty manif
 This minimum enables content setup; it does not determine your host licensing requirements.
 
 Rerunning full-demo detects the installed Satellite RPM rather than assuming
-that a VM is already configured. It preserves existing installer settings,
-applies package updates and supported adjacent minor upgrades through
-`satellite-maintain`, then refreshes/imports the manifest without rebuilding
-the VM or synchronizing repositories. Each changing step requires a successful
-libvirt checkpoint and maintenance checks. Allow for Satellite downtime and
-automatic reboots; checkpoint or check failures stop the run.
+that a VM is already configured. It preserves existing installer settings. At
+the newest entitled Satellite minor release it performs a supported
+all-package check and updates only when packages are available; supported
+adjacent minor upgrades run only when a newer entitled release is detected.
+It then refreshes/imports the manifest without rebuilding the VM or
+synchronizing repositories. Each changing step requires a successful libvirt
+checkpoint and maintenance checks. Allow for Satellite downtime and automatic
+reboots. A failed package update or supported version upgrade is deferred,
+keeps the checkpoint, and sends a local-only triage notification while the
+remaining independent reconciliation phases continue; other critical check or
+checkpoint failures stop the run.
+
+When the most recent matching full-demo journal ends with a failed Satellite
+phase, rerunning the same profile verifies the recorded prerequisite phases,
+the running local cluster, and the prepared manifest. When all are present, it
+resumes at Satellite instead of replaying completed AAP, demo, Fleet, and
+manifest work. Missing or mismatched evidence falls back to the ordinary
+idempotent workflow rather than assuming an incomplete phase succeeded.
 See the [lab maintenance guide](../../satellite-lab/README.md#existing-installations-and-maintenance)
 for checkpoint and failure recovery.
 See the [manifest addon guide](../../addons/satellite-manifest/README.md)
@@ -330,6 +342,25 @@ Red Hat Inventory upload needs a direct RHSM identity on the Satellite VM. The
 installer reads the existing encrypted CDN credential pair from the Vault; it
 does not treat host entitlement certificates as a Cloud Connector identity.
 
+## Local Grafana observability
+
+The older command can run a retained local Grafana OSS VM outside CRC:
+
+```bash
+aap-demo enable grafana
+```
+
+It creates no telemetry source automatically. The dashboard shows a safe local
+inventory overview and a direct Grafana link after the VM is ready. See
+[Local Grafana observability](../grafana.md) for its data boundary and the
+zero-reset behavior that clears Grafana data while retaining its node.
+
+For one ordered local learning bundle that prepares Lightwell, Grafana, PQC
+readiness, and the local-only ServiceNow demonstration assets, see [Complete
+local learning and observability lab](complete-local-learning-lab.md). It
+describes the Dashboard locations and keeps telemetry, cryptographic changes,
+and external ServiceNow activity outside the install path.
+
 ## Everything else
 
 Portal, Automation Orchestrator, a local cache of container images, and the MCP server are not in the
@@ -350,3 +381,10 @@ is the way to install them. Nothing you already run with the older command is be
 - `2026-12-07T22:21:04Z` — Requested by: user — Change: add a Red Hat PQC proof of concept
   operated through Ansible, AO, Satellite, and Lightspeed — Synopsis: Added the safe PQC
   readiness asset-pack entry point and guide link.
+- `2026-12-07T22:46:35Z` — Requested by: user — Change: add a retained Grafana node and dashboard
+  observability view — Synopsis: Added the optional Grafana lifecycle and dashboard guidance.
+- `2026-12-08T15:31:57Z` — Requested by: user — Change: add Dashboard guidance for Grafana, PQC,
+  Gitea, Lightwell, and ServiceNow and provide one install command — Synopsis: Linked the add-on guide
+  to the ordered complete local learning and observability workflow.
+- `2026-12-08T16:38:49Z` — Requested by: user — Change: make Satellite updates idempotent and notify on upgrade or update failure — Synopsis: Clarified release-gated package maintenance, deferred-update behavior, checkpoint retention, and Local Capture Mailbox triage.
+- `2026-12-08T16:50:16Z` — Requested by: user — Change: resume from a failed Satellite phase without replaying verified completed work — Synopsis: Documented evidence-gated full-demo resume behavior and its conservative fallback.

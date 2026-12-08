@@ -74,6 +74,24 @@ aap-demo --gitea                       # Start only the retained Gitea VM outsid
 `--full-demo` remains a compatibility alias for `--ansible`; it is not needed
 alongside the newer profile flags.
 
+### Complete local learning and observability bundle
+
+To build the Lightwell foundation and then prepare Grafana, PQC readiness, and
+the local-only ServiceNow demonstration assets in order, run:
+
+```bash
+aap-demo create --lightwell --sno \
+  && aap-demo enable grafana \
+  && aap-demo enable pqc-readiness \
+  && SERVICENOW_AI_DEMO_PREPARE=true aap-demo enable servicenow-ai-remediation
+```
+
+The chain stops at the first failing command. It prepares no ServiceNow account,
+ticket, activation, model call, or host change, and Grafana has no automatic
+telemetry data source. See [Complete local learning and observability
+lab](complete-local-learning-lab.md) for Dashboard locations, prerequisites, and
+the separate approval boundaries.
+
 On a Linux MicroShift host with an isolated NVIDIA device, inspect availability
 with `aap-demo gpu status`. `aap-demo gpu enable --apply` changes PCI passthrough
 and restarts CRC, so use it only after approving that host change.
@@ -382,3 +400,6 @@ moves, its own page will say the new way to run it.
 - `2026-12-07T15:33:51Z` — Requested by: user — Change: proceed with the remaining wiring improvements — Synopsis: Documented reconciliation of a successful targeted retry with the retained deferred-work audit trail.
 - `2026-12-07T16:30:32Z` — Requested by: user — Change: automatically fix a CPU-blocked installation — Synopsis: Documented bounded AAP rollout CPU recovery, duplicate lifecycle protection, and the explicit opt-out.
 - `2026-12-07T18:48:44Z` — Requested by: user — Change: enable Satellite automatically with `--lightwell` — Synopsis: Documented post-wiring automatic Satellite Demo reconciliation for the Lightwell profile.
+- `2026-12-08T15:31:57Z` — Requested by: user — Change: add Dashboard guidance for Grafana, PQC,
+  Gitea, Lightwell, and ServiceNow and provide one install command — Synopsis: Documented the ordered
+  local learning and observability bundle and its explicit safety boundaries.

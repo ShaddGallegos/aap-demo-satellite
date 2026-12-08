@@ -68,6 +68,38 @@ workflow_remove_planned_phase() {
   _workflow_write --arg phase "$phase" '.planned_phases = [(.planned_phases // [])[] | select(. != $phase)]'
 }
 
+# Return the newest matching failed workflow only when a requested phase is
+# its terminal failure and every named predecessor has recorded success. This
+# is evidence for a narrow, idempotent resume; it never treats an interrupted
+# or partially recorded phase as complete.
+workflow_find_resumable_failure() {
+  local workflow="$1" phase="$2" environment="$3" candidate root required
+  shift 3
+  [[ "$workflow" =~ ^[a-z0-9-]{1,64}$ ]] || return 2
+  [[ "$phase" =~ ^[a-z0-9-]{1,64}$ ]] || return 2
+  [ -n "$environment" ] || return 2
+  required=$(printf '%s\n' "$@" | jq -R . | jq -sc .) || return 1
+  root="${AAP_DEMO_DIR:-$HOME/.aap-demo}/workflow-journals"
+  [ -d "$root" ] && [ ! -L "$root" ] || return 0
+  while IFS= read -r candidate; do
+    [ -f "$candidate" ] && [ ! -L "$candidate" ] || continue
+    if jq -e --arg workflow "$workflow" --arg phase "$phase" \
+      --arg environment "$environment" --argjson required "$required" '
+        def succeeded($expected): any(.phases[]?; .name == $expected and .status == "succeeded");
+        .workflow == $workflow
+        and .environment == $environment
+        and .status == "failed"
+        and ([.phases[]? | select(.name == $phase and .status == "failed")] | length == 1)
+        and ((.phases | map(.name) | index($phase)) as $index | $index != null and $index == ((.phases | length) - 1))
+        and ([$required[] as $required_phase | select(succeeded($required_phase))] | length == ($required | length))
+      ' "$candidate" >/dev/null 2>&1; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done < <(find "$root" -maxdepth 1 -type f -name "${workflow}.??????" \
+    -printf '%T@ %p\n' 2>/dev/null | sort -rn | cut -d' ' -f2-)
+}
+
 _workflow_color_enabled() {
   case "${AAP_DEMO_COLOR:-auto}" in
     always) return 0 ;;
@@ -77,11 +109,30 @@ _workflow_color_enabled() {
   esac
 }
 
+_workflow_notify_fatal_phase() {
+  # The workflow records categories and status only. Raw command output may
+  # contain cluster, subscription, or credential-adjacent data and must remain
+  # in the local terminal/session rather than in a notification.
+  local phase="$1" rc="$2" workflow body
+  [ "${AAP_DEMO_WORKFLOW_PARENT:-}" = full-demo ] && return 0
+  [ "${_AAP_DEMO_WORKFLOW_FATAL_NOTIFIED:-false}" != true ] || return 0
+  declare -F _reports_capture_notification >/dev/null 2>&1 || return 0
+  workflow=$(jq -r '.workflow // "aap-demo"' "${_WORKFLOW_JOURNAL:-/dev/null}" 2>/dev/null || printf '%s' 'aap-demo')
+  body="The ${workflow} workflow stopped at component '${phase}' (exit status ${rc}). This is a fatal boundary: later phases were not started, and no security, trust, credential, or integrity check was bypassed.
+
+Recommended next command (read-only):
+aap-demo steward scan
+
+Review the current workflow journal and local terminal evidence before retrying. No LLM, MCP tool, vendor API, or automatic remediation was used."
+  _reports_capture_notification "${workflow} component needs triage" "$body" >/dev/null || return 1
+  _AAP_DEMO_WORKFLOW_FATAL_NOTIFIED=true
+}
+
 workflow_warning() {
   local type="${1:-warning}" message
   shift || true
   message="$*"
-  case "$type" in warning | improvement | capacity-deferred | satellite-demo-deferred | lightwell-deferred) ;; *) return 2 ;; esac
+  case "$type" in warning | improvement | capacity-deferred | satellite-demo-deferred | satellite-maintenance-deferred | lightwell-deferred | boot-recovery-deferred) ;; *) return 2 ;; esac
   [ -n "$message" ] || return 2
   _workflow_write --arg type "$type" --arg message "$message" \
     --arg time "$(date -u +%FT%TZ)" \
@@ -96,7 +147,7 @@ workflow_phase_diagnostic() {
   local name="$1" severity="$2" category="$3"
   [[ "$name" =~ ^[a-z0-9-]{1,64}$ ]] || return 2
   case "$severity" in warning | error | failure) ;; *) return 2 ;; esac
-  case "$category" in phase-failed | capacity-deferred | satellite-demo-deferred | lightwell-deferred) ;; *) return 2 ;; esac
+  case "$category" in phase-failed | capacity-deferred | satellite-demo-deferred | satellite-maintenance-deferred | lightwell-deferred | boot-recovery-deferred) ;; *) return 2 ;; esac
   _workflow_write --arg name "$name" --arg severity "$severity" --arg category "$category" \
     --arg time "$(date -u +%FT%TZ)" \
     '.diagnostics += [{phase:$name, severity:$severity, category:$category, time:$time}]'
@@ -214,6 +265,8 @@ workflow_phase() {
   fi
   if [ "$rc" -ne 0 ]; then
     workflow_phase_diagnostic "$name" failure phase-failed || true
+    _workflow_notify_fatal_phase "$name" "$rc" \
+      || echo "WARNING: Could not route the fatal ${name} notice to the Local Capture Mailbox" >&2
     echo "ERROR: Phase $name failed. Inspect its output and current state before retrying." >&2
     workflow_report >&2 || true
   fi

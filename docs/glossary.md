@@ -37,5 +37,32 @@ Red Hat documentation and subscription.
 | Credential Vault | Encrypted local secret store. | The project-managed Ansible Vault file at `~/.ansible/conf/env.yml`. | Stores secrets and references outside the repository; the dashboard never returns secret values. |
 | Cloud or VMware profile | Non-secret deployment plan. | A mode-0600 JSON planning file with ownership, network, identity-reference, and node-plan information. | Supports read-only provider preflight only; it does not create provider resources. |
 
+## Exit status and workflow outcomes
+
+An exit status belongs to the command that emitted it; it is not a universal
+health score for a Red Hat product. `0` means that command completed its stated
+operation. Any other status requires the command output and the local workflow
+journal to interpret. Dashboard severities are separate: an install can finish
+with a **deferred** warning after independently safe phases complete.
+
+| Command or layer | Status | Meaning in this project | What to do |
+| --- | --- | --- | --- |
+| `aap-demo` public CLI | `0` | The requested command completed. Check the final workflow summary for deferred work. | Review Dashboard Notifications and the journal when warnings are present. |
+| `aap-demo` public CLI | nonzero | A validation, trust, integrity, configuration, or component boundary stopped the command. There is no single public mapping for every nonzero value. | Read the terminal evidence and journal; run `aap-demo steward scan` before retrying. |
+| aap-demo workflow helper | `75` | Internal, recoverable defer signal. The parent records a named warning and can continue only with independent phases. It is normally consumed rather than exposed as the final CLI status. | Use the warning's targeted retry command. |
+| aap-demo Satellite helper | `76` | Internal Satellite version-upgrade defer signal, mapped to the workflow's recoverable `75` path. | Review the Local Capture Mailbox notice and supported maintenance evidence. |
+| Bash / POSIX shell | `126`, `127`, `128 + N` | Command could not execute, command was not found, or the process ended from signal `N`. | Fix the local command, dependency, or interruption; do not classify these as a product health result. |
+| `dnf check-update` | `0`, `100`, `1` | No updates, updates available, or an error. The Satellite maintenance adapter uses `100` to proceed with its supported package-update path. | Treat `1` as evidence to triage; do not use `--skip-broken` or similar bypasses. |
+| `satellite-maintain` | `0` or nonzero | Satellite does not publish one stable, universal numeric taxonomy for every subcommand. aap-demo records package/upgrade failures as named deferred workflow outcomes only where later work is independently safe. | Use the command's own output plus `satellite-maintain health check` and `service status`. |
+| Satellite Hammer | `0` or nonzero | Hammer subcommands report success or a command/API/selection failure. `MANIFEST_SAME` is a Foreman response text, not an exit code; this project recognizes that exact unchanged-manifest result as a successful no-op. | For any other nonzero result, retain the terminal output and stop for review. |
+| `subscription-manager`, `oc`, OpenShift Local (`crc`) | `0` or command-specific nonzero | These tools do not share a cross-product numeric error catalog. Their subcommand output is authoritative. | Run the same command with `--help` or the product diagnostic command; do not infer one tool's code from another. |
+| Ansible / AAP jobs | shell status and job state | A playbook command's status is not enough to describe a Controller job. Use the job's **successful**, **failed**, **error**, or **canceled** state and its redacted job output. | Inspect the AAP job record or use the dashboard integration evidence; do not suppress task failures blindly. |
+
+The `dnf` contract is documented in the [DNF command reference](https://dnf.readthedocs.io/en/latest/command_ref.html#check-update-command). For Satellite, use Red Hat's [health and service-status guidance](https://docs.redhat.com/en/documentation/red_hat_satellite/6.19/html/administering_red_hat_satellite/retrieving-the-status-of-services-by-using-cli_dr-backup-restore) and [Hammer CLI reference](https://docs.redhat.com/en/documentation/red_hat_satellite/6.19/html/using_the_hammer_cli_tool/using-the-hammer-cli-tool). Ansible task failure handling is documented in the [Ansible error-handling guide](https://docs.ansible.com/projects/ansible-core/latest/playbook_guide/playbooks_error_handling.html).
+
 See the [demo system map](demo-systems.md) for how these pieces are connected in
 each learning scenario.
+
+## Edit history
+
+- `2026-12-08T17:39:26Z` — Requested by: user — Change: add Red Hat and project exit codes to the glossary — Synopsis: Added the documented aap-demo workflow signals, shell and DNF codes, and safe interpretation boundaries for Satellite, Hammer, OpenShift, and Ansible outcomes.

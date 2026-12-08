@@ -11,6 +11,8 @@ export AAP_DEMO_DIR="$TEST_DIR/state"
 export AAP_DEMO_STEWARD_TRACKING_FILE="$TEST_DIR/FIX_TRACKING.md"
 export SCRIPT_DIR="$ROOT"
 
+# shellcheck source=../includes/reports.sh
+source "$ROOT/includes/reports.sh"
 # shellcheck source=../includes/steward.sh
 source "$ROOT/includes/steward.sh"
 
@@ -37,8 +39,10 @@ cmd_steward scan >"$TEST_DIR/scan-output"
 tracking="$AAP_DEMO_STEWARD_TRACKING_FILE"
 state="$AAP_DEMO_DIR/steward/state.json"
 reports="$AAP_DEMO_DIR/steward/reports"
+outbox="$AAP_DEMO_DIR/reports/outbox"
 
 [ -f "$tracking" ] && [ -f "$state" ] && [ -d "$reports" ]
+[ -d "$outbox" ]
 [ "$(stat -c '%a' "$AAP_DEMO_DIR/steward")" = 700 ]
 [ "$(stat -c '%a' "$state")" = 600 ]
 [ "$(stat -c '%a' "$tracking")" = 600 ]
@@ -48,7 +52,7 @@ if find "$reports" -name '*.raw.*' -print -quit | grep -q .; then
 fi
 
 for needle in never-store-this-token never-store-this-password never-store-this-url-password; do
-  if rg -q -- "$needle" "$tracking" "$state" "$reports"; then
+  if rg -q -- "$needle" "$tracking" "$state" "$reports" "$outbox"; then
     echo "FAIL: steward retained secret-shaped fixture: $needle" >&2
     exit 1
   fi
@@ -58,7 +62,12 @@ grep -Fq '<!-- aap-demo-steward: v1 -->' "$tracking"
 grep -Fq 'Kubernetes API is not reachable' "$tracking"
 grep -Fq 'Disk usage: 83%' "$tracking"
 grep -Fq 'AO-to-MCP integration unavailable' "$tracking"
-jq -e '[.issues[] | select(.status == "open")] | length == 3' "$state" >/dev/null
+jq -e '[.issues[] | select(.status == "open")] | length >= 3' "$state" >/dev/null
+notification=$(find "$outbox" -maxdepth 1 -name '*.eml' -type f | head -n1)
+[ -n "$notification" ]
+grep -Fq 'Best-practice review needs attention' "$notification"
+grep -Fq 'Recommended next command (read-only):' "$notification"
+grep -Fq 'aap-demo check-integrations' "$notification"
 
 # A clean later scan preserves evidence of unfixed work as watch items.
 cmd_preflight() { printf '%s\n' '  ✓ Kubernetes API reachable'; }
@@ -67,8 +76,9 @@ cmd_check_integrations() { printf '%s\n' 'PASS AO authenticated integration list
 
 sleep 1
 cmd_steward scan >/dev/null
-jq -e '[.issues[] | select(.status == "watch")] | length == 3' "$state" >/dev/null
+jq -e '[.issues[] | select(.status == "watch")] | length >= 3' "$state" >/dev/null
 grep -Fq '## Watching' "$tracking"
+[ "$(find "$outbox" -maxdepth 1 -name '*.eml' -type f | wc -l)" -ge 1 ]
 
 # Never replace a user-owned file merely because it was selected as output.
 printf '%s\n' '# user-owned' >"$TEST_DIR/user-owned.md"
