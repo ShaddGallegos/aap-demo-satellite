@@ -26,6 +26,52 @@ from typing import Any
 UPSTREAM_REPOSITORY = "https://github.com/ansible-tmm/aap-orchestrator-demos"
 UPSTREAM_REF = "abcc1a1482a"
 
+# Several upstream workflow exports use a generic AAP template name such as
+# ``Notify Chatroom``. AAP template names are organization-wide, so retaining
+# those names would make the last imported demo silently replace another
+# demo's implementation. Scope only collisions; all other upstream names
+# remain unchanged.
+_TEMPLATE_NAME_OVERRIDES = {
+    "backup-management": {"Notify Chatroom": "Backup Management | Notify Chatroom"},
+    "cert-expiry-switch": {
+        "Notify Chatroom": "Cert Expiry | Notify Chatroom",
+        "Cert - Notify Chatroom": "Cert Expiry | Notify Chatroom",
+        "Cert - Validate TLS": "Cert Expiry | Validate TLS",
+    },
+    "disk-utilization": {"Notify Chatroom": "Disk Utilization | Notify Chatroom"},
+    "kernel-compliance": {"Notify Chatroom": "Kernel Compliance | Notify Chatroom"},
+    "novel-incident-remediation": {
+        "Incidents | Capacity - Disk Cleanup": "Novel Incidents | Capacity - Disk Cleanup",
+        "Incidents | Update Ticket": "Novel Incidents | Update Ticket",
+    },
+    "patch-management": {"Notify Chatroom": "Patch Management | Notify Chatroom"},
+    "proactive-assessment": {"Notify Chatroom": "Proactive Assessment | Notify Chatroom"},
+    "risk-based-routing": {
+        "Notify Chatroom": "Risk Based Routing | Notify Chatroom",
+        "Cert - Validate TLS": "Risk Based Routing | Validate TLS",
+    },
+    "cve-remediation": {
+        "CVE - Fetch from Lightspeed and Commit to Gitea": "CVE - Fetch and Commit",
+        "Notify Mattermost - CVE Investigation": "CVE - Notify Mattermost Investigation",
+    },
+    "multi-service-correlation": {"Notify Chatroom": "Multi-Service | Notify Operators"},
+    "service-health": {"Notify Chatroom": "Service Health | Notify Chatroom"},
+    "subscription-management": {"Notify Chatroom": "Subscription Management | Notify Chatroom"},
+    "user-lifecycle": {"Notify Chatroom": "User Lifecycle | Notify Chatroom"},
+}
+
+
+def workflow_demo_name(source: Path | None) -> str:
+    """Return a demo directory name for an ``<demo>/ao/<export>.json`` path."""
+    if source is None or source.parent.name != "ao":
+        return ""
+    return source.parent.parent.name
+
+
+def scoped_template_name(source: Path | None, name: str) -> str:
+    """Resolve a collision-safe AAP template name for one workflow reference."""
+    return _TEMPLATE_NAME_OVERRIDES.get(workflow_demo_name(source), {}).get(name, name)
+
 
 def download_archive(url: str, destination: Path) -> None:
     """Download a public archive using the host's native TLS trust."""
@@ -95,6 +141,28 @@ def items(payload: Any) -> list[dict[str, Any]]:
     return []
 
 
+def one(records: list[dict[str, Any]], description: str) -> dict[str, Any] | None:
+    """Return one record or reject an ambiguous server-side selection."""
+    if len(records) > 1:
+        raise RuntimeError(f"Ambiguous {description}; refusing to select one")
+    return records[0] if records else None
+
+
+def unique_index(
+    records: list[dict[str, Any]], field: str, description: str,
+) -> dict[str, dict[str, Any]]:
+    """Index nonempty records while rejecting duplicate server-side keys."""
+    indexed: dict[str, dict[str, Any]] = {}
+    for record in records:
+        value = record.get(field)
+        if not value:
+            continue
+        if value in indexed:
+            raise RuntimeError(f"Ambiguous {description}: {value}")
+        indexed[value] = record
+    return indexed
+
+
 def validate_existing_workflow_project(
     workflow: dict[str, Any], project_id: str,
 ) -> None:
@@ -136,8 +204,8 @@ def workflow_sources(source_dir: str | None, repository: str, ref: str):
             raise RuntimeError(f"unable to download upstream demos from {archive_url}: {exc}") from exc
 
         roots = [path for path in extract_dir.iterdir() if path.is_dir()]
-        if len(roots) != 1 or not (roots[0] / "demos").is_dir():
-            raise RuntimeError(f"upstream demo archive does not contain a demos directory: {archive_url}")
+        if len(roots) != 1 or not any(roots[0].glob("*/ao/*.json")):
+            raise RuntimeError(f"upstream demo archive does not contain AO workflow exports: {archive_url}")
         yield roots[0]
 
 
@@ -152,6 +220,7 @@ def normalize(
     mcp_integration_id: str | None = None,
     mcp_credential_id: str | None = None,
     webhook_service_account_id: str | None = None,
+    source: Path | None = None,
 ) -> dict[str, Any]:
     workflow = dict(document)
     workflow.setdefault("schema_version", "2.0.0")
@@ -223,6 +292,9 @@ def normalize(
                 parameters["integration_id"] = aap_integration_id
             if isinstance(parameters.get("job_template_id"), str) and parameters["job_template_id"].startswith(("YOUR_", "REPLACE_WITH_")):
                 parameters.pop("job_template_id")
+            template_name = parameters.get("job_template_name")
+            if isinstance(template_name, str):
+                parameters["job_template_name"] = scoped_template_name(source, template_name)
 
     return workflow
 
@@ -230,21 +302,34 @@ def normalize(
 def import_workflows(args: argparse.Namespace) -> int:
     base = f"https://{args.route}/api/v1"
     projects = items(request(base, args.token, "GET", "/projects?limit=100"))
-    project_id = args.project_id or next((p["id"] for p in projects if p.get("is_default")), None)
-    project_id = project_id or (projects[0]["id"] if projects else None)
-    if not project_id:
-        raise RuntimeError("Automation Orchestrator has no project to receive demo workflows")
+    if len(projects) >= 100:
+        raise RuntimeError("AO project list may be truncated; refusing selection")
+    if args.project_id:
+        project = one(
+            [project for project in projects if str(project.get("id")) == str(args.project_id)],
+            "AO project selection",
+        )
+    else:
+        project = one(
+            [project for project in projects if project.get("is_default")],
+            "default AO project selection",
+        )
+    if not project or not project.get("id"):
+        raise RuntimeError("Exactly one target Automation Orchestrator project is required")
+    project_id = project["id"]
 
-    service_account_name = "aap-demo webhook caller"
+    service_account_name = getattr(args, "webhook_service_account_name", "aap-demo webhook caller")
     service_accounts = items(request(base, args.token, "GET", "/service_accounts?limit=100"))
-    webhook_service_account = next(
-        (
+    if len(service_accounts) >= 100:
+        raise RuntimeError("AO service-account list may be truncated; refusing selection")
+    webhook_service_account = one(
+        [
             account
             for account in service_accounts
             if account.get("name") == service_account_name
-            and account.get("project_id") == project_id
-        ),
-        None,
+            and str(account.get("project_id")) == str(project_id)
+        ],
+        f"AO webhook service-account selection: {service_account_name}",
     )
     if not webhook_service_account:
         webhook_service_account = request(
@@ -264,12 +349,17 @@ def import_workflows(args: argparse.Namespace) -> int:
         raise RuntimeError("AO webhook service account did not return an id")
 
     existing = items(request(base, args.token, "GET", "/workflows?limit=100"))
-    existing_by_name = {w.get("name"): w for w in existing}
-    existing_by_source = {
-        w.get("labels", {}).get("source_file"): w
-        for w in existing
-        if w.get("labels", {}).get("source_file")
-    }
+    if len(existing) >= 100:
+        raise RuntimeError("AO workflow list may be truncated; refusing selection")
+    existing_by_name = unique_index(existing, "name", "AO workflow name")
+    existing_by_source: dict[str, dict[str, Any]] = {}
+    for workflow in existing:
+        source = workflow.get("labels", {}).get("source_file")
+        if not source:
+            continue
+        if source in existing_by_source:
+            raise RuntimeError(f"Ambiguous AO workflow source: {source}")
+        existing_by_source[source] = workflow
     with workflow_sources(args.source_dir, args.repository, args.ref) as source_dir:
         sources = sorted(source_dir.glob("*.json") if args.source_dir else source_dir.rglob("ao/*.json"))
         if not sources:
@@ -292,6 +382,7 @@ def import_workflows(args: argparse.Namespace) -> int:
                 args.mcp_integration_id,
                 args.mcp_credential_id,
                 webhook_service_account_id,
+                source,
             )
             name = workflow.get("name") or source.stem
             if name_counts.get(raw_name, 0) > 1 and source.stem.endswith("-legacy"):

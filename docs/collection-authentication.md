@@ -24,6 +24,29 @@ configuring remotes. The two tokens remain separate in encrypted storage. Red
 Hat requires the Automation Hub token to be generated interactively; the
 Customer Portal API does not provide an endpoint that can generate it.
 
+The first Certified Content sync can take several minutes. The installer emits
+the active Pulp task and elapsed time every 30 seconds, and waits for up to 30
+minutes by default. Set `PAH_SYNC_TIMEOUT_SECONDS` (at least `60`) before the
+command to extend that limit when necessary. `PAH_SYNC_POLL_SECONDS` controls
+the status interval from `1` to `30` seconds; neither setting is a secret or is
+stored in the Vault.
+
+A failed Pulp task caused by a transient DNS lookup failure for Red Hat's
+S3-backed content host, or by Pulp reporting that its worker disappeared, is
+retried once after 15 seconds. Set `PAH_DNS_RETRY_DELAY_SECONDS` (`1`–`60`) to
+change that delay. A repeated transient failure stops setup with the Pulp error
+so a persistent resolver or worker outage remains visible.
+
+Certified Content is required for the demo. The installer also tries to sync
+Validated Content, but some otherwise-valid subscriptions do not grant access
+to that catalog. A `401` or `403` first revalidates the saved token with Red
+Hat SSO. Only an SSO-rejected token prompts once for a hidden replacement; it
+is validated and written to the Vault only when valid, then the remote setup
+retries. A token that remains valid at SSO is preserved: a Validated Content
+denial becomes an entitlement warning, while a Certified Content denial remains
+a clear fatal error. This prevents an existing valid Vault token from being
+needlessly replaced.
+
 ### Steps
 
 1. Log in to [Red Hat Hybrid Cloud Console](https://console.redhat.com)
@@ -72,6 +95,12 @@ The schedule is **`0 0 */4 * *`** (midnight on days 1, 5, 9, etc., in cron's
 configured timezone). This matches the requested four-day cron expression,
 but is not an exact 96-hour interval across month boundaries. Cron does not
 catch up on missed runs when the host is off.
+
+During `aap-demo create --ansible` and `aap-demo enable setup-pah`, the same
+Vault token updates the integrated Automation Hub `rh-certified` and
+`rh-validated` remotes. Setup waits for both Pulp sync tasks. A failed task,
+including a Red Hat SSO `400` caused by an expired or wrong token, stops setup
+with the Pulp error instead of being reported later in the Hub UI.
 
 The cron command invokes
 [`scripts/aap-demo-token-keepalive.sh`](../scripts/aap-demo-token-keepalive.sh)
@@ -211,7 +240,9 @@ aap-demo uses the first available source:
 
 When you run `aap-demo deploy`, the tool automatically:
 
-1. **Detects credentials**: Reads the `aap_demo` namespace in `~/.ansible/conf/env.yml` and the non-secret PAH URL from `~/.aap-demo/pah-config.yml`
+1. **Detects credentials**: Reads the `aap_demo` namespace in
+   `~/.ansible/conf/env.yml` and the non-secret PAH URL from
+   `~/.aap-demo/pah-config.yml`
 2. **Validates authentication**: Verifies token formats and configuration
 3. **Generates ansible.cfg**: Creates galaxy server configuration with detected sources
 4. **Installs collections**: Runs `ansible-galaxy collection install -r config/requirements.yml`

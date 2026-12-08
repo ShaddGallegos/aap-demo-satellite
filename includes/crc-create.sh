@@ -33,6 +33,12 @@ source "${SCRIPT_DIR}/includes/persistent-crio-store.sh"
 source "${SCRIPT_DIR}/includes/storage-capacity.sh"
 # shellcheck source=includes/json-utils.sh
 source "${SCRIPT_DIR}/includes/json-utils.sh"
+# shellcheck source=includes/crc-storage.sh
+source "${SCRIPT_DIR}/includes/crc-storage.sh"
+# preset.sh provides aap_demo_microshift_kubeconfig_vm_path and route-domain
+# helpers used throughout cluster creation.
+# shellcheck source=includes/preset.sh
+source "${SCRIPT_DIR}/includes/preset.sh"
 
 # Colors
 _RED='\033[0;31m'
@@ -55,8 +61,8 @@ _crc_start_with_pull_secret() (
   printf '%s' "$PULL_SECRET_VALUE" >"$pull_secret_file"
   chmod 600 "$pull_secret_file"
 
-  crc start --pull-secret-file "$pull_secret_file" 2>&1 |
-    tee "${1:-/tmp/crc-start.log}"
+  crc start --pull-secret-file "$pull_secret_file" 2>&1 \
+    | tee "${1:-/tmp/crc-start.log}"
 )
 
 _save_config_key() {
@@ -97,7 +103,10 @@ _wait_for_crc_stable() {
   local healthy_samples=0 attempt status_json crc_status openshift_status
 
   for attempt in $(seq 1 "$max_attempts"); do
-    status_json=$(crc status --output json 2>/dev/null || true)
+    # CRC's own status client can block on an unhealthy daemon. The shared
+    # backend helper terminates that read instead of letting the create flow
+    # wait indefinitely.
+    status_json=$(_crc_status_json 2>/dev/null || true)
     crc_status=$(aap_demo_json_value crcStatus "$status_json" 2>/dev/null || true)
     openshift_status=$(aap_demo_json_value openshiftStatus "$status_json" 2>/dev/null || true)
 
@@ -106,7 +115,7 @@ _wait_for_crc_stable() {
       api_healthy=true
     elif [ "$openshift_status" = "Unreachable" ] \
       && command -v kubectl >/dev/null 2>&1 \
-      && kubectl get nodes --request-timeout=5s >/dev/null 2>&1; then
+      && _crc_kubectl_nodes_ready; then
       # CRC's status probe can briefly lose the host alias while the
       # MicroShift API remains usable through the saved kubeconfig.
       api_healthy=true
@@ -123,6 +132,17 @@ _wait_for_crc_stable() {
   done
 
   return 1
+}
+
+_crc_kubectl_nodes_ready() {
+  # kubectl's request timeout does not always cover a wedged client transport.
+  # GNU timeout is present on supported Linux hosts; keep the native timeout as
+  # a portability fallback for platforms that do not provide it.
+  if command -v timeout >/dev/null 2>&1; then
+    timeout 7s kubectl get nodes --request-timeout=5s >/dev/null 2>&1
+  else
+    kubectl get nodes --request-timeout=5s >/dev/null 2>&1
+  fi
 }
 
 _ensure_crc_stable_after_create() {
@@ -143,9 +163,15 @@ configure_coredns() {
   local route_domain current_domain escaped_domain current_corefile corefile
   local crc_ssh_key crc_ssh_opts nipio_domain escaped_nipio nipio_rewrite
 
+  if kubectl get ingresses.config/cluster --request-timeout=5s >/dev/null 2>&1; then
+    echo "  OpenShift DNS is operator-managed; keeping its Corefile unchanged."
+    echo "  Addons use router host aliases where in-cluster route access is required."
+    return 0
+  fi
+
   # Re-detect SSH key now that cluster is running
   if crc_ssh_key="$(_detect_crc_ssh_key 2>/dev/null)"; then
-    crc_ssh_opts="-i ${crc_ssh_key} -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
+    crc_ssh_opts="-i ${crc_ssh_key} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR"
   else
     echo "ERROR: No CRC SSH key found. Cannot configure CoreDNS." >&2
     return 1
@@ -179,9 +205,28 @@ NIPIO_EOF
     )
   fi
 
+  # When the Satellite lab VM exists, map its FQDN to its real IP so in-cluster
+  # clients (AAP controller pods running the Satellite demo) can reach it. The
+  # VM is on the same libvirt 'default' network as the CRC VM.
+  satellite_hosts=""
+  satellite_fqdn="${SATELLITE_LAB_HOST:-satellite.demo.lab}"
+  satellite_ip="${SATELLITE_LAB_IP:-192.168.122.20}"
+  if command -v virsh >/dev/null 2>&1 \
+    && virsh -c qemu:///system domstate satellite 2>/dev/null | grep -q running; then
+    satellite_hosts=$(
+      cat <<HOSTS_EOF
+    hosts {
+        ${satellite_ip} ${satellite_fqdn}
+        fallthrough
+    }
+HOSTS_EOF
+    )
+  fi
+
   current_corefile=$(kubectl get configmap dns-default -n openshift-dns -o jsonpath='{.data.Corefile}' 2>/dev/null || echo "")
   if echo "$current_corefile" | grep -q "router-internal-default" \
-    && { [ "$route_domain" = "$nipio_domain" ] || echo "$current_corefile" | grep -q "nip.io"; }; then
+    && { [ "$route_domain" = "$nipio_domain" ] || echo "$current_corefile" | grep -q "nip.io"; } \
+    && { [ -z "$satellite_hosts" ] || echo "$current_corefile" | grep -q "$satellite_fqdn"; }; then
     echo "  ✓ CoreDNS already configured for ${route_domain}"
     return 0
   fi
@@ -204,6 +249,7 @@ NIPIO_EOF
         answer auto
     }
 ${nipio_rewrite}
+${satellite_hosts}
     kubernetes cluster.local in-addr.arpa ip6.arpa {
         pods insecure
         fallthrough in-addr.arpa ip6.arpa
@@ -345,22 +391,6 @@ _crc_should_prompt_resources() {
 }
 
 # When sourced for CoreDNS only (aap-demo start), skip cluster creation.
-aap_demo_resource_prompt_enabled() {
-  if [ -t 0 ] || [ "${AAP_DEMO_INTERACTIVE:-}" = "1" ]; then
-    return 0
-  fi
-
-  local _tty_fd
-  if { exec {_tty_fd}</dev/tty; } 2>/dev/null; then
-    if [ -t "$_tty_fd" ]; then
-      exec {_tty_fd}<&-
-      return 0
-    fi
-    exec {_tty_fd}<&-
-  fi
-  return 1
-}
-
 aap_demo_normalize_crc_status() {
   case "${1:-}" in
     Running | Stopped) printf '%s\n' "$1" ;;
@@ -399,7 +429,7 @@ if ! _is_mingw && [ "$(uname)" != "Darwin" ] \
 fi
 
 # Check if already running
-CRC_STATUS_JSON=$(crc status --output json 2>/dev/null || echo '{}')
+CRC_STATUS_JSON=$(_crc_status_json 2>/dev/null || echo '{}')
 CRC_STATUS=$(aap_demo_json_value crcStatus "$CRC_STATUS_JSON" 2>/dev/null || echo "Unknown")
 CRC_STATUS=$(aap_demo_normalize_crc_status "$CRC_STATUS")
 
@@ -410,9 +440,87 @@ if [ "$CRC_STATUS" = "Running" ]; then
 fi
 
 # ---------------------------------------------------------------------------
+# Detect host resources (needed before the tier prompt)
+# ---------------------------------------------------------------------------
+_detect_host_resources
+HOST_CPUS="${HOST_CPUS:-0}"
+HOST_MEMORY_MB="${HOST_MEMORY_MB:-0}"
+HOST_DISK_GB=0
+if [ "$(uname -s)" = "Linux" ] || [ "$(uname -s)" = "Darwin" ]; then
+  HOST_DISK_GB=$(df -k / 2>/dev/null | awk 'NR==2 {printf "%d", $4/1024/1024}' || echo "0")
+fi
+
+# ---------------------------------------------------------------------------
+# Hardware-aware tier selection: SNO vs MicroShift
+# ---------------------------------------------------------------------------
+# Minimums mirror scripts/aap-demo-tier-select.sh.
+_SNO_MIN_CPUS=8
+_SNO_MIN_RAM_GB=16
+_SNO_REC_RAM_GB=32
+_SNO_MIN_DISK_GB=100
+
+_host_meets_sno() {
+  [ "$HOST_CPUS" -ge "$_SNO_MIN_CPUS" ] \
+    && [ "$((HOST_MEMORY_MB / 1024))" -ge "$_SNO_MIN_RAM_GB" ] \
+    && [ "$HOST_DISK_GB" -ge "$_SNO_MIN_DISK_GB" ]
+}
+
+# Prompt the user to choose a deployment tier based on what the hardware
+# supports, with a y/n confirmation. Only prompts on an interactive TTY when
+# the preset was not explicitly pinned (CRC_PRESET env or saved config).
+_prompt_tier_choice() {
+  # Respect an explicit caller choice and non-interactive runs.
+  [ -n "${CRC_PRESET:-}" ] && return 0
+  [ "${QUIET:-false}" = "true" ] && return 0
+  [ "${AAP_DEMO_TIER_PROMPT:-true}" = "false" ] && return 0
+  aap_demo_resource_prompt_enabled || return 0
+
+  local ram_gb=$((HOST_MEMORY_MB / 1024)) choice confirm
+  echo ""
+  printf "${_BOLD}Deployment tier selection:${_NC}\n"
+  printf "  Detected hardware: ${HOST_CPUS} vCPUs, ${ram_gb}GB RAM, ${HOST_DISK_GB}GB disk available\n"
+  echo ""
+  if _host_meets_sno; then
+    printf "  ${_GREEN}This hardware will support SNO${_NC} (Single Node OpenShift).\n"
+    echo ""
+    echo "    1) Single Node OpenShift — full control plane + worker, web console"
+    printf "       (requires >= %s vCPUs, >= %sGB RAM [%sGB recommended], >= %sGB disk)\n" \
+      "$_SNO_MIN_CPUS" "$_SNO_MIN_RAM_GB" "$_SNO_REC_RAM_GB" "$_SNO_MIN_DISK_GB"
+    echo "    2) MicroShift — minimal OpenShift-compatible edge runtime, CLI-only"
+    echo ""
+    printf "  Use Single Node OpenShift? [y/n] (default: y): "
+    read -r confirm </dev/tty
+    case "${confirm,,}" in
+      n | no) choice="microshift" ;;
+      *) choice="openshift" ;;
+    esac
+  else
+    printf "  ${_YELLOW}The hardware will support MicroShift${_NC} (SNO requirements not met).\n"
+    echo ""
+    echo "    SNO requires >= ${_SNO_MIN_CPUS} vCPUs, >= ${_SNO_MIN_RAM_GB}GB RAM, >= ${_SNO_MIN_DISK_GB}GB disk."
+    echo "    MicroShift is the lightweight, CLI-only OpenShift-compatible runtime."
+    echo ""
+    printf "  Continue with MicroShift? [y/n] (default: y): "
+    read -r confirm </dev/tty
+    case "${confirm,,}" in
+      n | no)
+        printf "${_RED}▸${_NC} Aborted. Free up resources or set CRC_PRESET and re-run.\n"
+        exit 1
+        ;;
+      *) choice="microshift" ;;
+    esac
+  fi
+
+  CRC_PRESET="$choice"
+  export CRC_PRESET
+  printf "${_GREEN}▸${_NC} Selected tier: ${choice}\n"
+}
+
+# ---------------------------------------------------------------------------
 # Preset: MicroShift (default) or full single-node OpenShift (CRC_PRESET=openshift,
 # includes the OpenShift web console).
 # ---------------------------------------------------------------------------
+_prompt_tier_choice
 CURRENT_PRESET="$(_detect_crc_preset 2>/dev/null || echo microshift)"
 case "$CURRENT_PRESET" in
   microshift | openshift) ;;
@@ -421,17 +529,26 @@ case "$CURRENT_PRESET" in
     exit 1
     ;;
 esac
+
+# Fail fast when SNO was requested (via --sno or CRC_PRESET=openshift) but the
+# hardware does not meet the minimums — a full control plane OOM-starved at
+# lower resources is a worse experience than a clear up-front error.
+if [ "$CURRENT_PRESET" = "openshift" ] && ! _host_meets_sno; then
+  printf "${_RED}▸${_NC} Single Node OpenShift was requested but this host does not meet the minimums:\n"
+  [ "$HOST_CPUS" -lt "$_SNO_MIN_CPUS" ] \
+    && printf "    - vCPUs: %s detected, %s required\n" "$HOST_CPUS" "$_SNO_MIN_CPUS"
+  [ "$((HOST_MEMORY_MB / 1024))" -lt "$_SNO_MIN_RAM_GB" ] \
+    && printf "    - RAM: %sGB detected, %sGB required (%sGB recommended)\n" \
+      "$((HOST_MEMORY_MB / 1024))" "$_SNO_MIN_RAM_GB" "$_SNO_REC_RAM_GB"
+  [ "$HOST_DISK_GB" -lt "$_SNO_MIN_DISK_GB" ] \
+    && printf "    - Disk: %sGB available, %sGB required\n" "$HOST_DISK_GB" "$_SNO_MIN_DISK_GB"
+  printf "  Use MicroShift instead: aap-demo create --microshift\n"
+  exit 1
+fi
 crc config set preset "$CURRENT_PRESET" 2>/dev/null || true
 _save_config_key "CRC_PRESET" "$CURRENT_PRESET"
 
 printf "${_GREEN}▸${_NC} CRC preset: ${CURRENT_PRESET}\n"
-
-# ---------------------------------------------------------------------------
-# Detect host resources
-# ---------------------------------------------------------------------------
-_detect_host_resources
-HOST_CPUS="${HOST_CPUS:-0}"
-HOST_MEMORY_MB="${HOST_MEMORY_MB:-0}"
 
 if [ "$HOST_CPUS" -gt 0 ] && [ "$HOST_MEMORY_MB" -gt 0 ]; then
   printf "${_GREEN}▸${_NC} Host resources: ${HOST_CPUS} CPUs, $((HOST_MEMORY_MB / 1024))GB RAM\n"
@@ -452,14 +569,18 @@ _DEFAULT_CPUS=8
 _DEFAULT_MEMORY_GB=16
 
 # Use saved values as defaults when available
-if [ -f "${AAP_DEMO_CONFIG:-${AAP_DEMO_DIR:-$HOME/.aap-demo}/config}" ]; then
-  _saved_cpus=$(grep '^CRC_CPUS=' "${AAP_DEMO_CONFIG:-${AAP_DEMO_DIR:-$HOME/.aap-demo}/config}" 2>/dev/null | cut -d= -f2 || true)
-  _saved_memory=$(grep '^CRC_MEMORY=' "${AAP_DEMO_CONFIG:-${AAP_DEMO_DIR:-$HOME/.aap-demo}/config}" 2>/dev/null | cut -d= -f2 || true)
+_crc_config_file="${AAP_DEMO_CONFIG:-${AAP_DEMO_DIR:-$HOME/.aap-demo}/config}"
+if [ -f "$_crc_config_file" ]; then
+  _saved_cpus=$(grep '^CRC_CPUS=' "$_crc_config_file" 2>/dev/null | cut -d= -f2 || true)
+  _saved_memory=$(grep '^CRC_MEMORY=' "$_crc_config_file" 2>/dev/null | cut -d= -f2 || true)
   [[ "${_saved_cpus:-}" =~ ^[0-9]+$ ]] || _saved_cpus=""
   [[ "${_saved_memory:-}" =~ ^[0-9]+$ ]] || _saved_memory=""
   [ -n "$_saved_cpus" ] && _DEFAULT_CPUS="$_saved_cpus"
   [ -n "$_saved_memory" ] && _DEFAULT_MEMORY_GB=$(((_saved_memory + 512) / 1024))
 fi
+
+aap_demo_resolve_crc_storage
+_crc_persist_storage=false
 
 if _crc_should_prompt_resources; then
   echo ""
@@ -501,29 +622,16 @@ if _crc_should_prompt_resources; then
   fi
   CRC_MEMORY=$((_input_memory_gb * 1024))
 
-  if [ -z "${CRC_DISK+x}" ]; then
-    echo ""
-    echo "  Disk size:"
-    echo "    1) 180 GB (minimum; 100 GB for root/container images)"
-    echo "    2) 220 GB"
-    echo "    3) 270 GB"
-    echo "    4) 320 GB"
-    printf "  Choice [1]: "
-    read -r _input_disk_choice </dev/tty
-    if ! CRC_DISK=$(aap_demo_capacity_select_disk "$_input_disk_choice"); then
-      printf "${_RED}▸${_NC} Invalid disk choice: '%s' (choose 1, 2, 3, or 4)\n" \
-        "$_input_disk_choice"
-      exit 1
-    fi
+  if ! aap_demo_prompt_crc_storage; then
+    exit 1
   fi
-
-  aap_demo_capacity_resolve_crc_sizes
-
-  _recommended_disk=$(aap_demo_capacity_recommended_disk "${ADDONS:-}")
-  if [ "$CRC_DISK" -lt "$_recommended_disk" ]; then
+  aap_demo_note_crc_storage_limits "$CRC_DISK"
+  _recommended_disk=$(aap_demo_capacity_recommended_disk "${ADDONS:-}" 2>/dev/null || printf '%s' "$CRC_DISK")
+  if [[ "$_recommended_disk" =~ ^[0-9]+$ ]] && [ "$CRC_DISK" -lt "$_recommended_disk" ]; then
     printf "  ${_YELLOW}Warning:${_NC} ${CRC_DISK}GB is below the ${_recommended_disk}GB planning recommendation"
     printf " for the selected addons.\n"
   fi
+  _crc_persist_storage=true
 
   _save_config_key "CRC_CPUS" "$CRC_CPUS"
   _save_config_key "CRC_MEMORY" "$CRC_MEMORY"
@@ -532,7 +640,6 @@ if _crc_should_prompt_resources; then
 else
   CRC_CPUS="${CRC_CPUS:-${VM_CPUS:-${_DEFAULT_CPUS}}}"
   CRC_MEMORY="${CRC_MEMORY:-${VM_MEMORY:-$((_DEFAULT_MEMORY_GB * 1024))}}"
-  aap_demo_capacity_resolve_crc_sizes
 
   if [ "$(uname -s)" = "Linux" ] && [ "${SKIP_TEMP_SWAP:-false}" != "true" ] && [ "${AAP_ENABLE_TEMP_SWAP:-false}" = "true" ]; then
     # shellcheck source=includes/temp-swap.sh
@@ -550,16 +657,18 @@ for _var_name in CRC_CPUS CRC_MEMORY CRC_DISK CRC_PV_SIZE; do
   fi
 done
 
-# PV size must be less than disk size to leave room for the root filesystem
-if [ "$CRC_PV_SIZE" -ge "$CRC_DISK" ]; then
-  printf "${_RED}▸${_NC} CRC_PV_SIZE (${CRC_PV_SIZE}GB) must be less than CRC_DISK (${CRC_DISK}GB)\n"
+if ! aap_demo_validate_crc_storage "$CRC_DISK" "$CRC_PV_SIZE"; then
   exit 1
 fi
 
 crc config set cpus "$CRC_CPUS" 2>/dev/null || true
 crc config set memory "$CRC_MEMORY" 2>/dev/null || true
-crc config set disk-size "$CRC_DISK" 2>/dev/null || true
-crc config set persistent-volume-size "$CRC_PV_SIZE" 2>/dev/null || true
+if ! aap_demo_apply_crc_storage_config "$CRC_DISK" "$CRC_PV_SIZE"; then
+  exit 1
+fi
+if [ "${_crc_persist_storage:-false}" = "true" ]; then
+  aap_demo_save_crc_storage
+fi
 
 printf "${_GREEN}▸${_NC} Resources: ${CRC_CPUS} CPUs, $((CRC_MEMORY / 1024))GB RAM, ${CRC_DISK}GB disk (${CRC_PV_SIZE}GB for PVs)\n"
 
@@ -569,8 +678,8 @@ printf "${_GREEN}▸${_NC} Resources: ${CRC_CPUS} CPUs, $((CRC_MEMORY / 1024))GB
 if _crc_needs_setup; then
   crc_setup_rc=0
   printf "${_GREEN}▸${_NC} Running CRC setup...\n"
-  if crc setup --show-progressbars 2>&1 |
-    { grep -E "^level=info|^  " | sed 's/level=info msg="/  /' | sed 's/"$//' || true; }; then
+  if crc setup --show-progressbars 2>&1 \
+    | { grep -E "^level=info|^  " | sed 's/level=info msg="/  /' | sed 's/"$//' || true; }; then
     crc_setup_rc=${PIPESTATUS[0]}
   else
     crc_setup_rc=${PIPESTATUS[0]}
@@ -637,79 +746,85 @@ fi
 # Re-detect SSH key now that cluster is running
 # ---------------------------------------------------------------------------
 if CRC_SSH_KEY="$(_detect_crc_ssh_key 2>/dev/null)"; then
-  CRC_SSH_OPTS=(-i "${CRC_SSH_KEY}" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR)
+  CRC_SSH_OPTS=(-i "${CRC_SSH_KEY}" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR)
 else
   echo "ERROR: No CRC SSH key found. Cannot configure nip.io baseDomain." >&2
   exit 1
 fi
 
 if [ "$CURRENT_PRESET" = "microshift" ]; then
-# ---------------------------------------------------------------------------
-# Configure nip.io baseDomain
-# ---------------------------------------------------------------------------
-# Wait for SSH to become available (CRC VM may still be booting)
-printf "${_GREEN}▸${_NC} Waiting for CRC SSH..."
-_ssh_ready=false
-for _ssh_try in $(seq 1 60); do
-  if ssh -p 2222 "${CRC_SSH_OPTS[@]}" core@127.0.0.1 'true' &>/dev/null; then
-    echo " ready"
-    _ssh_ready=true
-    break
+  # ---------------------------------------------------------------------------
+  # Configure nip.io baseDomain
+  # ---------------------------------------------------------------------------
+  # Wait for SSH to become available (CRC VM may still be booting)
+  printf "${_GREEN}▸${_NC} Waiting for CRC SSH..."
+  _ssh_ready=false
+  for _ssh_try in $(seq 1 60); do
+    if ssh -p 2222 "${CRC_SSH_OPTS[@]}" core@127.0.0.1 'true' &>/dev/null; then
+      echo " ready"
+      _ssh_ready=true
+      break
+    fi
+    printf "."
+    sleep 3
+  done
+
+  if [ "$_ssh_ready" = false ]; then
+    echo " timeout"
+    printf "${_RED}▸${_NC} CRC SSH not available after 3 minutes\n"
+    echo "  Check CRC status: crc status"
+    echo "  Check CRC logs:   cat /tmp/crc-start.log"
+    exit 1
   fi
-  printf "."
-  sleep 3
-done
 
-if [ "$_ssh_ready" = false ]; then
-  echo " timeout"
-  printf "${_RED}▸${_NC} CRC SSH not available after 3 minutes\n"
-  echo "  Check CRC status: crc status"
-  echo "  Check CRC logs:   cat /tmp/crc-start.log"
-  exit 1
-fi
+  printf "${_GREEN}▸${_NC} Configuring nip.io baseDomain...\n"
 
-printf "${_GREEN}▸${_NC} Configuring nip.io baseDomain...\n"
-
-# Write config drop-in (overrides CRC's 00-microshift-dns.yaml)
-if ! ssh -p 2222 "${CRC_SSH_OPTS[@]}" core@127.0.0.1 "sudo mkdir -p /etc/microshift/config.d && sudo tee /etc/microshift/config.d/99-aap-demo-dns.yaml > /dev/null <<EOF
+  # Write config drop-in (overrides CRC's 00-microshift-dns.yaml)
+  if ! ssh -p 2222 "${CRC_SSH_OPTS[@]}" core@127.0.0.1 "sudo mkdir -p /etc/microshift/config.d && sudo tee /etc/microshift/config.d/99-aap-demo-dns.yaml > /dev/null <<EOF
 dns:
   baseDomain: 127.0.0.1.nip.io
 EOF" 2>/dev/null; then
-  printf "${_RED}▸${_NC} Failed to write nip.io config via SSH\n"
-  echo "  Try manually: aap-demo ssh"
-  exit 1
-fi
-
-# Always wipe and restart on create — ensures nip.io is applied cleanly.
-# CRC starts MicroShift with crc.testing before we can write the dropin,
-# so we must wipe the data generated with the wrong domain.
-printf "${_GREEN}▸${_NC} Restarting MicroShift with nip.io domain (clean start, ~2 min)...\n"
-_ms_kubeconfig="$(aap_demo_microshift_kubeconfig_vm_path)"
-ssh -p 2222 "${CRC_SSH_OPTS[@]}" core@127.0.0.1 'sudo systemctl stop microshift 2>/dev/null; sudo rm -rf /var/lib/microshift; sudo systemctl start microshift' 2>/dev/null || true
-
-# Wait for API
-printf "${_GREEN}▸${_NC} Waiting for MicroShift API..."
-_api_ready=false
-for i in $(seq 1 60); do
-  if ssh -p 2222 "${CRC_SSH_OPTS[@]}" core@127.0.0.1 "sudo kubectl --kubeconfig ${_ms_kubeconfig} cluster-info" &>/dev/null; then
-    echo " ready"
-    _api_ready=true
-    break
+    printf "${_RED}▸${_NC} Failed to write nip.io config via SSH\n"
+    echo "  Try manually: aap-demo ssh"
+    exit 1
   fi
-  printf "."
-  sleep 5
-done
 
-if [ "$_api_ready" = false ]; then
-  echo " timeout"
-  printf "${_YELLOW}▸${_NC} MicroShift API not ready after 5 minutes — continuing anyway\n"
-fi
+  # Always wipe and restart on create — ensures nip.io is applied cleanly.
+  # CRC starts MicroShift with crc.testing before we can write the dropin,
+  # so we must wipe the data generated with the wrong domain.
+  printf "${_GREEN}▸${_NC} Restarting MicroShift with nip.io domain (clean start, ~2 min)...\n"
+  # Fall back to the literal path when preset.sh is stale and does not define the
+  # helper (mixed-version checkout); the path is stable across MicroShift versions.
+  if command -v aap_demo_microshift_kubeconfig_vm_path >/dev/null 2>&1; then
+    _ms_kubeconfig="$(aap_demo_microshift_kubeconfig_vm_path)"
+  else
+    _ms_kubeconfig="/var/lib/microshift/resources/kubeadmin/kubeconfig"
+  fi
+  ssh -p 2222 "${CRC_SSH_OPTS[@]}" core@127.0.0.1 'sudo systemctl stop microshift 2>/dev/null; sudo rm -rf /var/lib/microshift; sudo systemctl start microshift' 2>/dev/null || true
 
-# Refresh kubeconfig
-mkdir -p "$AAP_DEMO_DIR"
-ssh -p 2222 "${CRC_SSH_OPTS[@]}" core@127.0.0.1 "sudo cat ${_ms_kubeconfig}" >"$AAP_DEMO_KUBECONFIG" 2>/dev/null || true
-chmod 600 "$AAP_DEMO_KUBECONFIG" 2>/dev/null || true
-echo "  ✓ nip.io baseDomain configured (data wiped)"
+  # Wait for API
+  printf "${_GREEN}▸${_NC} Waiting for MicroShift API..."
+  _api_ready=false
+  for i in $(seq 1 60); do
+    if ssh -p 2222 "${CRC_SSH_OPTS[@]}" core@127.0.0.1 "sudo kubectl --kubeconfig ${_ms_kubeconfig} cluster-info" &>/dev/null; then
+      echo " ready"
+      _api_ready=true
+      break
+    fi
+    printf "."
+    sleep 5
+  done
+
+  if [ "$_api_ready" = false ]; then
+    echo " timeout"
+    printf "${_YELLOW}▸${_NC} MicroShift API not ready after 5 minutes — continuing anyway\n"
+  fi
+
+  # Refresh kubeconfig
+  mkdir -p "$AAP_DEMO_DIR"
+  ssh -p 2222 "${CRC_SSH_OPTS[@]}" core@127.0.0.1 "sudo cat ${_ms_kubeconfig}" >"$AAP_DEMO_KUBECONFIG" 2>/dev/null || true
+  chmod 600 "$AAP_DEMO_KUBECONFIG" 2>/dev/null || true
+  echo "  ✓ nip.io baseDomain configured (data wiped)"
 else
   # Full OpenShift keeps the CRC apps-crc.testing domain and the kubeconfig CRC generates.
   mkdir -p "$AAP_DEMO_DIR"
@@ -813,8 +928,28 @@ fi
 # eliminates UID ownership issues that the CSI hostpath provisioner causes
 # for non-root pods (postgres, hub, redis).
 # ---------------------------------------------------------------------------
+NFS_BACKING_STORAGE_SIZE="${NFS_BACKING_STORAGE_SIZE:-50Gi}"
+if ! [[ "$NFS_BACKING_STORAGE_SIZE" =~ ^([1-9][0-9]*)Gi$ ]]; then
+  echo "ERROR: NFS_BACKING_STORAGE_SIZE must be a whole-GiB value (for example, 50Gi)." >&2
+  exit 1
+fi
+NFS_BACKING_STORAGE_GIB="${BASH_REMATCH[1]}"
+if [ "$NFS_BACKING_STORAGE_GIB" -gt "$CRC_PV_SIZE" ]; then
+  echo "ERROR: NFS_BACKING_STORAGE_SIZE=${NFS_BACKING_STORAGE_SIZE} exceeds CRC_PV_SIZE=${CRC_PV_SIZE}GB." >&2
+  echo "  Increase CRC_PV_SIZE before creating the cluster, or choose a smaller NFS backing volume." >&2
+  exit 1
+fi
+
 if kubectl get sc nfs-local-rwx &>/dev/null; then
-  echo "  nfs-local-rwx StorageClass already exists"
+  existing_nfs_backing=$(kubectl get pvc nfs-backing-storage -n nfs-storage \
+    -o jsonpath='{.spec.resources.requests.storage}' 2>/dev/null || true)
+  if [[ "$existing_nfs_backing" =~ ^([1-9][0-9]*)Gi$ ]] \
+    && [ "${BASH_REMATCH[1]}" -lt "$NFS_BACKING_STORAGE_GIB" ]; then
+    echo "ERROR: Existing NFS backing PVC is ${existing_nfs_backing}; ${NFS_BACKING_STORAGE_SIZE} is required for Automation Hub content sync." >&2
+    echo "  Recreate the local cluster with the larger backing volume, then rerun the workflow." >&2
+    exit 1
+  fi
+  echo "  nfs-local-rwx StorageClass already exists (${existing_nfs_backing:-backing PVC not found})"
 else
   printf "${_GREEN}▸${_NC} Setting up NFS storage for RWX support...\n"
 
@@ -830,7 +965,6 @@ else
       DEFAULT_SC="topolvm-provisioner"
     fi
   fi
-  NFS_BACKING_STORAGE_SIZE="${NFS_BACKING_STORAGE_SIZE:-5Gi}"
   sed -e "s/__DEFAULT_SC__/${DEFAULT_SC}/g" \
     -e "s/__NFS_BACKING_STORAGE_SIZE__/${NFS_BACKING_STORAGE_SIZE}/g" \
     "${SCRIPT_DIR}/config/manifests/nfs-server.yaml" | kubectl apply -f -

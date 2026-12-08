@@ -1,0 +1,35 @@
+---
+- name: Apply approved Windows updates in a maintenance window
+  hosts: windows
+  gather_facts: false
+  vars:
+    windows_change_approved: false
+    windows_maintenance_window_id: ''
+    windows_update_categories:
+      - CriticalUpdates
+      - SecurityUpdates
+      - UpdateRollups
+    windows_update_reboot: false
+  tasks:
+    - name: Require explicit approval before changing Windows
+      ansible.builtin.assert:
+        that:
+          - ansible_check_mode or (windows_change_approved | bool)
+          - ansible_check_mode or (windows_maintenance_window_id | length > 0)
+        fail_msg: >-
+          Set windows_change_approved=true and provide a non-empty
+          windows_maintenance_window_id only after the approved change window begins.
+
+    - name: Apply only approved Windows update categories
+      ansible.windows.win_updates:
+        category_names: "{{ windows_update_categories }}"
+        reboot: "{{ windows_update_reboot | bool }}"
+        state: installed
+      register: windows_update_result
+
+    - name: Report patch outcome without sensitive connection data
+      ansible.builtin.debug:
+        msg: >-
+          found={{ windows_update_result.found_update_count | default(0) }}
+          installed={{ windows_update_result.installed_update_count | default(0) }}
+          reboot_required={{ windows_update_result.reboot_required | default(false) }}

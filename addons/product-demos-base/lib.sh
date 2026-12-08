@@ -10,6 +10,118 @@ source "${APD_LIB_DIR}/../../includes/credential-vault.sh"
 APD_AAP_VERSION="${APD_AAP_VERSION:-2.7}"
 PRODUCT_DEMOS_EE="${PRODUCT_DEMOS_EE:-quay.io/ansible-product-demos/apd-ee-27:latest}"
 
+# An APD install launches an AAP execution pod. Make an obvious lack of
+# single-node scheduling capacity actionable before creating a job that would
+# remain Pending until the controller's much longer worker timeout expires.
+# The calculation uses declared CPU requests, the scheduler's admission input.
+apd_execution_capacity_preflight() {
+  local required="${APD_EXECUTION_CPU_REQUEST_MILLICORES:-250}"
+  local nodes_file pods_file capacity best_node best_free jq_rc
+
+  APD_EXECUTION_CAPACITY_NODE=""
+  APD_EXECUTION_CAPACITY_FREE_M=""
+  APD_EXECUTION_CAPACITY_REQUIRED_M="$required"
+  APD_EXECUTION_CAPACITY_INSUFFICIENT=false
+
+  if ! [[ "$required" =~ ^[1-9][0-9]*$ ]] || [ "$required" -gt 16000 ]; then
+    echo "ERROR: APD_EXECUTION_CPU_REQUEST_MILLICORES must be an integer from 1 to 16000." >&2
+    return 1
+  fi
+
+  if ! command -v kubectl >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+    echo "⚠ Skipping APD execution-capacity preflight: kubectl or jq is unavailable." >&2
+    return 0
+  fi
+
+  nodes_file=$(mktemp "${TMPDIR:-/tmp}/aap-demo-apd-nodes.XXXXXX") || return 1
+  pods_file=$(mktemp "${TMPDIR:-/tmp}/aap-demo-apd-pods.XXXXXX") || {
+    rm -f -- "$nodes_file"
+    return 1
+  }
+
+  if ! kubectl get nodes -o json >"$nodes_file" 2>/dev/null; then
+    rm -f -- "$nodes_file" "$pods_file"
+    echo "⚠ Skipping APD execution-capacity preflight: unable to inspect cluster nodes." >&2
+    return 0
+  fi
+  if ! kubectl get pods --all-namespaces -o json >"$pods_file" 2>/dev/null; then
+    rm -f -- "$nodes_file" "$pods_file"
+    echo "⚠ Skipping APD execution-capacity preflight: unable to inspect scheduled pods." >&2
+    return 0
+  fi
+
+  capacity=$(jq -cn --slurpfile nodes "$nodes_file" --slurpfile pods "$pods_file" '
+    def millicpu:
+      if . == null or . == "" then 0
+      elif test("m$") then .[0:-1] | tonumber
+      else (tonumber * 1000 | floor)
+      end;
+    ($pods[0].items
+      | map(select((.spec.nodeName // "") != ""
+                   and (.status.phase != "Succeeded")
+                   and (.status.phase != "Failed"))
+            | {node: .spec.nodeName,
+               requested: (([.spec.containers[]?.resources.requests.cpu? | millicpu] | add // 0)
+                           + (.spec.overhead.cpu? | millicpu))})) as $scheduled
+    | ($nodes[0].items
+      | map(. as $cluster_node
+        | {node: $cluster_node.metadata.name,
+           allocatable: ($cluster_node.status.allocatable.cpu | millicpu)}
+        | . + {requested: ([$scheduled[] | select(.node == $cluster_node.metadata.name) | .requested] | add // 0)}
+        | . + {free: (.allocatable - .requested)}))
+    | if length == 0 then empty else max_by(.free) end
+  ' 2>/dev/null)
+  jq_rc=$?
+  rm -f -- "$nodes_file" "$pods_file"
+  if [ "$jq_rc" -ne 0 ]; then
+    echo "⚠ Skipping APD execution-capacity preflight: cluster capacity response was invalid." >&2
+    return 0
+  fi
+
+  best_node=$(jq -r '.node // empty' <<<"$capacity")
+  best_free=$(jq -r '.free // empty' <<<"$capacity")
+  if ! [[ "$best_free" =~ ^-?[0-9]+$ ]] || [ -z "$best_node" ]; then
+    echo "⚠ Skipping APD execution-capacity preflight: no schedulable cluster node was found." >&2
+    return 0
+  fi
+  APD_EXECUTION_CAPACITY_NODE="$best_node"
+  APD_EXECUTION_CAPACITY_FREE_M="$best_free"
+
+  if [ "$best_free" -lt "$required" ]; then
+    APD_EXECUTION_CAPACITY_INSUFFICIENT=true
+    echo "ERROR: Insufficient schedulable CPU for the Product Demos AAP execution job." >&2
+    echo "  Best requested CPU capacity: ${best_free}m on node ${best_node}; APD needs ${required}m." >&2
+    echo "  Run Product Demos before optional AI workloads, or increase the OpenShift Local CPU allocation, then retry." >&2
+    echo "  This check uses declared pod CPU requests; it does not expose credentials or inspect workload data." >&2
+    return 1
+  fi
+
+  echo "✓ APD execution-capacity preflight: ${best_free}m requested CPU available on ${best_node}"
+}
+
+# The new command records enabled addons in config.yaml and passes the names
+# here. The bash command still records them in ~/.aap-demo/config.
+apd_addon_enabled() {
+  local name="$1"
+  local recorded=" ${AAP_DEMO_ENABLED_ADDONS:-} "
+
+  case "$recorded" in
+    *" ${name} "*) return 0 ;;
+  esac
+  if [ -f "${HOME}/.aap-demo/config" ] && grep -q "$name" "${HOME}/.aap-demo/config" 2>/dev/null; then
+    return 0
+  fi
+  return 1
+}
+
+apd_base_is_recorded() {
+  # product-demos is the public aggregate addon and always provisions the
+  # base resources. Its nested base deploy intentionally does not rewrite the
+  # outer ADDONS setting, so accept either marker and avoid a redundant import
+  # every time an individual domain addon is re-enabled.
+  apd_addon_enabled product-demos-base || apd_addon_enabled product-demos
+}
+
 apd_common_extra_vars_yaml() {
   local ee_image="${1:-${PRODUCT_DEMOS_EE}}"
   jq -r -n \
@@ -87,6 +199,19 @@ apd_default_bootstrap_project_id() {
     "${AAP_API}/projects/?name=$(jq -rn --arg n "${APD_BOOTSTRAP_PROJECT_NAME:-APD Bootstrap Project}" '$n|@uri')" 2>&1 \
     | jq -r --argjson org "$org_id" \
       '[.results[] | select(.summary_fields.organization.id == $org)] | .[0].id // empty'
+}
+
+apd_default_inventory_id() {
+  local org_id="${DEFAULT_ORG_ID:-$(apd_default_org_id)}"
+
+  [ -n "$org_id" ] || return 1
+  curl -sk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
+    "${AAP_API}/inventories/?organization=${org_id}&page_size=200" 2>&1 \
+    | jq -r --argjson org "$org_id" '
+        [.results[] | select((.summary_fields.organization.id // -1) == $org)] as $inventories
+        | (($inventories | map(select(.name == "Demo Inventory"))) + $inventories)
+        | .[0].id // empty
+      '
 }
 
 apd_cleanup_default_org_apd_projects() {
@@ -182,26 +307,40 @@ apd_ensure_domain_job_template() {
   local project_id="$2"
   local ee_id="$3"
   local cred_id="$4"
+  local playbook="${5:-setup_demo.yml}"
 
-  local template_name extra_vars template_id encoded_name
+  local template_name extra_vars template_id encoded_name inventory_id
+  case "$playbook" in
+    '' | /* | *'..'* | *[!A-Za-z0-9._/-]*)
+      echo "❌ ERROR: Installer playbook path is invalid" >&2
+      return 2
+      ;;
+  esac
   template_name=$(apd_domain_template_name "$demo")
   extra_vars=$(apd_domain_extra_vars_yaml "$demo")
+  inventory_id="${APD_INVENTORY_ID:-$(apd_default_inventory_id)}"
+  if [ -z "$inventory_id" ]; then
+    echo "❌ ERROR: Cannot resolve an inventory in the Default organization" >&2
+    return 1
+  fi
 
   local template_payload template_result
   template_payload=$(jq -n \
     --arg name "$template_name" \
-    --arg desc "Install Ansible Product Demos ${demo} domain via setup_demo.yml" \
+    --arg desc "Install Ansible Product Demos ${demo} domain via ${playbook}" \
+    --arg playbook "$playbook" \
     --arg extra_vars "$extra_vars" \
     --argjson project_id "$project_id" \
+    --argjson inventory_id "$inventory_id" \
     --argjson ee_id "$ee_id" \
     --argjson org_id "${DEFAULT_ORG_ID}" \
     '{
       name: $name,
       description: $desc,
       job_type: "run",
-      inventory: 1,
+      inventory: $inventory_id,
       project: $project_id,
-      playbook: "setup_demo.yml",
+      playbook: $playbook,
       ask_variables_on_launch: false,
       organization: $org_id,
       execution_environment: $ee_id,
@@ -236,7 +375,8 @@ apd_ensure_domain_job_template() {
         --argjson ee_id "$ee_id" \
         --argjson project_id "$project_id" \
         --arg extra_vars "$extra_vars" \
-        '{execution_environment: $ee_id, project: $project_id, extra_vars: $extra_vars, ask_variables_on_launch: false}')" \
+        --arg playbook "$playbook" \
+        '{execution_environment: $ee_id, project: $project_id, playbook: $playbook, extra_vars: $extra_vars, ask_variables_on_launch: false}')" \
       "${AAP_API}/job_templates/${template_id}/" >/dev/null 2>&1
     echo "✓ Job template already exists: ${template_name} (ID: ${template_id})" >&2
   else
@@ -266,17 +406,11 @@ apd_discover_openshift_connection() {
 
   OPENSHIFT_BEARER_TOKEN="${OPENSHIFT_BEARER_TOKEN:-}"
   if [ -z "$OPENSHIFT_BEARER_TOKEN" ]; then
-    OPENSHIFT_BEARER_TOKEN=$(kubectl config view --minify --raw -o jsonpath='{.users[0].user.token}' 2>/dev/null || true)
-  fi
-  if [ -z "$OPENSHIFT_BEARER_TOKEN" ]; then
-    OPENSHIFT_BEARER_TOKEN=$(oc whoami -t 2>/dev/null || true)
-  fi
-  if [ -z "$OPENSHIFT_BEARER_TOKEN" ]; then
     OPENSHIFT_BEARER_TOKEN=$(apd_create_openshift_demo_token 2>/dev/null || true)
   fi
   if [ -z "$OPENSHIFT_BEARER_TOKEN" ]; then
     echo "❌ ERROR: Cannot obtain OpenShift bearer token" >&2
-    echo "  Set OPENSHIFT_BEARER_TOKEN or run: oc login" >&2
+    echo "  Ensure kubectl can create the dedicated service account token, or set OPENSHIFT_BEARER_TOKEN explicitly" >&2
     return 1
   fi
 
@@ -286,17 +420,156 @@ apd_discover_openshift_connection() {
 apd_create_openshift_demo_token() {
   local ns="${NAMESPACE:-aap-operator}"
   local sa="apd-openshift-demo"
-  local binding="apd-openshift-demo-admin"
+  local role="apd-openshift-demo-execution"
+  local binding="apd-openshift-demo-execution"
+  local legacy_binding="apd-openshift-demo-admin"
+  local legacy
 
-  kubectl get serviceaccount "$sa" -n "$ns" &>/dev/null \
-    || kubectl create serviceaccount "$sa" -n "$ns" &>/dev/null
+  # The credential is used by AAP's container group to create and monitor
+  # execution pods in this namespace.  Do not grant cluster-admin (or create
+  # a long-lived token) merely to make a local demo run.
+  kubectl apply -f - >/dev/null <<EOF
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ${sa}
+  namespace: ${ns}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ${role}
+  namespace: ${ns}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "pods/attach", "pods/exec", "pods/status"]
+    verbs: ["get", "list", "watch", "create", "delete", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["configmaps", "secrets"]
+    verbs: ["get", "list", "watch", "create", "delete", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["get", "list", "watch", "create", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["serviceaccounts", "resourcequotas"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch", "create", "delete", "patch", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ${binding}
+  namespace: ${ns}
+subjects:
+  - kind: ServiceAccount
+    name: ${sa}
+    namespace: ${ns}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ${role}
+EOF
 
-  kubectl get clusterrolebinding "$binding" &>/dev/null \
-    || kubectl create clusterrolebinding "$binding" \
-      --clusterrole=cluster-admin \
-      --serviceaccount="${ns}:${sa}" &>/dev/null
+  # Clean up only the exact broad binding created by older aap-demo releases.
+  # If an administrator repurposed it, leave it intact and report that fact.
+  legacy=$(kubectl get clusterrolebinding "$legacy_binding" -o json 2>/dev/null || true)
+  if [ -n "$legacy" ] && printf '%s' "$legacy" | jq -e \
+    --arg sa "$sa" --arg ns "$ns" '
+      .roleRef.kind == "ClusterRole"
+      and .roleRef.name == "cluster-admin"
+      and (.subjects | length == 1)
+      and .subjects[0].kind == "ServiceAccount"
+      and .subjects[0].name == $sa
+      and .subjects[0].namespace == $ns
+    ' >/dev/null 2>&1; then
+    kubectl delete clusterrolebinding "$legacy_binding" >/dev/null
+    echo "  ✓ Removed legacy cluster-admin binding for the demo execution identity" >&2
+  elif [ -n "$legacy" ]; then
+    echo "  ⚠ Legacy ${legacy_binding} was not changed because it is not the aap-demo-owned binding" >&2
+  fi
 
-  kubectl create token "$sa" -n "$ns" --duration=8760h
+  # Bound service-account tokens are renewable and deliberately short lived.
+  kubectl create token "$sa" -n "$ns" --duration=1h
+}
+
+apd_default_execution_credential_id() {
+  local org_id="$1"
+  local credential_type_id="$2"
+
+  curl -sk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
+    "${AAP_API}/credentials/?name=$(jq -rn --arg n 'aap-demo Execution OpenShift' '$n|@uri')" 2>&1 \
+    | jq -r --argjson org "$org_id" --argjson type "$credential_type_id" '
+        [.results[]
+          | select(.summary_fields.organization.id == $org)
+          | select(.summary_fields.credential_type.id == $type)
+          | .id]
+        | .[0] // empty
+      '
+}
+
+apd_reconcile_default_execution_credential() {
+  # AAP reads a container group's Kubernetes credential before it creates an
+  # execution pod.  Reconcile it immediately before every APD launch because
+  # an APD configuration import can replace the credential inputs.
+  local group credential_id credential_type_id org_id create_result patch_result group_id
+
+  apd_discover_openshift_connection || return 1
+  group=$(curl -sk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
+    "${AAP_API}/instance_groups/?name=default" 2>&1) || return 1
+  if ! printf '%s' "$group" | jq -e '.results[0].is_container_group == true' >/dev/null 2>&1; then
+    return 0
+  fi
+
+  credential_id=$(printf '%s' "$group" | jq -r '.results[0].credential // empty')
+  if [ -z "$credential_id" ]; then
+    credential_type_id=$(apd_controller_credential_type_id "OpenShift or Kubernetes API Bearer Token")
+    [ -n "$credential_type_id" ] || {
+      echo "❌ ERROR: OpenShift/Kubernetes bearer-token credential type is unavailable" >&2
+      return 1
+    }
+    org_id="${DEFAULT_ORG_ID:-$(apd_default_org_id)}"
+    [ -n "$org_id" ] || return 1
+    credential_id=$(apd_default_execution_credential_id "$org_id" "$credential_type_id")
+    if [ -n "$credential_id" ]; then
+      echo "  ✓ Reusing the existing aap-demo execution credential" >&2
+    else
+      create_result=$(curl -sk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
+        -X POST -H "Content-Type: application/json" \
+        -d "$(jq -n \
+          --arg name "aap-demo Execution OpenShift" \
+          --argjson org "$org_id" \
+          --argjson type "$credential_type_id" \
+          --arg host "$OPENSHIFT_API_HOST" --arg token "$OPENSHIFT_BEARER_TOKEN" \
+          '{name: $name, organization: $org, credential_type: $type,
+            inputs: {host: $host, bearer_token: $token, verify_ssl: false}}')" \
+        "${AAP_API}/credentials/" 2>&1) || return 1
+      credential_id=$(printf '%s' "$create_result" | jq -r '.id // empty')
+      [ -n "$credential_id" ] || {
+        echo "❌ ERROR: Could not create the default execution credential" >&2
+        return 1
+      }
+      echo "  ✓ Created the aap-demo execution credential" >&2
+    fi
+    group_id=$(printf '%s' "$group" | jq -r '.results[0].id // empty')
+    [ -n "$group_id" ] || return 1
+    curl -sk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
+      -X PATCH -H "Content-Type: application/json" \
+      -d "{\"credential\": ${credential_id}}" \
+      "${AAP_API}/instance_groups/${group_id}/" >/dev/null || return 1
+  fi
+
+  patch_result=$(curl -sk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
+    -X PATCH -H "Content-Type: application/json" \
+    -d "$(jq -n --arg host "$OPENSHIFT_API_HOST" --arg token "$OPENSHIFT_BEARER_TOKEN" \
+      '{inputs: {host: $host, bearer_token: $token, verify_ssl: false}}')" \
+    "${AAP_API}/credentials/${credential_id}/" 2>&1) || return 1
+  printf '%s' "$patch_result" | jq -e '.id' >/dev/null || {
+    echo "❌ ERROR: Could not update the default execution credential" >&2
+    return 1
+  }
+  echo "  ✓ Default container-group credential reconciled for ${OPENSHIFT_API_HOST}"
 }
 
 apd_find_apd_credential_by_name() {
@@ -483,10 +756,10 @@ apd_configure_galaxy_credentials() {
   local apd_org_id token cred_name cred_id patch_result
   local -a cred_names=("Automation Hub Certified Content" "Automation Hub Validated Content")
 
-  token=$(aap_demo_vault_get "aap_demo.galaxy.offline_token" 2>/dev/null || true)
+  token=$(aap_demo_vault_get "ah_offline_token" 2>/dev/null || true)
   if [ -z "$token" ] && [ -s "$token_file" ]; then
     token=$(tr -d '[:space:]' <"$token_file")
-    if [ -n "$token" ] && aap_demo_vault_set "aap_demo.galaxy.offline_token" "$token"; then
+    if [ -n "$token" ] && aap_demo_vault_set "ah_offline_token" "$token"; then
       rm -f "$token_file"
     fi
   fi
@@ -559,6 +832,7 @@ apd_resolve_domain_install_ids() {
   fi
   export DEFAULT_ORG_ID
 
+  APD_INVENTORY_ID=$(apd_default_inventory_id)
   APD_PROJECT_ID=$(apd_default_bootstrap_project_id)
   if [ -z "$APD_PROJECT_ID" ]; then
     APD_PROJECT_ID=$(curl -sk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
@@ -574,13 +848,49 @@ apd_resolve_domain_install_ids() {
     "${AAP_API}/credentials/?name=$(jq -rn --arg n "APD Installer - AAP Admin" '$n|@uri')" 2>&1 \
     | jq -r '.results[0].id // empty')
 
-  if [ -z "$APD_PROJECT_ID" ] || [ -z "$APD_EE_ID" ] || [ -z "$APD_CRED_ID" ]; then
-    echo "❌ ERROR: Missing bootstrap project, execution environment, or installer credential" >&2
-    echo "  project=${APD_PROJECT_ID:-missing} ee=${APD_EE_ID:-missing} credential=${APD_CRED_ID:-missing}" >&2
+  if [ -z "$APD_PROJECT_ID" ] || [ -z "$APD_INVENTORY_ID" ] || [ -z "$APD_EE_ID" ] || [ -z "$APD_CRED_ID" ]; then
+    echo "❌ ERROR: Missing bootstrap project, Default-org inventory, execution environment, or installer credential" >&2
+    echo "  project=${APD_PROJECT_ID:-missing} inventory=${APD_INVENTORY_ID:-missing} ee=${APD_EE_ID:-missing} credential=${APD_CRED_ID:-missing}" >&2
     return 1
   fi
 
-  export APD_PROJECT_ID APD_EE_ID APD_CRED_ID
+  export APD_PROJECT_ID APD_INVENTORY_ID APD_EE_ID APD_CRED_ID
+}
+
+# The base installer is an asynchronous controller job.  A successful job can
+# be visible a few seconds before all of the project, execution environment,
+# and credential API records are returned by the controller.  Do not turn that
+# normal propagation delay into a failed full-demo workflow.
+apd_wait_for_domain_install_ids() {
+  local ee_name="${1:-Product Demos EE}"
+  local timeout="${APD_RESOURCE_READY_TIMEOUT_SECONDS:-90}"
+  local delay="${APD_RESOURCE_READY_DELAY_SECONDS:-3}"
+  local started elapsed
+
+  if ! [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || ! [[ "$delay" =~ ^[1-9][0-9]*$ ]]; then
+    echo "❌ ERROR: APD resource readiness timeout and delay must be positive integers" >&2
+    return 1
+  fi
+
+  started=$(date +%s)
+  while true; do
+    if apd_resolve_domain_install_ids "$ee_name" >/dev/null 2>&1; then
+      echo "✓ Product Demos base resources are ready"
+      return 0
+    fi
+
+    elapsed=$(($(date +%s) - started))
+    if [ "$elapsed" -ge "$timeout" ]; then
+      echo "❌ ERROR: Product Demos base resources were not ready after ${timeout}s" >&2
+      # Run once without suppressing output so the user gets the precise
+      # missing record rather than only a timeout message.
+      apd_resolve_domain_install_ids "$ee_name"
+      return 1
+    fi
+
+    echo "  Waiting for Product Demos base resources (${elapsed}s/${timeout}s)..."
+    sleep "$delay"
+  done
 }
 
 apd_install_domain_demo() {
@@ -589,6 +899,10 @@ apd_install_domain_demo() {
 
   template_name=$(apd_domain_template_name "$demo")
   echo "Installing ${demo} demos (${template_name})..."
+
+  # Imports performed by a previous APD job can reset this credential.  It
+  # must be valid before the controller attempts to schedule this job.
+  apd_reconcile_default_execution_credential || return 1
 
   apd_cleanup_legacy_install_templates
   apd_cleanup_default_org_apd_projects
@@ -722,22 +1036,30 @@ apd_overlay_project_playbook() {
 
   echo "Overlaying ${dest_name} into bootstrap project (skip version ping)..."
 
-  local project_dir task_pod
-  task_pod=$(apd_find_controller_task_pod || true)
-
-  if [ -z "$task_pod" ]; then
-    echo "  ⚠ Could not find controller task pod; skipping playbook overlay" >&2
-    return 1
-  fi
-
-  project_dir=$(kubectl exec -n "$NAMESPACE" "$task_pod" -- awx-manage shell -c "
+  local project_dir task_pod attempt
+  project_dir=""
+  task_pod=""
+  # A controller task pod can roll immediately after the base import. Retry
+  # discovery rather than making a transient pod handoff look like a missing
+  # project or playbook.
+  for attempt in $(seq 1 5); do
+    task_pod=$(apd_find_controller_task_pod || true)
+    if [ -n "$task_pod" ]; then
+      project_dir=$(kubectl exec -n "$NAMESPACE" "$task_pod" -- awx-manage shell -c "
 from awx.main.models import Project
 p = Project.objects.get(pk=${project_id})
 print(p.get_project_path() or '')
 " 2>/dev/null | grep '^/' | tail -1 | tr -d '\r')
+      [ -n "$project_dir" ] && break
+    fi
+    if [ "$attempt" -lt 5 ]; then
+      echo "  Waiting for controller task pod/project path (${attempt}/4)..." >&2
+      sleep 2
+    fi
+  done
 
   if [ -z "$project_dir" ]; then
-    echo "  ⚠ Could not resolve project directory on task pod ${task_pod}" >&2
+    echo "  ⚠ Could not resolve project directory on controller task pod" >&2
     return 1
   fi
 
@@ -899,10 +1221,14 @@ apd_monitor_job() {
       echo ""
       echo "❌ ERROR: ${label} failed (ID: ${job_id})"
       echo "View job output: ${AAP_UI_URL}/#/jobs/playbook/${job_id}/output"
-      if kubectl get deployment aap-controller-web -n "$NAMESPACE" &>/dev/null; then
-        echo ""
-        echo "Last failed task(s):"
-        kubectl exec -n "$NAMESPACE" deploy/aap-controller-web -- bash -c "awx-manage shell -c \"
+      apd_report_failed_job_summary "$job_id" || true
+      if ! apd_report_failed_job_events "$job_id"; then
+        # Older AAP builds can omit job events from the controller API. Keep
+        # the in-pod fallback, but never make it the only diagnostic path.
+        if kubectl get deployment aap-controller-web -n "$NAMESPACE" &>/dev/null; then
+          echo ""
+          echo "Last failed task(s) (controller fallback):"
+          kubectl exec -n "$NAMESPACE" deploy/aap-controller-web -- bash -c "awx-manage shell -c \"
 from awx.main.models import Job
 j = Job.objects.get(id=${job_id})
 for ev in j.job_events.filter(event='runner_on_failed').order_by('-id')[:3]:
@@ -912,6 +1238,7 @@ for ev in j.job_events.filter(event='runner_on_failed').order_by('-id')[:3]:
         for line in out.splitlines()[-6:]:
             print('  ', line)
 \"" 2>/dev/null || true
+        fi
       fi
       return 1
     fi
@@ -924,4 +1251,36 @@ for ev in j.job_events.filter(event='runner_on_failed').order_by('-id')[:3]:
   echo "⚠ ${label} is still running after $((max_wait * 3)) seconds"
   echo "View progress: ${AAP_UI_URL}/#/jobs/playbook/${job_id}/output"
   return 2
+}
+
+apd_report_failed_job_summary() {
+  local job_id="$1" job details
+  job=$(curl -sk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
+    "${AAP_API}/jobs/${job_id}/" 2>/dev/null) || return 1
+  details=$(jq -r '
+    [.explanation, .job_explanation, .result_traceback]
+    | map(select(type == "string" and length > 0)) | unique | .[]
+  ' <<<"$job" 2>/dev/null) || return 1
+  [ -n "$details" ] || return 1
+  echo ""
+  echo "Controller failure detail:"
+  while IFS= read -r detail; do
+    printf '  %s\n' "$detail"
+  done <<<"$(printf '%s\n' "$details" | tail -n 12)"
+  return 0
+}
+
+apd_report_failed_job_events() {
+  local job_id="$1" events count
+  events=$(curl -sk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
+    "${AAP_API}/jobs/${job_id}/job_events/?event=runner_on_failed&order_by=-id&page_size=3" 2>/dev/null) || return 1
+  count=$(jq -r '.count // 0' <<<"$events" 2>/dev/null) || return 1
+  [[ "$count" =~ ^[1-9][0-9]*$ ]] || return 1
+  echo ""
+  echo "Last failed task(s):"
+  jq -r '.results[] |
+    (.event_data.task // .task // "Unnamed task"),
+    ((.stdout // .event_data.res.msg // .event_data.res.stderr // "") | split("\n") | .[-6:][] | "  " + .)' \
+    <<<"$events" 2>/dev/null || return 1
+  return 0
 }

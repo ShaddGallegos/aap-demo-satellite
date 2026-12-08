@@ -19,20 +19,92 @@ The [project home page](../README.md) is the short start. These pages are the re
 - [Choose a version](guides/choose-a-version.md) - Deploy AAP 2.7 or try 2.6.
 - [Subscription](guides/subscription.md) - Get a manifest and apply it, or sign in through AAP.
 - [Daily use](guides/daily-use.md) - Start, stop, pause, and check the cluster.
-- [Add-ons](guides/addons.md) - Extra demo machines and the pieces the new command does not install yet.
+- [Add-ons](guides/addons.md) - Practice machines, product demos, and extras that still use the older command.
+- [Addon scenario contracts](addon-scenario-contracts.md) - Lifecycle, dependency,
+  ownership, readiness, and security boundaries for complex addons.
+- [Safety gates](safety-gates.md) - Feature maturity labels, reviewed
+  experimental/preview confirmation, and non-interactive consent boundaries.
+- [Scenario matrix harness](scenario-harness.md) - Bounded non-live combination
+  planning, contract-gap reporting, and isolated regression evidence.
+- [OpenShift delivery proof of concept](openshift-delivery.md) - Opt-in GitOps and
+  Pipelines operators without creating customer workloads.
+- [OpenShift security proof of concept](openshift-security.md) - Opt-in RHACS
+  Operator prerequisite without creating Central or cluster monitoring.
+- [OpenShift Quay proof of concept](openshift-quay.md) - Opt-in registry
+  Operator prerequisite without creating a registry instance.
+- [OpenShift ACM proof of concept](openshift-acm.md) - Opt-in cluster-management
+  Operator prerequisite without creating a management hub.
 - [The older command](guides/older-command.md) - Keep using the bash command for work that has not moved over.
+- [Pause and resume the full lab](guides/older-command.md#pause-for-travel-without-deleting-data) -
+  Shut down Fleet, CRC, and Satellite without deleting data.
+- [Assistant skills](guides/assistant-skills.md) - Task-focused validation, recovery, and publication workflows.
+- [Local AI integrations](guides/ai-integrations.md) - MCP, Ollama, and supported product integration paths.
+- [ServiceNow-approved AI remediation demo](guides/servicenow-ai-remediation-demo.md) - A bounded Fleet
+  HTTP-service proof of concept with EDA, AO, Gitea, and ServiceNow approval.
+- [Operations steward](operations-steward.md) - Local, redacted, read-only issue tracking and safe future-agent boundaries.
+- [Project notifications and local mail](weekly-reports.md) - Local-only inbox for captured reports and project notices, without an SMTP relay.
+- [Collection authentication](collection-authentication.md) - Keep the separate
+  Automation Hub token in the encrypted Vault and diagnose Pulp sync failures.
+- [Credential Vault](credential-vault.md) - Managed secret locations, ownership,
+  and safe configuration paths.
+- [Private support bundles](support-bundles.md) - Offline-scanned, redacted
+  diagnostic evidence with no automatic upload.
+- [Cloud and VMware planning profiles](cloud-provider-profiles.md) - Local-only
+  readiness profiles for AWS, Azure, GCP, and vSphere; no provider actions.
+- [Environment blueprints](environment-blueprints.md) - Reviewable local platform
+  plans that compose create profiles, optional add-ons, ownership, and safeguards.
+- [Platform Patch Labs](platform-patch-labs.md) - Opt-in, reference-only plans
+  for RHEL Leapp, Windows, Oracle Linux, Ubuntu, and SUSE patch demonstrations.
+- [RHEL Leapp major-version upgrades](rhel-leapp-upgrades.md) - Approval-gated
+  AAP and Automation Orchestrator pattern for supported consecutive RHEL upgrades.
+- [Post-quantum cryptography readiness proof of concept](pqc-readiness.md) -
+  Read-only discovery, monitoring, and approval-review pattern for AAP,
+  Satellite inventories, Automation Orchestrator, and advisory-only
+  Lightspeed.
+- [Windows operations and recovery labs](windows-recovery-labs.md) - Clean-room,
+  approval-gated Windows automation assets and a provider-neutral WinPE recovery
+  planning boundary.
+- [Demo system map](demo-systems.md) - Synopses and connection diagrams for the
+  learning scenarios.
+- [Lightwell CI/CD simulation](../addons/lightwell/README.md) -
+  Prepared-service integration, human approvals, and dashboard links.
+- [Local Gitea VM](../addons/gitea/README.md) -
+  Fedora 45 outside CRC, host-backed NFS, trusted Git access and dashboard controls.
+- [Local Grafana observability](grafana.md) - Retained Fedora 45 Grafana OSS VM,
+  dashboard inventory visualization, and explicit telemetry-source boundary.
+- [Complete local learning and observability lab](guides/complete-local-learning-lab.md) - Ordered
+  local Lightwell, Grafana, PQC, and ServiceNow demonstration preparation with Dashboard destinations.
+- [Satellite lab](../satellite-lab/README.md) -
+  Local Satellite lifecycle, image-based general VM provisioning, and Virt-Manager visibility.
 
 ## Concepts
 
-- [What aap-demo is](concepts/what-aap-demo-is.md) - A local demo tool, and what the 2.0.0rc1 release candidate is.
+- [What aap-demo is](concepts/what-aap-demo-is.md) - A local demo tool, and what the 2.0.0 release candidate is.
 - [Two ways to run it](concepts/two-ways-to-run.md) - The new command and the older one, and why both still matter.
 
 ## Reference
 
 - [Commands](reference/commands.md) - What each command does.
 - [Settings](reference/settings.md) - Memory, disk, channels, and file locations.
+- [Glossary](glossary.md) - Plain-language product, service, and lab-component
+  terminology.
+- [Security policy and local trust controls](SECURITY.md) - Report issues and pin
+  first-use SSH trust when the default local-lab model is not appropriate.
+- [Remaining roadmap](ROADMAP.md) - Deferred work, unblock conditions, and required evidence.
 
 ## Examples
 
 - [First cluster](examples/first-cluster.md) - From an empty machine to a page you can open.
 - [AAP 2.6](examples/aap-2-6.md) - One deploy that asks for the 2.6 channel.
+
+## Edit history
+
+- `2026-12-04T16:01:07Z` — Requested by: user — Change: route all project notifications and email to the Local Capture Mailbox with a unified name — Synopsis: Updated the guide index label and description for the unified local inbox.
+- `2026-12-07T22:21:04Z` — Requested by: user — Change: add a Red Hat PQC proof of concept
+  operated through Ansible, AO, Satellite, and Lightspeed — Synopsis: Added the PQC readiness
+  guide to the documentation index.
+- `2026-12-07T22:46:35Z` — Requested by: user — Change: add a retained Grafana node and dashboard
+  observability view — Synopsis: Added the Grafana lifecycle and observability guide to the documentation index.
+- `2026-12-08T15:31:57Z` — Requested by: user — Change: add Dashboard guidance for Grafana, PQC,
+  Gitea, Lightwell, and ServiceNow and provide one install command — Synopsis: Indexed the complete
+  local learning and observability lab guide.

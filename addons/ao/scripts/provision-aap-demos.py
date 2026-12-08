@@ -22,6 +22,10 @@ CONTROL_PLAYBOOK = "addons/ao/playbooks/sync-ao-demos.yml"
 CONTROL_FORKS = 10
 EXIT_LICENSE_REQUIRED = 2
 
+# Every entry is a deliberately named AAP template required by an imported AO
+# workflow (plus supporting playbooks that make a demo runnable). Generic
+# upstream names are scoped to their demo in import-demos.py so no template is
+# overwritten by another demo in the Default organization.
 TEMPLATES = [
     ("Renew Certificate", "cert-lifecycle/playbooks/renew_certificate.yml"),
     ("Renew Java Keystore Certificate", "cert-lifecycle/playbooks/renew_keystore_certificate.yml"),
@@ -32,7 +36,10 @@ TEMPLATES = [
     ("Linux - Remediate - Continue", "disk-utilization/playbooks/remediate_disk_continue.yml"),
     ("Linux - Remediate - Disk Expand", "disk-utilization/playbooks/remediate_disk_expand.yml"),
     ("Disk Utilization - Fallback", "disk-utilization/playbooks/remediate_disk_fallback.yml"),
-    ("Notify Chatroom", "disk-utilization/playbooks/notify_chatroom.yml"),
+    ("Disk Utilization | Notify Chatroom", "disk-utilization/playbooks/notify_chatroom.yml"),
+    ("Linux - Remediate - Disk Escalate", "disk-utilization/playbooks/remediate_disk_escalate.yml"),
+    ("CVE - Refresh Lightspeed Token", "cve-remediation/aap/playbooks/refresh_lightspeed_token.yml"),
+    ("CVE - Check CVEs Against Lightspeed", "cve-remediation/aap/playbooks/cve_check_against_lightspeed.yml"),
     ("CVE - Fetch and Commit", "cve-remediation/aap/playbooks/cve_fetch_and_commit.yml"),
     ("CVE - Sync and Deploy Remediation", "cve-remediation/aap/playbooks/cve_sync_and_deploy.yml"),
     ("CVE - Notify Mattermost Investigation", "cve-remediation/aap/playbooks/notify_mattermost_cve.yml"),
@@ -40,20 +47,123 @@ TEMPLATES = [
     ("Incidents | Update Ticket", "ticket-enrichment/playbooks/update_snow_ticket.yml"),
     ("Incidents | Capacity - Disk Cleanup", "ticket-enrichment/playbooks/remediate_disk_cleanup.yml"),
     ("Incidents | High CPU - Process Cleanup", "ticket-enrichment/playbooks/remediate_process_cleanup.yml"),
+    ("Incidents | Gather System Facts", "novel-incident-remediation/aap/playbooks/gather_incident_facts.yml"),
+    ("Novel Incidents | Capacity - Disk Cleanup", "novel-incident-remediation/aap/playbooks/remediate_disk_cleanup.yml"),
+    ("Incidents | Service Recovery", "novel-incident-remediation/aap/playbooks/linux_service_recovery.yml"),
+    ("Incidents | Impact Report", "novel-incident-remediation/aap/playbooks/incident_impact_report.yml"),
+    ("Incidents | Log and Report", "novel-incident-remediation/aap/playbooks/incident_log_and_report.yml"),
+    ("Novel Incidents | Update Ticket", "novel-incident-remediation/aap/playbooks/notify_snow.yml"),
+    ("Cert - Check Expiry", "cert-expiry-switch/playbooks/check_cert_expiry.yml"),
+    ("Cert - Emergency Renew", "cert-expiry-switch/playbooks/emergency_renew.yml"),
+    ("Cert Expiry | Notify Chatroom", "cert-expiry-switch/playbooks/notify_chatroom.yml"),
+    ("Cert - Open Change Request", "cert-expiry-switch/playbooks/open_change_request.yml"),
+    ("Cert - Renew", "cert-expiry-switch/playbooks/renew_cert.yml"),
+    ("Cert - Skip Healthy", "cert-expiry-switch/playbooks/skip_healthy.yml"),
+    ("Cert Expiry | Validate TLS", "cert-expiry-switch/playbooks/validate_tls.yml"),
+    ("Cert - Assess Risk", "risk-based-routing/playbooks/assess_risk.yml"),
+    ("Cert - Auto Renew", "risk-based-routing/playbooks/auto_renew.yml"),
+    ("Cert - Notify and Renew", "risk-based-routing/playbooks/notify_renew.yml"),
+    ("Risk Based Routing | Notify Chatroom", "risk-based-routing/playbooks/notify_chatroom.yml"),
+    ("Risk Based Routing | Validate TLS", "risk-based-routing/playbooks/validate_tls.yml"),
+    ("Cert - Compliance Report", "proactive-assessment/playbooks/compliance_report.yml"),
+    ("Cert - Log OK", "proactive-assessment/playbooks/log_ok.yml"),
+    ("Proactive Assessment | Notify Chatroom", "proactive-assessment/playbooks/notify_chatroom.yml"),
+    ("Cert - Renew Proactive", "proactive-assessment/playbooks/renew_proactive.yml"),
+    ("Cert - Scan Certificates", "proactive-assessment/playbooks/scan_certificates.yml"),
+    ("Patch Management - Check Patches", "patch-management/playbooks/check_patches.yml"),
+    ("Patch Management - Notify Chatroom", "patch-management/playbooks/notify_chatroom.yml"),
+    ("Patch Management - Patch Now", "patch-management/playbooks/remediate_patch_now.yml"),
+    ("Patch Management - Report Compliant", "patch-management/playbooks/remediate_report_compliant.yml"),
+    ("Patch Management - Schedule Change", "patch-management/playbooks/remediate_schedule_change.yml"),
+    ("Patch Management - Weekly Batch", "patch-management/playbooks/remediate_weekly_batch.yml"),
+    ("Service Health - Check Service", "service-health/playbooks/check_service.yml"),
+    ("Service Health - Install Service", "service-health/playbooks/remediate_install_service.yml"),
+    ("Service Health - Log OK", "service-health/playbooks/remediate_log_ok.yml"),
+    ("Service Health - Notify Chatroom", "service-health/playbooks/notify_chatroom.yml"),
+    ("Service Health - Restart Service", "service-health/playbooks/remediate_restart_service.yml"),
+    ("Service Health - Start Service", "service-health/playbooks/remediate_start_service.yml"),
+    ("User Lifecycle - Process Request", "user-lifecycle/playbooks/process_request.yml"),
+    ("User Lifecycle - Provision Contractor", "user-lifecycle/playbooks/provision_contractor.yml"),
+    ("User Lifecycle - Provision New Hire", "user-lifecycle/playbooks/provision_new_hire.yml"),
+    ("User Lifecycle - Terminate User", "user-lifecycle/playbooks/terminate_user.yml"),
+    ("User Lifecycle - Update Role", "user-lifecycle/playbooks/update_role.yml"),
+    ("User Lifecycle | Notify Chatroom", "user-lifecycle/playbooks/notify_chatroom.yml"),
+    ("Backup Management - Check Backup", "backup-management/playbooks/check_backup.yml"),
+    ("Backup Management - Escalate Backup", "backup-management/playbooks/escalate_backup.yml"),
+    ("Backup Management - Log Skipped", "backup-management/playbooks/log_skipped.yml"),
+    ("Backup Management - Notify Chatroom", "backup-management/playbooks/notify_chatroom.yml"),
+    ("Backup Management - Retry Backup", "backup-management/playbooks/retry_backup.yml"),
+    ("Backup Management - Verify Backup", "backup-management/playbooks/verify_backup.yml"),
+    ("Subscription - Check Status", "subscription-management/playbooks/check_subscription.yml"),
+    ("Subscription - Log Compliant", "subscription-management/playbooks/log_compliant.yml"),
+    ("Subscription - Notify Chatroom", "subscription-management/playbooks/notify_chatroom.yml"),
+    ("Subscription - Notify Expiring", "subscription-management/playbooks/notify_expiring.yml"),
+    ("Subscription - Register", "subscription-management/playbooks/register_system.yml"),
+    ("Subscription - Renew", "subscription-management/playbooks/renew_subscription.yml"),
+    ("Kernel - Apply Update", "kernel-compliance/playbooks/apply_kernel_update.yml"),
+    ("Kernel - Check Compliance", "kernel-compliance/playbooks/check_kernel.yml"),
+    ("Kernel - Flag EOL Migration", "kernel-compliance/playbooks/flag_eol_migration.yml"),
+    ("Kernel - Log Compliant", "kernel-compliance/playbooks/log_compliant.yml"),
+    ("Kernel - Notify Chatroom", "kernel-compliance/playbooks/notify_chatroom.yml"),
+    ("Kernel - Schedule Reboot", "kernel-compliance/playbooks/schedule_reboot.yml"),
+    ("Multi-Service - Correlate Alerts", "multi-service-correlation/playbooks/correlate_alerts.yml"),
+    ("Multi-Service | Notify Operators", "multi-service-correlation/playbooks/notify_operators.yml"),
+    ("Multi-Service - Targeted Remediation", "multi-service-correlation/playbooks/targeted_remediation.yml"),
+    ("Multi-Service - Validate Recovery", "multi-service-correlation/playbooks/validate_recovery.yml"),
+    ("xSOS - Gather Host Facts", "event-driven-xsos-rca/playbooks/gather_host_facts.yml"),
+    ("xSOS - Notify Chatroom", "event-driven-xsos-rca/playbooks/notify_chatroom.yml"),
+    ("xSOS - Post AO Webhook", "event-driven-xsos-rca/playbooks/post_ao_webhook.yml"),
+    ("xSOS - Publish Unknown Issue", "event-driven-xsos-rca/playbooks/publish_unknown_issue_event.yml"),
+    ("xSOS - Run Analysis", "event-driven-xsos-rca/playbooks/run_xsos_analysis.yml"),
+    ("xSOS - Setup SQS Queue", "event-driven-xsos-rca/playbooks/setup_sqs_queue.yml"),
 ]
 
+# The multi-OS workflow intentionally reuses the Cloud templates owned by the
+# Ansible Product Demos addon. Do not duplicate them in this project; surface a
+# clear prerequisite if that optional Product Demos domain is absent instead.
+EXTERNAL_PRODUCT_DEMOS_TEMPLATES = {
+    "Cloud | AWS | Restore EC2 from Snapshot",
+    "Cloud | AWS | Patch Post-check RHEL",
+    "Cloud | AWS | Patch Post-check Windows",
+    "Cloud | AWS | Patch Pre-check RHEL",
+    "Cloud | AWS | Patch Pre-check Windows",
+    "Cloud | AWS | Patch RHEL",
+    "Cloud | AWS | Patch Windows",
+    "Cloud | AWS | Patch Compliance Report",
+    "Cloud | AWS | Snapshot EC2",
+}
+
+LOCAL_TEMPLATE_NAMES = {
+    "Notify Mattermost",
+    "Disk Utilization | Notify Chatroom",
+    "CVE - Refresh Lightspeed Token",
+    "CVE - Check CVEs Against Lightspeed",
+    "CVE - Fetch and Commit",
+    "CVE - Sync and Deploy Remediation",
+    "CVE - Notify Mattermost Investigation",
+    "Incidents | Update Ticket",
+    "Novel Incidents | Update Ticket",
+    "Incidents | Log and Report",
+    "Cert Expiry | Notify Chatroom",
+    "Risk Based Routing | Notify Chatroom",
+    "Cert - Compliance Report",
+    "Proactive Assessment | Notify Chatroom",
+    "Patch Management - Notify Chatroom",
+    "Service Health - Notify Chatroom",
+    "User Lifecycle - Process Request",
+    "User Lifecycle | Notify Chatroom",
+    "Backup Management - Notify Chatroom",
+    "Subscription - Notify Chatroom",
+    "Kernel - Notify Chatroom",
+    "Multi-Service | Notify Operators",
+    "xSOS - Notify Chatroom",
+    "xSOS - Post AO Webhook",
+    "xSOS - Publish Unknown Issue",
+    "xSOS - Setup SQS Queue",
+}
+
 FLEET_TARGET_TEMPLATES = {
-    "Renew Certificate",
-    "Renew Java Keystore Certificate",
-    "Validate Cert Renewal",
-    "Disk Utilization Check",
-    "Linux - Remediate - Disk Cleanup",
-    "Linux - Remediate - Continue",
-    "Linux - Remediate - Disk Expand",
-    "Disk Utilization - Fallback",
-    "SNOW - Auto Remediation",
-    "Incidents | Capacity - Disk Cleanup",
-    "Incidents | High CPU - Process Cleanup",
+    name for name, _playbook in TEMPLATES if name not in LOCAL_TEMPLATE_NAMES
 }
 
 
@@ -179,6 +289,8 @@ def main() -> int:
     parser.add_argument("--ao-mcp-integration-id", default="")
     parser.add_argument("--control-repository", default=CONTROL_PROJECT_URL)
     parser.add_argument("--control-branch", default="main")
+    parser.add_argument("--demo-repository", default=PROJECT_URL)
+    parser.add_argument("--demo-ref", default="main")
     parser.add_argument("--ao-demo-ref", default="abcc1a1482a")
     args = parser.parse_args()
     if args.token_fd is not None:
@@ -200,8 +312,8 @@ def main() -> int:
         "description": "Playbooks used by the aap-orchestrator-demos AO workflows",
         "organization": organization["id"],
         "scm_type": "git",
-        "scm_url": PROJECT_URL,
-        "scm_branch": "main",
+        "scm_url": args.demo_repository,
+        "scm_branch": args.demo_ref,
         "scm_update_on_launch": True,
         "scm_delete_on_update": False,
     }
@@ -218,6 +330,12 @@ def main() -> int:
     print("  ✓ AAP project playbooks synced")
 
     existing = {item["name"]: item for item in api.request("/job_templates/?page_size=200").get("results", [])}
+    missing_product_demo_templates = sorted(EXTERNAL_PRODUCT_DEMOS_TEMPLATES - set(existing))
+    if missing_product_demo_templates:
+        print(
+            "  ⚠ Multi-OS Cloud Patching awaits Ansible Product Demos Cloud templates; "
+            "run: aap-demo enable product-demo-cloud"
+        )
     inventories = api.request(f"/inventories/?organization={organization['id']}&page_size=1").get("results", [])
     default_inventory_id = inventories[0]["id"] if inventories else None
     fleet_inventory = api.find("inventories", "Fleet")

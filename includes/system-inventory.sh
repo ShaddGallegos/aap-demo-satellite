@@ -23,7 +23,11 @@ _aap_demo_inventory_routes() {
       '. + [$row + {resolved_ipv4: ($ip | select(length > 0) // null)}]' <<<"$routes")
   done < <(jq -c '
     .items[]
-    | select(.metadata.namespace | test("^(openshift-|kube-)") | not)
+    | select(
+        (.metadata.namespace | test("^(openshift-|kube-)") | not)
+        or (.metadata.namespace == "openshift-authentication" and .metadata.name == "oauth-openshift")
+        or (.metadata.namespace == "openshift-console" and .metadata.name == "console")
+      )
     | {
         namespace: .metadata.namespace,
         name: .metadata.name,
@@ -46,14 +50,10 @@ _aap_demo_inventory_routes() {
   printf '%s' "$routes"
 }
 
-# External routes: services that are not Kubernetes routes but should appear in
-# the dashboard Routes list. Currently the Satellite lab VM, surfaced once the
 # External namespaces: non-cluster workloads that should appear in the
-# dashboard Namespaces list. Currently the Satellite lab VM, surfaced once the
-# satellite-manifest addon is enabled and the VM exists.
+# dashboard Namespaces list. A supplied manifest does not enable its addon,
+# so discover the Satellite VM independently of manifest management.
 _aap_demo_inventory_external_namespaces() {
-  local addons_text="$1"
-  grep -qw 'satellite-manifest' <<<"$addons_text" || return 0
   command -v virsh >/dev/null 2>&1 || return 0
 
   local state ready=false
@@ -71,12 +71,39 @@ _aap_demo_inventory_external_namespaces() {
     }'
 }
 
-# satellite-manifest addon is enabled and the Satellite VM exists.
-_aap_demo_inventory_external_routes() {
-  local addons_text="$1"
-  # Only when the satellite-manifest addon is enabled.
-  grep -qw 'satellite-manifest' <<<"$addons_text" || return 0
+# Kubernetes-native (Python v2) Fleet nodes are pod-backed, so they never
+# appear in the QEMU fleet inventory. List them separately so status and the
+# dashboard can show both backends.
+_aap_demo_inventory_fleet_v2() {
+  kubectl get pods -A -l app.kubernetes.io/name=fleet-node -o json 2>/dev/null \
+    | jq -c '[.items[] | {
+        namespace: .metadata.namespace,
+        name: .metadata.name,
+        state: (.status.phase // "Unknown" | ascii_downcase),
+        ready: ([.status.containerStatuses[]?.ready] | all),
+        pod_ip: (.status.podIP // null),
+        node: (.spec.nodeName // null)
+      }]' 2>/dev/null || printf '[]'
+}
 
+# The Python v2 CLI is available when this checkout has src/aap_demo and a
+# Python with PyYAML is on hand (mirrors the _fleet_delegate_v2 lookup chain).
+_aap_demo_inventory_v2_available() {
+  [ -d "${SCRIPT_DIR}/src/aap_demo" ] || return 1
+  local candidate
+  for candidate in "${AAP_DEMO_PYTHON:-}" \
+    "${SCRIPT_DIR}/.venv/bin/python" "${SCRIPT_DIR}/.venv/bin/python3" \
+    "$(command -v python3 2>/dev/null)"; do
+    if [ -n "$candidate" ] && command -v "$candidate" >/dev/null 2>&1 \
+      && "$candidate" -c 'import yaml' >/dev/null 2>&1; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+# External services are dashboard links, not Kubernetes Route resources.
+_aap_demo_inventory_external_routes() {
   local sat_host sat_ip
   sat_host="${SATELLITE_LAB_HOST:-satellite.demo.lab}"
   sat_ip=$(_aap_demo_inventory_ipv4 "$sat_host")
@@ -91,7 +118,7 @@ _aap_demo_inventory_external_routes() {
   [ "$(virsh -c qemu:///system domstate satellite 2>/dev/null)" = "running" ] || return 0
 
   local admitted=false
-  if curl -sk --connect-timeout 3 --max-time 5 -o /dev/null "https://${sat_ip}/" 2>/dev/null; then
+  if curl -fsk --connect-timeout 3 --max-time 5 -o /dev/null "https://${sat_ip}/" 2>/dev/null; then
     admitted=true
   fi
 
@@ -220,9 +247,54 @@ _aap_demo_inventory_secret_value() {
   esac
 }
 
+_aap_demo_inventory_openshift_credential() {
+  local mode="$1" route password="null"
+  case "$mode" in
+    include | redact | omit) ;;
+    *)
+      echo "ERROR: Unsupported inventory secret mode: $mode" >&2
+      return 1
+      ;;
+  esac
+
+  route=$(kubectl get route oauth-openshift -n openshift-authentication \
+    --ignore-not-found --request-timeout=5s -o name) || {
+    echo "ERROR: Unable to discover the OpenShift OAuth route" >&2
+    return 1
+  }
+  if [ -z "$route" ]; then
+    printf 'null'
+    return 0
+  fi
+
+  case "$mode" in
+    include)
+      local password_file="${HOME}/.crc/machines/crc/kubeadmin-password"
+      if [ -s "$password_file" ]; then
+        password=$(cat "$password_file") || {
+          echo "ERROR: Unable to read the CRC kubeadmin password file" >&2
+          return 1
+        }
+      else
+        echo "WARNING: OpenShift kubeadmin password unavailable; run 'crc console --credentials'." >&2
+      fi
+      ;;
+    redact) password="******" ;;
+  esac
+
+  jq -cn --arg password "$password" '{
+    component: "OpenShift",
+    namespace: "openshift-authentication",
+    username: "kubeadmin",
+    secret_name: null,
+    password: (if $password == "null" then null else $password end)
+  }'
+}
+
 _aap_demo_inventory_credentials() {
   local mode="$1"
-  local aap_json credentials item namespace secret password ao_password
+  local aap_json credentials item namespace secret password ao_password openshift
+  openshift=$(_aap_demo_inventory_openshift_credential "$mode") || return 1
   aap_json=$(kubectl get aap -A -o json 2>/dev/null || printf '{"items":[]}')
   credentials='[]'
 
@@ -273,7 +345,8 @@ _aap_demo_inventory_credentials() {
         password: (if $password == "null" then null else $password end)
       }]' <<<"$credentials")
   fi
-  printf '%s' "$credentials"
+  jq -c --argjson openshift "$openshift" \
+    '. + (if $openshift == null then [] else [$openshift] end)' <<<"$credentials"
 }
 
 _aap_demo_inventory_api_keys() {
@@ -374,11 +447,11 @@ _aap_demo_inventory_vm() {
       "$(df -BG --output=used /var 2>/dev/null | tail -n 1 | tr -d " G")" \
       "$(df -BG --output=avail /var 2>/dev/null | tail -n 1 | tr -d " G")"
   ' 2>/dev/null || true)
-  IFS=$'\t' read -r guest_os openshift cpus memory_used memory_total memory_available load disk \
-    disk_total_gib disk_used_gib disk_free_gib <<<"$vm_info"
-  # On the OpenShift preset the VM has no microshift binary, so the version
-  # field comes back empty and shifts every later field left. Fall back to the
-  # host-side `crc version` OpenShift version.
+  # Bash read collapses tab delimiters; use a non-whitespace separator to
+  # preserve empty fields, notably the MicroShift version on SNO.
+  IFS=$'\037' read -r guest_os openshift cpus memory_used memory_total memory_available load disk \
+    disk_total_gib disk_used_gib disk_free_gib <<<"${vm_info//$'\t'/$'\037'}"
+  # SNO has no MicroShift version; use the host-side CRC version instead.
   if [ -z "$openshift" ] || [ "$openshift" = "unknown" ]; then
     openshift=$(crc version 2>/dev/null | awk -F': *' '/^OpenShift version:/ {print $2}' || true)
     openshift="${openshift:-unknown}"
@@ -492,10 +565,19 @@ _aap_demo_inventory_crc_access() {
 aap_demo_collect_system_inventory() {
   local secret_mode="${1:-omit}"
   local cluster_state cluster_name generated_at addons addons_text host_os host_arch aap_subscription context kubernetes_version
-  local namespaces services pods namespace_status routes credentials api_keys ingress vm storage fleet crc_access
+  local namespaces services pods namespace_status routes credentials api_keys ingress vm storage fleet fleet_v2 crc_access v2_available
+  if declare -F aap_demo_version_ensure_loaded >/dev/null 2>&1; then
+    aap_demo_version_ensure_loaded
+  fi
   # shellcheck source=fleet-access.sh
   source "$(dirname "${BASH_SOURCE[0]}")/fleet-access.sh"
   fleet=$(fleet_access_inventory "$secret_mode") || return 1
+  fleet_v2='[]'
+  if _aap_demo_inventory_v2_available; then
+    v2_available=true
+  else
+    v2_available=false
+  fi
 
   case "$secret_mode" in
     include | redact | omit) ;;
@@ -549,9 +631,10 @@ aap_demo_collect_system_inventory() {
       namespace_status=$(jq -c --argjson row "$ext_ns" '. + [$row]' <<<"$namespace_status")
     done < <(_aap_demo_inventory_external_namespaces "$addons_text")
     routes=$(_aap_demo_inventory_routes "$addons_text")
-    credentials=$(_aap_demo_inventory_credentials "$secret_mode")
+    credentials=$(_aap_demo_inventory_credentials "$secret_mode") || return 1
     ingress=$(_aap_demo_inventory_ingress)
     vm=$(_aap_demo_inventory_vm)
+    fleet_v2=$(_aap_demo_inventory_fleet_v2)
   fi
   storage=$(_aap_demo_inventory_storage "$addons_text" "$vm")
   crc_access=$(_aap_demo_inventory_crc_access)
@@ -563,7 +646,6 @@ aap_demo_collect_system_inventory() {
     --arg built "$AAP_DEMO_GIT_DATE" \
     --arg source "$AAP_DEMO_REPO_ROOT" \
     --arg branch "$AAP_DEMO_GIT_BRANCH" \
-    --arg repo "$AAP_DEMO_GIT_REMOTE" \
     --arg host_os "${host_os:-unknown}" \
     --arg host_arch "$host_arch" \
     --arg aap_subscription "$aap_subscription" \
@@ -577,6 +659,8 @@ aap_demo_collect_system_inventory() {
     --argjson routes "$routes" \
     --argjson credentials "$credentials" \
     --argjson fleet "$fleet" \
+    --argjson fleet_v2 "$fleet_v2" \
+    --argjson v2_available "$v2_available" \
     --argjson api_keys "$api_keys" \
     --argjson services "$services" \
     --argjson pods "$pods" \
@@ -593,7 +677,7 @@ aap_demo_collect_system_inventory() {
         built: $built,
         source: $source,
         branch: $branch,
-        repository: ($repo | select(length > 0) // null)
+        v2_available: $v2_available
       },
       host: {
         os: $host_os,
@@ -619,6 +703,7 @@ aap_demo_collect_system_inventory() {
       routes: $routes,
       credentials: $credentials,
       fleet: $fleet,
+      fleet_v2: $fleet_v2,
       api_keys: $api_keys,
       services: $services,
       pods: $pods,

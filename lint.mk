@@ -1,6 +1,13 @@
 # Makefile for aap-demo linting and quality checks
 
-.PHONY: lint-help install-hooks lint lint-shell lint-yaml lint-markdown lint-ansible format test validate-manifests check-secrets clean-lint pre-commit ci update-hooks
+VALIDATION_TOOLS_DIR ?= $(if $(XDG_DATA_HOME),$(XDG_DATA_HOME),$(HOME)/.local/share)/aap-demo/validation-tools
+VALIDATION_TOOLS_BIN ?= $(VALIDATION_TOOLS_DIR)/bin
+export PATH := $(VALIDATION_TOOLS_BIN):$(PATH)
+
+.PHONY: lint-help install-hooks validation-tools lint lint-shell lint-shell-format lint-yaml lint-markdown lint-ansible verify-prerequisites verify-ansible format test test-python test-dashboard scenario-contracts validate-manifests check-secrets clean-lint pre-commit verify ci update-hooks
+
+validation-tools: ## Install pinned user-local shfmt and kubeconform when absent
+	@AAP_DEMO_VALIDATION_TOOLS_DIR="$(VALIDATION_TOOLS_DIR)" bash ./scripts/install-validation-tools.sh
 
 lint-help: ## Show linting help
 	@echo ""
@@ -15,34 +22,47 @@ install-hooks: ## Install pre-commit hooks
 	@pre-commit install --hook-type pre-commit --hook-type commit-msg
 	@echo "✓ Pre-commit hooks installed"
 
-lint: lint-shell lint-yaml lint-markdown ## Run all linters
+lint: lint-shell lint-shell-format lint-yaml lint-markdown lint-ansible ## Run all linters
 
 lint-shell: ## Lint shell scripts with shellcheck
 	@echo "Running shellcheck..."
-	@set -e; git ls-files '*.sh' | while IFS= read -r file; do shellcheck --severity=warning "$$file"; done
+	@set -e; git ls-files '*.sh' ':!.github/**' ':!docs/**' ':!*.zsh' | while IFS= read -r file; do shellcheck --severity=warning "$$file"; done
 	@echo "✓ ShellCheck passed"
+
+lint-shell-format: validation-tools ## Check shell formatting with shfmt
+	@echo "Running shfmt..."
+	@command -v shfmt >/dev/null 2>&1 || { \
+		echo "ERROR: shfmt is required for shell formatting checks." >&2; \
+		echo "Install it with ./scripts/setup-linting.sh, or see docs/LINTING-SETUP.md." >&2; \
+		exit 127; \
+	}
+	@git ls-files '*.sh' -z | xargs -0 -r -n 50 shfmt -d -i 2 -ci -bn
+	@echo "✓ shfmt passed"
 
 lint-yaml: ## Lint YAML files with yamllint
 	@echo "Running yamllint..."
-	@set -e; git ls-files '*.yml' '*.yaml' | while IFS= read -r file; do yamllint "$$file"; done
+	@set -e; git ls-files '*.yml' '*.yaml' | while IFS= read -r file; do yamllint -c .yamllint "$$file"; done
 	@echo "✓ yamllint passed"
 
 lint-markdown: ## Lint Markdown files with markdownlint
 	@echo "Running markdownlint..."
-	@files="$$(git ls-files '*.md' ':!.claude/**' ':!.github/**')"; [ -z "$$files" ] || markdownlint $$files
+	@git ls-files '*.md' ':!.claude/**' ':!.github/**' -z | xargs -0 -r -n 50 markdownlint --config .markdownlint.json
 	@echo "✓ markdownlint passed"
 
 lint-ansible: ## Lint Ansible content with ansible-lint
 	@echo "Running ansible-lint..."
-	@if [ -f "requirements.yml" ] || find . -name "playbook*.yml" -o -name "site.yml" | grep -q .; then \
-		ansible-lint --force-color; \
-	else \
-		echo "No Ansible content found, skipping"; \
-	fi
+	@ansible-lint --force-color --offline
 	@echo "✓ ansible-lint passed"
+
+verify-ansible: lint-ansible ## Run dependency-bound Ansible lint after installing required collections
 
 format: ## Auto-format shell scripts and markdown
 	@echo "Formatting shell scripts with shfmt..."
+	@command -v shfmt >/dev/null 2>&1 || { \
+		echo "ERROR: shfmt is required for shell formatting." >&2; \
+		echo "Install it with ./scripts/setup-linting.sh, or see docs/LINTING-SETUP.md." >&2; \
+		exit 127; \
+	}
 	@shfmt -w -i 2 -ci -bn .
 	@echo "Formatting markdown files..."
 	@markdownlint --fix .
@@ -56,18 +76,51 @@ test: ## Run syntax checks and non-live unit tests
 	@./test/run-unit-tests.sh
 	@echo "✓ Unit tests passed"
 
-validate-manifests: ## Validate Kubernetes manifests with kubeconform
+test-python: ## Run Python unit tests for the packaged CLI
+	@echo "Running Python unit tests..."
+	@python3 -m pytest tests/unit -q
+	@echo "✓ Python unit tests passed"
+
+test-dashboard: ## Run browser-free dashboard route tests
+	@echo "Running dashboard route tests..."
+	@node test/test-dashboard-routes.js
+	@echo "✓ Dashboard route tests passed"
+
+scenario-contracts: ## Verify all public addon contracts with non-live planning
+	@echo "Validating public addon scenario contracts..."
+	@report="$$(mktemp "$${TMPDIR:-/tmp}/aap-demo-scenarios.XXXXXX.json")"; \
+	trap 'rm -f "$$report"' EXIT; \
+	python3 scripts/scenario-harness.py --strict --json --output "$$report"
+	@echo "✓ Addon scenario contracts passed"
+
+validate-manifests: validation-tools ## Validate Kubernetes manifests with kubeconform
 	@echo "Validating Kubernetes manifests..."
-	@find config/manifests config/crs -name "*.yaml" -o -name "*.yml" 2>/dev/null | while read -r file; do \
-		echo "Validating $$file"; \
-		kubeconform --ignore-missing-schemas "$$file" || true; \
-	done
+	@git ls-files 'config/manifests/**.yaml' 'config/manifests/**.yml' 'config/crs/**.yaml' 'config/crs/**.yml' -z \
+		| xargs -0 -r kubeconform --ignore-missing-schemas -summary
 	@echo "✓ Manifest validation complete"
 
 check-secrets: ## Scan for secrets with detect-secrets 1.5.0 (read-only)
 	@echo "Scanning for secrets..."
 	@./scripts/check-secrets.sh
 	@echo "✓ No secrets detected"
+
+verify-prerequisites: validation-tools ## Check tools required by the complete non-live validation gate
+	@missing=0; \
+	for tool in shellcheck shfmt yamllint markdownlint node kubeconform detect-secrets python3; do \
+		if ! command -v "$$tool" >/dev/null 2>&1; then \
+			echo "ERROR: Required validation tool is missing: $$tool" >&2; \
+			missing=1; \
+		fi; \
+	done; \
+	if command -v python3 >/dev/null 2>&1 && ! python3 -m pytest --version >/dev/null 2>&1; then \
+		echo "ERROR: Required Python validation module is missing: pytest" >&2; \
+		missing=1; \
+	fi; \
+	if [ "$$missing" -ne 0 ]; then \
+		echo "Install prerequisites with ./scripts/setup-linting.sh, then activate .venv-lint if applicable." >&2; \
+		exit 127; \
+	fi; \
+	echo "✓ Complete validation prerequisites are available"
 
 clean-lint: ## Clean linting caches and temporary files
 	@echo "Cleaning linting caches..."
@@ -81,7 +134,10 @@ pre-commit: ## Run pre-commit on all files
 	@pre-commit run --all-files
 	@echo "✓ Pre-commit checks passed"
 
-ci: lint test validate-manifests check-secrets ## Run all CI checks locally
+verify: verify-prerequisites lint-shell lint-shell-format lint-yaml lint-markdown test test-python test-dashboard scenario-contracts validate-manifests check-secrets ## Run the complete non-live validation suite
+	@echo "✓ Complete non-live validation passed"
+
+ci: verify ## Backward-compatible alias for the complete local validation suite
 	@echo "✓ All CI checks passed"
 
 update-hooks: ## Update pre-commit hooks to latest versions

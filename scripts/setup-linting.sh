@@ -3,6 +3,10 @@
 
 set -e
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VALIDATION_TOOLS_DIR="${AAP_DEMO_VALIDATION_TOOLS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/aap-demo/validation-tools}"
+export PATH="$VALIDATION_TOOLS_DIR/bin:$PATH"
+
 # Color output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -140,79 +144,11 @@ install_shellcheck() {
 }
 
 install_shfmt() {
-  info "Installing shfmt..."
-
-  if check_command shfmt; then
-    return 0
-  fi
-
-  case "$(uname -s)" in
-    Darwin*)
-      if command -v brew &>/dev/null; then
-        brew install shfmt
-      else
-        warn "Homebrew not found. Please install shfmt manually:"
-        warn "  https://github.com/mvdan/sh#shfmt"
-      fi
-      ;;
-    Linux*)
-      local ARCH
-      ARCH="$(uname -m)"
-      case "$ARCH" in
-        x86_64) ARCH="amd64" ;;
-        aarch64) ARCH="arm64" ;;
-      esac
-
-      local VERSION="v3.8.0"
-      local URL="https://github.com/mvdan/sh/releases/download/${VERSION}/shfmt_${VERSION}_linux_${ARCH}"
-
-      warn "Downloading shfmt to /usr/local/bin (may require sudo)..."
-      sudo curl -fsSL "$URL" -o /usr/local/bin/shfmt
-      sudo chmod +x /usr/local/bin/shfmt
-      ;;
-    *)
-      warn "OS not recognized. Please install shfmt manually:"
-      warn "  https://github.com/mvdan/sh#shfmt"
-      ;;
-  esac
-
-  check_command shfmt && info "✓ shfmt installed" || warn "shfmt installation may have failed"
+  bash "$SCRIPT_DIR/install-validation-tools.sh"
 }
 
 install_kubeconform() {
-  info "Installing kubeconform..."
-
-  if check_command kubeconform; then
-    return 0
-  fi
-
-  local ARCH
-  ARCH="$(uname -m)"
-
-  case "$(uname -s)" in
-    Darwin*)
-      case "$ARCH" in
-        x86_64) ARCH="amd64" ;;
-        arm64) ARCH="arm64" ;;
-      esac
-      local URL="https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-darwin-${ARCH}.tar.gz"
-      ;;
-    Linux*)
-      case "$ARCH" in
-        x86_64) ARCH="amd64" ;;
-        aarch64) ARCH="arm64" ;;
-      esac
-      local URL="https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-${ARCH}.tar.gz"
-      ;;
-    *)
-      warn "OS not recognized. Skipping kubeconform installation."
-      return
-      ;;
-  esac
-
-  curl -fsSL "$URL" | tar -xz
-  sudo mv kubeconform /usr/local/bin/
-  check_command kubeconform && info "✓ kubeconform installed" || warn "kubeconform installation may have failed"
+  bash "$SCRIPT_DIR/install-validation-tools.sh"
 }
 
 setup_pre_commit_hooks() {

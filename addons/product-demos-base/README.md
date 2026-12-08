@@ -59,8 +59,11 @@ Network access is required to:
 After installation, you'll need to configure some credentials in the AAP UI:
 
 1. **Galaxy/Automation Hub Tokens** (optional):
-   - Run `aap-demo enable setup-pah` to store the offline token in the encrypted `~/.ansible/conf/env.yml`, then enable product-demos
-     (Galaxy credentials are wired automatically after the APD install job completes)
+   - Run `aap-demo enable setup-pah` to store the offline token in the encrypted
+     `~/.ansible/conf/env.yml`, then enable product-demos
+     (Galaxy credentials are wired automatically after the APD install job completes).
+     Setup validates the token and waits for both Pulp remote sync tasks; correct
+     any reported Pulp/SSO error before retrying APD.
    - Or update "Automation Hub Certified Content" and "Automation Hub Validated Content" manually in the AAP UI
 
 2. **Machine Credential** (for connecting to managed nodes):
@@ -80,7 +83,7 @@ To use a forked or customized version of product-demos:
 
 ```bash
 PRODUCT_DEMOS_REPO=https://github.com/myorg/product-demos \
-PRODUCT_DEMOS_BRANCH=custom \
+PRODUCT_DEMOS_REF=<commit-or-tag> \
   aap-demo enable product-demos-base
 ```
 
@@ -132,7 +135,39 @@ Domain-specific addons (`product-demo-linux`, etc.) launch the same per-domain A
 templates — they do **not** run `setup_demo.yml` locally. The Product Demos EE provides
 `infra.aap_configuration` inside the cluster.
 
+### Local execution credential
+
+On a local Kubernetes cluster, AAP uses a dedicated `apd-openshift-demo` service account to
+create and observe its execution pods in the AAP namespace. The installer grants it a
+namespace-scoped `Role` and mints a renewable one-hour token immediately before APD jobs run.
+It does not grant `cluster-admin`. Each domain job refreshes this credential because an APD
+configuration import can replace its stored inputs. Supply `OPENSHIFT_BEARER_TOKEN` only when
+an intentionally broader, externally managed OpenShift credential is required.
+
+### Execution capacity preflight
+
+Before it launches the base installer, the addon reads Kubernetes node allocatable CPU and the
+CPU requests of non-terminal, scheduled pods. It needs at least `250m` of requested CPU capacity
+on one node for the AAP execution pod. This prevents an install job from waiting for the
+controller worker timeout when a small single-node lab is already full.
+
+For a fresh full demo, Product Demos is installed before optional Ollama, Automation Orchestrator,
+and Fleet workloads. For an existing cluster that is already full, increase its CPU allocation or
+reduce optional workloads, then retry. The check is read-only and does not print credentials or
+workload data.
+
+`APD_EXECUTION_CPU_REQUEST_MILLICORES` changes the required request only when the AAP execution
+pod has been customized. `APD_INSTALL_JOB_MAX_WAIT_ATTEMPTS` changes the 3-second polling count
+for a launched job; it defaults to 600 (30 minutes).
+
 ## Troubleshooting
+
+If the APD base installer fails, the command prints the failed AAP task and the
+tail of its event output, followed by the native job URL. Run
+`aap-demo enable setup-pah` first when that task reports an Automation Hub or
+Red Hat SSO error; the Hub offline token is the separate `ah_offline_token`
+value in encrypted `~/.ansible/conf/env.yml`, not a Customer Portal/CDN value.
+Then rerun `aap-demo enable product-demos-base` or the requested domain.
 
 ### jq parse error while enabling product-demos
 
@@ -149,6 +184,12 @@ aap-demo diagnose
 ```
 
 Wait until AAP finishes reconciling, then re-run `aap-demo enable product-demos`.
+
+After the base job succeeds, AAP can briefly need to expose the bootstrap
+project, execution environment, and installer credential through that same API.
+Every Product Demos domain addon waits for this propagation before creating a
+template. The default wait is 90 seconds; change it only for diagnosis with
+`APD_RESOURCE_READY_TIMEOUT_SECONDS` and `APD_RESOURCE_READY_DELAY_SECONDS`.
 
 ### Bootstrap project sync does not complete
 
@@ -280,6 +321,8 @@ Domain-specific addons that depend on this base:
 - `product-demo-cloud` - Cloud provisioning demos
 - `product-demo-openshift` - OpenShift automation demos
 - `product-demo-satellite` - Red Hat Satellite demos
+- `product-demo-infrastructure` - separately opted-in Infrastructure templates
+- `product-demo-eda` - guarded EDA scenario (`PRODUCT_DEMOS_ENABLE_EDA=true`)
 
 ## Resources
 

@@ -21,17 +21,18 @@ pipx install aap-demo
 aap-demo version
 ```
 
-You should see version `2.0.0rc1`.
+It prints the version you installed. The [PyPI page](https://pypi.org/project/aap-demo/) lists the newest one.
 
-These install the same release candidate:
+These install the same release:
 
 ```bash
-pip install 'aap-demo==2.0.0rc1'
+pip install aap-demo
 uv tool install aap-demo
 ```
 
-If a plain `pip install aap-demo` says it cannot find a version, use the `2.0.0rc1` line above.
-pip often skips pre-release versions, such as release candidates, unless you name them.
+Until 2.0.0 is out, every published version is a release candidate, and these commands install the
+newest one. Once 2.0.0 is out, they install the newest finished release and skip later release candidates.
+To try a release candidate after that, name it, as in `pipx install 'aap-demo==2.1.0rc1'`.
 
 ## Update
 
@@ -41,6 +42,22 @@ aap-demo version
 ```
 
 That upgrades the pipx install. It does not rebuild your cluster.
+
+## Exit statuses and deferred work
+
+After an install command, `0` means the command completed; it does not mean
+every optional component was installed. Read the final workflow summary and
+Dashboard Notifications for **deferred** work. A nonzero status means a strict
+boundary stopped the command; retain the terminal output and inspect the local
+journal before retrying. The [exit-status reference](../glossary.md#exit-status-and-workflow-outcomes)
+lists the aap-demo workflow signals and the Red Hat command families used by
+the installer. It deliberately does not treat a numeric code from one product
+as the meaning of the same code in another product.
+
+For an AAP CR that requests `nfs-local-rwx`, `aap-demo deploy` now reconciles
+the missing local NFS server and provisioner before it starts OLM or AAP work.
+If that storage cannot become ready, deployment stops with the local evidence;
+it does not silently switch the requested RWX storage to another class.
 
 ## If an older aap-demo is already on this computer
 
@@ -65,3 +82,7 @@ pipx uninstall aap-demo
 ```
 
 Your cluster files stay on disk until you delete them with `aap-demo destroy` first, or remove the folders yourself.
+
+## Edit history
+
+- `2026-12-08T17:39:26Z` — Requested by: user — Change: add Red Hat and project exit codes to the glossary and install readmes — Synopsis: Added installer-facing guidance for successful, deferred, and fatal outcomes with a link to the authoritative exit-status reference.

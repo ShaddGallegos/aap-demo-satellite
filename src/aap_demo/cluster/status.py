@@ -125,12 +125,12 @@ class StatusReport:
     kubeconfig: Optional[str] = None
     source: Optional[str] = None
     branch: Optional[str] = None
-    remote: Optional[str] = None
     tls: Dict[str, Any] = field(default_factory=dict)
     vm_info: Optional[str] = None
     namespaces: List[NamespaceInfo] = field(default_factory=list)
     routes: List[str] = field(default_factory=list)
     credentials: List[CredentialInfo] = field(default_factory=list)
+    credentials_revealed: bool = False
     addons: List[AddonStatus] = field(default_factory=list)
 
     def as_dict(self) -> Dict[str, Any]:
@@ -146,12 +146,10 @@ class StatusReport:
             "kubeconfig": self.kubeconfig,
             "source": self.source,
             "branch": self.branch,
-            "remote": self.remote,
             "tls": self.tls,
             "vm_info": self.vm_info,
             "namespaces": [n.as_dict() for n in self.namespaces],
             "routes": list(self.routes),
-            "credentials": [c.as_dict() for c in self.credentials],
             "addons": [a.as_dict() for a in self.addons],
         }
 
@@ -387,8 +385,7 @@ def gather(ctx: AppContext) -> StatusReport:
     report.kubeconfig = display_path(ctx.kubeconfig, home)
     report.source = info.source
     report.branch = info.git_branch
-    remote = version_mod.remote_url(runner)
-    report.remote = remote if remote != version_mod.UNKNOWN else None
+    report.credentials_revealed = ctx.show_secrets
 
     from aap_demo.cluster import ingress_ca
 
@@ -420,16 +417,17 @@ def gather(ctx: AppContext) -> StatusReport:
 
     addons_enabled = list(ctx.config.get("addons.enabled", []) or [])
 
-    for namespace in _credential_namespaces(runner):
-        password = _admin_password(runner, namespace)
-        if password:
-            report.credentials.append(
-                CredentialInfo(namespace=namespace, username="admin", password=password)
-            )
+    if ctx.show_secrets:
+        for namespace in _credential_namespaces(runner):
+            password = _admin_password(runner, namespace)
+            if password:
+                report.credentials.append(
+                    CredentialInfo(namespace=namespace, username="admin", password=password)
+                )
 
-    ao_credential = _ao_credentials(runner, addons_enabled)
-    if ao_credential:
-        report.credentials.append(ao_credential)
+        ao_credential = _ao_credentials(runner, addons_enabled)
+        if ao_credential:
+            report.credentials.append(ao_credential)
 
     report.addons = _addon_statuses(runner, addons_enabled)
 
@@ -492,8 +490,6 @@ def render_text(console: Any, report: StatusReport) -> None:
     # repo root or branch is unknown.
     branch_suffix = f" (branch: {report.branch})" if report.branch else ""
     console.out(f"Source:      {report.source or ''}{branch_suffix}")
-    if report.remote:
-        console.out(f"Repo:        {report.remote}")
 
     console.out("")
     console.out("VM:")
@@ -530,12 +526,15 @@ def render_text(console: Any, report: StatusReport) -> None:
     else:
         console.out("  (no routes found)")
 
-    if report.credentials:
+    if report.credentials_revealed and report.credentials:
         console.out("")
         console.out("Credentials:")
         console.out("------------")
         for cred in report.credentials:
             console.out(f"  {cred.namespace + ':':<20} {cred.username} / {cred.password}")
+    elif not report.credentials_revealed:
+        console.out("")
+        console.out("Credentials: hidden (run 'aap-demo status --show-secrets' in a terminal to reveal)")
 
     console.out("")
     console.out("Addons:")

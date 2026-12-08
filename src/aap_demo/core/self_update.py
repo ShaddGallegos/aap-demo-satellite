@@ -51,7 +51,7 @@ def run(ctx: AppContext) -> int:
     direct = _is_direct_source(source)
     if direct:
         ctx.console.warn(
-            f"This install tracks {source}, not the published release. "
+            "This install tracks a direct source, not the published release. "
             "To switch back: pipx install --force aap-demo"
         )
     # A git install keeps the release's version number; the commit tells it apart.
@@ -70,13 +70,13 @@ def run(ctx: AppContext) -> int:
     ctx.console.checkpoint("pipx finished")
     ctx.console.finish_checklist()
     ctx.console.success(
-        _summary(before or info.version, after, output, direct=direct, source=source)
+        _summary(before or info.version, after, output, direct=direct)
     )
     ctx.console.next_steps([("aap-demo version", "Show the installed release")])
     return 0
 
 
-def _summary(before: str, after: Optional[str], output: str, *, direct: bool, source: str) -> str:
+def _summary(before: str, after: Optional[str], output: str, *, direct: bool) -> str:
     """One line that says whether anything changed."""
     if after is None:
         upgraded = _UPGRADED.search(output)
@@ -91,7 +91,7 @@ def _summary(before: str, after: Optional[str], output: str, *, direct: bool, so
     if after != before:
         return f"Updated {before} to {after}"
     if direct:
-        return f"Reinstalled {after} from {source}"
+        return f"Reinstalled {after} from a direct source"
     return f"Already up to date: {after}"
 
 

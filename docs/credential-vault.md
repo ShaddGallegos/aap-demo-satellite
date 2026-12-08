@@ -1,0 +1,122 @@
+---
+type: Reference
+title: Credential Vault
+description: Store aap-demo secrets in the shared encrypted Ansible Vault without exposing their values.
+tags: [security, credentials, vault]
+---
+
+# Credential Vault
+
+`aap-demo` stores persistent secrets in the shared Ansible Vault at
+`~/.ansible/conf/env.yml`. Its Vault password file is
+`~/.ansible/conf/.vaultpass.txt`. The configuration directory is mode `0700`;
+both files are mode `0600`. The command checks and repairs those modes whenever
+it reads or writes a managed value.
+
+Do not put secrets in shell history, command arguments, repository files, or
+the dashboard. Do not decrypt the Vault to inspect it. Use the relevant
+interactive command to enter or replace a value; `aap-demo` writes only that
+key while preserving unrelated Vault data.
+
+## Managed entries
+
+Entries are created only when the corresponding profile needs them. A missing
+entry is not an error until its feature is enabled.
+
+| Feature | Vault entries |
+| --- | --- |
+| Red Hat and Fleet | `aap_demo.redhat.offline_token`, `aap_demo.redhat.cdn_username`, `aap_demo.redhat.cdn_password`, `aap_demo.redhat.account_number`, `aap_demo.redhat.aap_subscription_id` |
+| OpenShift and Satellite mirroring | `aap_demo.redhat.pull_secret`, `aap_demo.redhat.registry_username`, `aap_demo.redhat.registry_token` |
+| Automation Hub | `ah_offline_token` |
+| Private Automation Hub | `aap_demo.pah.username`, `aap_demo.pah.password`, `aap_demo.pah.token` |
+| Fleet access | `aap_demo.fleet.ssh_private_key`, `aap_demo.fleet.legacy_ssh_private_key`, `aap_demo.fleet.node_<index>.password` |
+| Gitea | `aap_demo.gitea.admin_password` |
+| Grafana | `aap_demo.grafana.admin_password` |
+| Lightwell | `aap_demo.lightwell.openflake_password`, `aap_demo.lightwell.postgres_password`, `aap_demo.lightwell.openflake_secret`, `aap_demo.lightwell.gitea_token`, `aap_demo.lightwell.ao_client_id`, `aap_demo.lightwell.ao_client_secret` |
+| Satellite lab | `aap_demo.satellite.admin_password`, `aap_demo.satellite.root_password`, `aap_demo.satellite.provisioning_root_password` |
+| Automation Orchestrator | `aap_demo.ao.initial_admin_password` |
+| Optional GitHub integration | `aap_demo.github.token` |
+| Safety acknowledgement metadata | `aap_demo.safety.feature_consents` (non-secret, saved only after an interactive full-demo acknowledgement) |
+| Future cloud adapters | Reserved `aap_demo.cloud.<provider>.*` namespace; no cloud secret is collected by the current planning command |
+
+`aap_demo.cluster.*`, `aap_demo.project.name`, and
+`aap_demo.safety.feature_consents` are retained metadata, not credentials. The
+Vault may also contain entries belonging to another tool; the cleanup workflow
+removes only `aap-demo`-managed keys.
+
+## Safe setup and review
+
+Use the feature that owns a credential:
+
+```bash
+aap-demo fleet auth
+aap-demo enable setup-pah
+aap-demo credentials github configure
+```
+
+Satellite and Lightwell generate their lab-specific secrets during their
+managed preparation. Their values remain encrypted and are supplied to child
+processes through protected temporary files or standard input, not command-line
+arguments.
+
+Run the repository-only guardrail review without reading Vault values:
+
+```bash
+bash scripts/security-audit.sh
+```
+
+For stricter first-use SSH trust in a non-disposable lab, use the fingerprint
+verification controls in the [security policy](SECURITY.md#local-lab-trust-controls).
+
+## Recovery and rotation boundaries
+
+Credential recovery restores a verified, existing identity. It does not create
+a replacement and claim that existing machines or services will trust it. Pause
+the affected scheduled job or automation before recovery, keep the error output
+private, and record only redacted evidence in a support bundle.
+
+| Situation | Safe response | Do not do |
+| --- | --- | --- |
+| Lost or unreadable Vault password file | Restore the matching `env.yml` and `.vaultpass.txt` from the same approved, access-controlled backup. The files must belong to the same Vault. | Do not overwrite the password file, create a new password, or re-enter values over an unreadable Vault. Without the matching password, the existing encrypted values are irrecoverable. |
+| Expired or rejected Red Hat token | Replace it interactively with `aap-demo fleet auth configure`, then confirm the retained state with `aap-demo fleet auth status`. For the optional keepalive, rerun `aap-demo credentials keepalive setup` after the new token is saved. | Do not put a token in an environment variable, shell history, cron entry, URL, or command argument. |
+| Changed SSH host key | Stop the connection. Verify the new fingerprint through an independent, authenticated source such as the hypervisor console or a documented owner channel. Then use verified SSH trust for the specific host and port. | Do not delete a managed host key merely to make a warning disappear, use `StrictHostKeyChecking=no`, or copy a fingerprint from the untrusted network path. |
+| Missing Fleet private identity while Fleet nodes exist | Restore the exact retained `aap_demo.fleet.ssh_private_key` from the encrypted Vault or approved backup. If it cannot be recovered, involve the node owner and use a separately approved reprovisioning or access-recovery plan. | Do not silently generate a replacement shared key. The command intentionally refuses this because existing nodes would no longer trust it. |
+
+`aap-demo maintenance uninstall --apply --reconfigure` is an environment
+removal workflow, not a Vault-password recovery method. It must not be used as
+a shortcut for an unreadable Vault. Its preview and explicit confirmation are
+required because it removes the managed environment before a later rebuild.
+
+### Approved rotation plan
+
+There is no generic unattended credential-rotation command. Rotation changes
+external systems and needs the customer or service owner to authorize the
+identity, scope, maintenance window, and rollback limits. Use this sequence for
+a feature-specific change:
+
+1. Identify every consumer from the relevant addon documentation and AAP
+   credential or job-template configuration. Record the old identity owner and
+   an explicit rollback point without recording secret values.
+2. Create the replacement with least privilege, expiry, and the customer’s
+   outbound network policy. Keep both identities valid only for the approved
+   overlap window.
+3. Enter the replacement through the owning interactive command so it is stored
+   in the encrypted Vault. Update the owning AAP credential or external service
+   configuration through its approved interface; do not use a survey, Git
+   variable, AO variable, event, or command argument for the secret.
+4. Perform a bounded readback or health check using the replacement. Verify the
+   intended consumer and a denied out-of-scope action where the service supports
+   it. Do not launch unrelated jobs merely to test a credential.
+5. Revoke the old identity only after the owner accepts the evidence. If the
+   replacement fails before revocation, restore the previous consumer reference;
+   after revocation, use the external service owner’s recovery process.
+
+Live rotation, external credential updates, and revocation are deliberately
+deferred until an authorized owner supplies the target environment and approves
+the change. The isolated tests prove that an unreadable Vault and an absent Fleet
+identity fail closed; they do not qualify a customer integration.
+
+## Edit history
+
+- `2026-12-07T22:46:35Z` — Requested by: user — Change: add a retained Grafana node and dashboard
+  observability view — Synopsis: Documented the Grafana administrator password's encrypted Vault ownership.

@@ -1,0 +1,37 @@
+---
+- name: Record a scoped PQC remediation review without changing a host
+  hosts: all
+  gather_facts: false
+  serial: 1
+  vars:
+    pqc_change_reference: ""
+    pqc_protocol_scope: ""
+    pqc_canary_validation_complete: false
+    pqc_rollback_reference: ""
+  tasks:
+    - name: Require a reviewed change scope before any separate remediation implementation
+      ansible.builtin.assert:
+        that:
+          - pqc_change_reference | length > 2
+          - pqc_protocol_scope | length > 2
+          - pqc_canary_validation_complete | bool
+          - pqc_rollback_reference | length > 2
+        fail_msg: >-
+          This review requires a change reference, exact protocol scope, completed canary
+          validation, and rollback reference. It deliberately does not alter this host.
+
+    - name: Publish remediation review evidence without applying a change
+      ansible.builtin.set_stats:
+        per_host: false
+        data:
+          pqc_remediation_review:
+            change_reference: "{{ pqc_change_reference }}"
+            protocol_scope: "{{ pqc_protocol_scope }}"
+            canary_validation_complete: "{{ pqc_canary_validation_complete | bool }}"
+            rollback_reference: "{{ pqc_rollback_reference }}"
+            result: "reviewed-no-change"
+            next_action: >-
+              Attach this evidence to the human-approved AAP/AO change. Use only a separately
+              reviewed, protocol-specific remediation implementation; this asset pack never applies it.
+      run_once: true
+      delegate_to: localhost

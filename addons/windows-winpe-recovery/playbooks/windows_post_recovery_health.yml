@@ -1,0 +1,25 @@
+---
+- name: Check Windows health after an operator-completed recovery
+  hosts: windows
+  gather_facts: false
+  vars:
+    windows_post_recovery_services:
+      - WinRM
+      - W3SVC
+  tasks:
+    - name: Gather Windows facts without changing the recovered host
+      ansible.windows.setup:
+
+    - name: Check selected Windows services after recovery
+      ansible.windows.win_service_info:
+        name: "{{ item }}"
+      loop: "{{ windows_post_recovery_services }}"
+      register: windows_post_recovery_state
+      changed_when: false
+
+    - name: Publish a non-sensitive recovery health summary
+      ansible.builtin.debug:
+        msg: >-
+          {{ item.item }} is {{ (item.services | first | default({})).get('state', 'not-found') }}
+      loop: "{{ windows_post_recovery_state.results }}"
+      changed_when: false

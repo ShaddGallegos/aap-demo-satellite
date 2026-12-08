@@ -1,0 +1,90 @@
+---
+- name: Execute one approval-gated consecutive RHEL Leapp major upgrade
+  hosts: all
+  gather_facts: true
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    rhel_leapp_execution_approved: false
+    rhel_leapp_reboot_approved: false
+    rhel_leapp_preupgrade_report_reviewed: false
+    rhel_leapp_inhibitors_resolved: false
+    rhel_leapp_answerfile_reviewed: false
+    rhel_leapp_backup_verified: false
+    rhel_leapp_recovery_method: ''
+    rhel_leapp_recovery_evidence_reference: ''
+    rhel_leapp_recovery_restore_tested: false
+    rhel_leapp_rollback_plan_reference: ''
+    rhel_leapp_application_validation_plan_reference: ''
+    rhel_leapp_compliance_baseline_reference: ''
+    rhel_leapp_change_reference: ''
+    rhel_leapp_maintenance_window_id: ''
+    rhel_leapp_target_release: ''
+  tasks:
+    - name: Require independent execution, reboot, and recovery approvals
+      ansible.builtin.assert:
+        that:
+          - rhel_leapp_execution_approved | bool
+          - rhel_leapp_reboot_approved | bool
+          - rhel_leapp_preupgrade_report_reviewed | bool
+          - rhel_leapp_inhibitors_resolved | bool
+          - rhel_leapp_answerfile_reviewed | bool
+          - rhel_leapp_backup_verified | bool
+          - rhel_leapp_recovery_method in ['snapshot', 'backup-restore', 'bare-metal-recovery']
+          - rhel_leapp_recovery_evidence_reference | length > 0
+          - rhel_leapp_recovery_restore_tested | bool
+          - rhel_leapp_rollback_plan_reference | length > 0
+          - rhel_leapp_application_validation_plan_reference | length > 0
+          - rhel_leapp_compliance_baseline_reference | length > 0
+          - rhel_leapp_change_reference | length > 0
+          - rhel_leapp_maintenance_window_id | length > 0
+          - ansible_facts.distribution == 'RedHat'
+          - ansible_facts.distribution_major_version | int >= 7
+          - ansible_facts.distribution_major_version | int <= 9
+          - rhel_leapp_target_release is match('^[0-9]+\\.[0-9]+$')
+          - rhel_leapp_target_release.split('.')[0] | int == (ansible_facts.distribution_major_version | int + 1)
+        fail_msg: >-
+          Refusing the operating-system replacement. Every pre-upgrade, recovery/rollback,
+          application/compliance, change, maintenance, execution, and reboot approval must be
+          explicitly recorded.
+
+    - name: Require the customer-provisioned Leapp package
+      ansible.builtin.command:
+        argv: [rpm, -q, leapp-upgrade]
+      changed_when: false
+
+    - name: Refuse to rerun a staged upgrade without human review
+      ansible.builtin.stat:
+        path: /var/lib/leapp/el{{ rhel_leapp_target_release.split('.')[0] }}userspace
+      register: rhel_leapp_userspace
+
+    - name: Stop when a prior Leapp upgrade is already staged
+      ansible.builtin.assert:
+        that: not rhel_leapp_userspace.stat.exists
+        fail_msg: >-
+          A Leapp userspace for this target already exists. Inspect the prior run and use the
+          documented recovery process; do not blindly rerun an in-place operating-system upgrade.
+
+    - name: Stage the Leapp upgrade for the approved exact target release
+      ansible.builtin.command:
+        argv: [leapp, upgrade, --target, '{{ rhel_leapp_target_release }}']
+      register: rhel_leapp_upgrade
+      changed_when: true
+
+    - name: Reboot into the staged Leapp upgrade
+      ansible.builtin.reboot:
+        reboot_timeout: 3600
+        post_reboot_delay: 30
+
+    - name: Gather post-reboot facts
+      ansible.builtin.setup:
+
+    - name: Confirm the expected target major version
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.distribution == 'RedHat'
+          - ansible_facts.distribution_major_version | int == rhel_leapp_target_release.split('.')[0] | int
+        fail_msg: >-
+          The host returned after reboot without the expected RHEL major release. Stop automated
+          progression and follow the approved rollback or vendor recovery procedure.

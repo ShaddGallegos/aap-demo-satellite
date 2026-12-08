@@ -13,6 +13,10 @@ Validation tests for `aap-demo.sh` command-line interface.
 ./test/test-aap-readiness.sh
 ./test/test-aap-version-selection.sh
 ./test/test-ingress-ca-export.sh
+./test/test-satellite-ca-trust.sh
+./test/test-fleet-satellite.sh
+./test/test-satellite-maintenance.sh
+./test/test-lab-ssh.sh
 ./test/test-macos-ingress-ca-auth.sh
 ./test/test-macos-ingress-ca-trust-state.sh
 ./test/test-fix-ssl-command.sh
@@ -33,6 +37,12 @@ KUBECONFIG="$HOME/.aap-demo/kubeconfig.microshift" ./test/test-keycloak-live.sh
 
 `run-unit-tests.sh` applies a per-test timeout (default 120 seconds) so a single
 hanging test cannot stall the whole suite; override it with `AAP_DEMO_TEST_TIMEOUT`.
+It supplies `/dev/null` as every test's stdin, so a caller terminal cannot trigger
+an interactive prompt. It also isolates HOME, XDG paths, aap-demo state, and
+kubeconfig, and places deny-by-default guards in `PATH` for cluster, VM, network,
+provider, firewall, and remote-access commands. A test that needs an offline parser
+operation must declare a narrow temporary wrapper rather than reaching the host tool
+directly.
 
 The cold-state regression test uses `jq`, `qemu-img`, `rsync` and `xmllint` on
 small temporary disk images; it does not stop or restore a real VM. CI installs
@@ -95,6 +105,8 @@ Tests validate:
    Deployment readiness diagnostics
 8. **Fault injection** — CRC start/stop failures, CoreDNS restoration failure,
    malformed Kubernetes JSON and quantities, and rollout failures return nonzero
+9. **VM inventory** — empty MicroShift version fields on SNO preserve CPU, memory
+   and disk metrics, including the dashboard's VM free-space value
 
 ### Live Idempotency
 

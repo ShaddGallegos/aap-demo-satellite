@@ -6,6 +6,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 # shellcheck source=../includes/galaxy-auth.sh
 source "${REPO_ROOT}/includes/galaxy-auth.sh"
+# shellcheck source=../includes/reports.sh
+source "${REPO_ROOT}/includes/reports.sh"
 
 ACTION="${1:-status}"
 UNIT_NAME="aap-demo-token-keepalive"
@@ -23,17 +25,11 @@ log_result() {
 
 notify_invalid() {
   local message="$1"
-  case "$(uname -s)" in
-    Linux)
-      command -v notify-send >/dev/null 2>&1 &&
-        notify-send --urgency=critical "aap-demo offline token needs renewal" "$message" || true
-      ;;
-    Darwin)
-      command -v osascript >/dev/null 2>&1 &&
-        osascript -e "display notification \"${message//\"/\\\"}\" with title \"aap-demo offline token needs renewal\" sound name \"Basso\"" \
-          >/dev/null 2>&1 || true
-      ;;
-  esac
+  if _reports_capture_notification "AAP Demo credential renewal required" "$message" >/dev/null; then
+    log_result 1 "Credential-renewal notification routed to Local Capture Mailbox"
+  else
+    log_result 2 "Credential-renewal notification could not be captured locally"
+  fi
 }
 
 check_token() {
@@ -101,7 +97,10 @@ read_crontab() {
 
 cron_quote() {
   case "$1" in
-    *$'\n'* | *$'\r'*) _err "Cron paths and settings must not contain newlines"; return 1 ;;
+    *$'\n'* | *$'\r'*)
+      _err "Cron paths and settings must not contain newlines"
+      return 1
+      ;;
   esac
   printf "'%s'" "${1//\'/\'\\\'\'}"
 }
@@ -225,7 +224,10 @@ status_keepalive() {
       launchctl print "gui/$(id -u)/${MAC_LABEL}"
       [ ! -f "$LOG_FILE" ] || tail -n 5 "$LOG_FILE"
       ;;
-    *) printf 'Unsupported platform\n' >&2; return 1 ;;
+    *)
+      printf 'Unsupported platform\n' >&2
+      return 1
+      ;;
   esac
 }
 
@@ -245,7 +247,10 @@ disable_keepalive() {
       launchctl bootout "gui/$(id -u)/${MAC_LABEL}" >/dev/null 2>&1 || true
       rm -f "$MAC_PLIST"
       ;;
-    *) printf 'Unsupported platform\n' >&2; return 1 ;;
+    *)
+      printf 'Unsupported platform\n' >&2
+      return 1
+      ;;
   esac
   echo "✓ aap-demo token keepalive disabled"
 }
@@ -257,7 +262,10 @@ case "$ACTION" in
       "$AAP_DEMO_ANSIBLE_VAULT" "$AAP_DEMO_VAULT_PYTHON"; do
       case "$path" in
         /*) ;;
-        *) _err "Cron requires absolute Vault, password-file, and tool paths"; exit 1 ;;
+        *)
+          _err "Cron requires absolute Vault, password-file, and tool paths"
+          exit 1
+          ;;
       esac
     done
     command -v crontab >/dev/null 2>&1 || {
@@ -277,7 +285,10 @@ case "$ACTION" in
     case "$(uname -s)" in
       Linux) install_linux ;;
       Darwin) install_macos ;;
-      *) echo "ERROR: Token keepalive supports Linux and macOS" >&2; exit 1 ;;
+      *)
+        echo "ERROR: Token keepalive supports Linux and macOS" >&2
+        exit 1
+        ;;
     esac
     echo "✓ aap-demo token keepalive enabled"
     ;;

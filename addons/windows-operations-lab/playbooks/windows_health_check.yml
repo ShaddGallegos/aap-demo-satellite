@@ -1,0 +1,25 @@
+---
+- name: Read-only Windows operations health check
+  hosts: windows
+  gather_facts: false
+  vars:
+    windows_health_services:
+      - W3SVC
+      - WinRM
+  tasks:
+    - name: Gather Windows facts without changing the target
+      ansible.windows.setup:
+
+    - name: Read service health
+      ansible.windows.win_service_info:
+        name: "{{ item }}"
+      loop: "{{ windows_health_services }}"
+      register: windows_service_health
+      changed_when: false
+
+    - name: Summarize service health without exposing credential data
+      ansible.builtin.debug:
+        msg: >-
+          {{ item.item }} is {{ (item.services | first | default({})).get('state', 'not-found') }}
+      loop: "{{ windows_service_health.results }}"
+      changed_when: false

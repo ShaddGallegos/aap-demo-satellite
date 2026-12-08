@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 from aap_demo.cluster import runtime as runtime_mod
 from aap_demo.cluster import status as status_mod
 from aap_demo.core import output
 from aap_demo.core.context import AppContext
+from aap_demo.core.errors import UsageError
 from aap_demo.core.output import is_structured
 from aap_demo.diagnostics import checks as diagnose_checks
 from aap_demo.diagnostics import crc_host as diagnose_crc_host
@@ -22,6 +24,13 @@ def status(ctx: AppContext, args: argparse.Namespace) -> int:
     That is deliberately not ported. The ``git fetch``-and-prompt mechanism is
     meant to be replaced by a release-manifest check, not carried over.
     """
+    del args
+    if ctx.show_secrets:
+        if is_structured(ctx.output):
+            raise UsageError("--show-secrets cannot be used with structured output")
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            raise UsageError("--show-secrets requires an interactive terminal")
+
     report = status_mod.gather(ctx)
     if not is_structured(ctx.output):
         # status_mod.render_text writes through the console directly, since it

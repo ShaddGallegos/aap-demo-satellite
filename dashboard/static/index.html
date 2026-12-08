@@ -3,18 +3,25 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="color-scheme" content="dark">
+    <meta name="color-scheme" content="light">
     <title>aap-demo Dashboard</title>
     <link rel="stylesheet" href="/app.css">
+    <link rel="stylesheet" href="/design-tokens.css">
   </head>
   <body>
     <div class="shell">
       <header class="topbar">
-        <div>
-          <p class="eyebrow">LOCAL DEVELOPMENT CONTROL PLANE</p>
-          <h1>Ansible Automation Platform - MicroShift Demo</h1>
+        <div class="topbar-identity">
+          <p class="brand-product">AAP Demo</p>
+          <h1>Local management console</h1>
+          <p class="topbar-context">Red Hat Ansible Automation Platform learning environment</p>
         </div>
         <div class="topbar-actions">
+          <div class="role-switcher" role="group" aria-label="Dashboard focus">
+            <button class="role-button active" type="button" data-role="operator" aria-pressed="true">Operator</button>
+            <button class="role-button" type="button" data-role="learner" aria-pressed="false">Learner</button>
+            <button class="role-button" type="button" data-role="observer" aria-pressed="false">Observe</button>
+          </div>
           <span id="last-updated" class="muted">Loading...</span>
           <button id="refresh-button" class="button secondary" type="button">Refresh</button>
           <button id="restart-button" class="button secondary compact" type="button"
@@ -25,6 +32,32 @@
       <main>
         <section id="alert" class="alert hidden" aria-live="polite"></section>
 
+        <nav id="view-menu" class="category-filter view-menu" aria-label="Dashboard sections">
+          <button class="filter-button active" type="button" data-view="overview"
+            aria-controls="overview-view" aria-pressed="true">Overview</button>
+          <button class="filter-button" type="button" data-view="platform-plans"
+            aria-controls="platform-plans-view" aria-pressed="false">Platform plans</button>
+          <button class="filter-button" type="button" data-view="demos"
+            aria-controls="demos-view" aria-pressed="false">Demos</button>
+          <button class="filter-button" type="button" data-view="howto"
+            aria-controls="howto-view" aria-pressed="false">How To</button>
+          <button class="filter-button" type="button" data-view="patch-labs"
+            aria-controls="patch-labs-view" aria-pressed="false">Patch Labs</button>
+          <button class="filter-button" type="button" data-view="readiness"
+            aria-controls="readiness-view" aria-pressed="false">Demo readiness</button>
+          <button class="filter-button" type="button" data-view="logs"
+            aria-controls="logs-view" aria-pressed="false">Logs</button>
+          <button class="filter-button" type="button" data-view="addons"
+            aria-controls="addons-view" aria-pressed="false">Add-ons</button>
+          <button class="filter-button" type="button" data-view="capabilities"
+            aria-controls="capabilities-view" aria-pressed="false">Capabilities</button>
+          <button class="filter-button" type="button" data-view="access"
+            aria-controls="access-view" aria-pressed="false">Services and Fleet</button>
+          <button class="filter-button" type="button" data-view="mail"
+            aria-controls="mail-view" aria-pressed="false">Notifications</button>
+        </nav>
+
+        <div id="overview-view" data-view-panel="overview">
         <section class="hero">
           <div>
             <div class="status-line">
@@ -35,15 +68,25 @@
             <p id="cluster-summary" class="muted">Collecting live inventory from aap-demo.</p>
             <p id="environment-os" class="muted">Host OS: checking...</p>
           </div>
-          <div class="hero-mark" aria-hidden="true">A</div>
         </section>
 
         <section id="summary-grid" class="summary-grid" aria-label="Environment summary"></section>
 
+        <section id="role-focus-panel" class="role-focus-panel panel" aria-labelledby="role-focus-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Role-focused landing view</p>
+              <h2 id="role-focus-heading">Operator workspace</h2>
+            </div>
+          </div>
+          <p id="role-focus-message" class="muted"></p>
+          <div id="role-focus-actions" class="role-focus-actions"></div>
+        </section>
+
         <section id="capacity-panel" class="capacity-panel panel" aria-labelledby="capacity-heading">
           <div class="panel-heading">
             <div>
-              <p class="eyebrow">STORAGE PLANNING</p>
+              <p class="eyebrow">Storage planning</p>
               <h2 id="capacity-heading">CRC VM capacity</h2>
             </div>
             <span id="capacity-status" class="pill">Checking</span>
@@ -52,10 +95,87 @@
           <p id="capacity-message" class="capacity-message muted" role="status"></p>
         </section>
 
+        <section id="blueprint-panel" class="capacity-panel panel" aria-labelledby="blueprint-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Platform plans</p>
+              <h2 id="blueprint-heading">Environment blueprints</h2>
+            </div>
+            <span id="blueprint-status" class="pill">Checking</span>
+          </div>
+          <div id="blueprint-grid" class="capacity-grid"></div>
+          <p id="blueprint-message" class="capacity-message muted" role="status"></p>
+          <button id="open-blueprint-builder" class="button secondary" type="button">Build a platform plan</button>
+        </section>
+
+        <section id="security-status-panel" class="capacity-panel panel" aria-labelledby="security-status-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Read-only update review</p>
+              <h2 id="security-status-heading">AAP security update status</h2>
+            </div>
+            <span id="security-status-badge" class="pill disabled">Not checked</span>
+          </div>
+          <div id="security-status-grid" class="capacity-grid"></div>
+          <p id="security-status-message" class="capacity-message muted" role="status">Check the public release summary before deciding whether to update this environment.</p>
+          <div id="security-status-actions" class="security-status-actions">
+            <button id="security-status-refresh" class="button secondary" type="button">Check security status</button>
+          </div>
+        </section>
+
+        <section id="observability-panel" class="capacity-panel panel" aria-labelledby="observability-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Local observability</p>
+              <h2 id="observability-heading">Grafana observability</h2>
+            </div>
+            <span id="observability-status" class="pill disabled">Not configured</span>
+          </div>
+          <div id="observability-grid" class="capacity-grid"></div>
+          <p id="observability-message" class="capacity-message muted" role="status">Install the local Grafana add-on to provide a dedicated observability endpoint.</p>
+          <div id="observability-actions" class="security-status-actions"></div>
+        </section>
+
+        <section id="workflow-panel" class="capacity-panel panel" aria-labelledby="workflow-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Workflow progress</p>
+              <h2 id="workflow-heading">Latest local workflow</h2>
+            </div>
+            <span id="workflow-status" class="pill">None</span>
+          </div>
+          <div id="workflow-grid" class="capacity-grid"></div>
+          <p id="workflow-message" class="capacity-message muted" role="status"></p>
+          <button id="workflow-logs" class="button secondary hidden" type="button">Open failure diagnostics</button>
+        </section>
+
+        <section id="deferred-work-panel" class="capacity-panel panel deferred-work-panel hidden" aria-labelledby="deferred-work-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Explicit recovery</p>
+              <h2 id="deferred-work-heading">Deferred work</h2>
+              <p class="muted">Optional work that did not block the install. Review the reason, then start one targeted retry.</p>
+            </div>
+          </div>
+          <div id="deferred-work-list" class="deferred-work-list" aria-live="polite"></div>
+        </section>
+        </div>
+
+        <section id="platform-plans-view" data-view-panel="platform-plans" class="platform-plans-panel panel" hidden aria-labelledby="platform-plans-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Guided local planning</p>
+              <h2 id="platform-plans-heading">Build an environment blueprint</h2>
+              <p class="muted">Choose a foundation, add optional capabilities, and save a reviewable plan. This never asks for a password, token, key, or pull secret, and it does not start a deployment.</p>
+            </div>
+          </div>
+          <div id="blueprint-builder" aria-live="polite"></div>
+        </section>
+
         <section id="operation-panel" class="operation-panel hidden" aria-live="polite">
           <div class="operation-heading">
             <div>
-              <p class="eyebrow">CURRENT OPERATION</p>
+              <p class="eyebrow">Current operation</p>
               <h3 id="operation-message">Working...</h3>
             </div>
             <div class="operation-actions">
@@ -70,9 +190,79 @@
           </details>
         </section>
 
+        <section id="demos-view" data-view-panel="demos" hidden aria-labelledby="demos-heading">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Demo workspace</p>
+              <h2 id="demos-heading">Choose a demo</h2>
+              <p class="muted">Configure a demo, check integrations, or open its native run and approval controls.</p>
+            </div>
+          </div>
+          <nav id="demo-menu" class="category-filter" aria-label="Demo selection"></nav>
+          <article id="demo-content" class="panel" aria-live="polite"></article>
+        </section>
+
+        <section id="howto-view" data-view-panel="howto" class="howto-panel panel" hidden aria-labelledby="howto-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Guided learning workbooks</p>
+              <h2 id="howto-heading">How To</h2>
+              <p class="muted">Read the workbooks, glossary, and connection maps before launching anything. They explain the demo; they never run a job.</p>
+            </div>
+          </div>
+          <nav id="workbook-menu" class="category-filter" aria-label="Workbook selection"></nav>
+          <article id="workbook-content" class="workbook-content" aria-live="polite"></article>
+        </section>
+
+        <section id="patch-labs-view" data-view-panel="patch-labs" class="howto-panel panel" hidden aria-labelledby="patch-labs-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Opt-in cross-platform patching</p>
+              <h2 id="patch-labs-heading">Platform Patch Labs</h2>
+              <p class="muted">Select a learning plan. Selection is local and informational: it never creates WSUS, a VM, vendor content, a credential, or a target.</p>
+            </div>
+          </div>
+          <nav id="patch-lab-menu" class="category-filter" aria-label="Platform Patch Lab selection"></nav>
+          <article id="patch-lab-content" class="workbook-content" aria-live="polite"></article>
+        </section>
+
+        <section id="readiness-view" data-view-panel="readiness" class="panel" hidden aria-labelledby="readiness-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Non-destructive demo checklist</p>
+              <h2 id="readiness-heading">Demo readiness</h2>
+              <p id="readiness-observation" class="muted">Loading local observation details…</p>
+            </div>
+          </div>
+          <div id="readiness-list" class="namespace-list" aria-live="polite"></div>
+        </section>
+
+        <section id="logs-view" data-view-panel="logs" class="logs-panel panel" hidden aria-labelledby="logs-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Live local diagnostics</p>
+              <h2 id="logs-heading">Logs</h2>
+              <p id="logs-scope" class="muted">Loading redacted local diagnostic evidence…</p>
+            </div>
+            <div class="logs-actions">
+              <span id="logs-live-status" class="logs-live-status" role="status">Live updates every 5 seconds</span>
+              <button id="logs-refresh" class="button secondary" type="button">Refresh now</button>
+              <button id="logs-clear" class="button danger" type="button">Clear dashboard log</button>
+            </div>
+          </div>
+          <div class="logs-toolbar" aria-label="Log filters">
+            <label>Source<select id="logs-source-filter"><option value="all">All sources</option></select></label>
+            <label>Severity<select id="logs-severity-filter"><option value="all">All severities</option><option value="warning">Warning</option><option value="error">Error</option><option value="failure">Failure</option><option value="info">Info</option></select></label>
+            <label>Sort<select id="logs-sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="severity">Severity: failure first</option><option value="source">Source: A to Z</option></select></label>
+          </div>
+          <p id="logs-summary" class="logs-summary" role="status">No log evidence loaded.</p>
+          <div id="logs-list" class="logs-list" aria-live="polite"></div>
+        </section>
+
+        <div id="addons-view" data-view-panel="addons" hidden>
         <section class="section-heading">
           <div>
-            <p class="eyebrow">FEATURE MANAGEMENT</p>
+            <p class="eyebrow">Feature management</p>
             <h2>Add-ons</h2>
             <p class="muted">Enable and disable supported features using the existing aap-demo workflows.</p>
           </div>
@@ -86,13 +276,38 @@
 
         <nav id="category-filter" class="category-filter" aria-label="Add-on categories"></nav>
         <section id="addon-grid" class="addon-grid" aria-live="polite"></section>
+        </div>
 
-        <section class="details-grid">
+        <section id="capabilities-view" data-view-panel="capabilities" class="capabilities-panel panel" hidden aria-labelledby="capabilities-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Automatic feature discovery</p>
+              <h2 id="capabilities-heading">Project capabilities</h2>
+              <p class="muted">Read-only inventory of valid project feature contracts. A capability only receives dashboard controls after it is explicitly reviewed and allow-listed.</p>
+            </div>
+          </div>
+          <div id="capabilities-list" class="capabilities-list" aria-live="polite"></div>
+        </section>
+
+        <section id="access-view" data-view-panel="access" class="details-grid" hidden>
+          <article class="panel service-catalog-panel">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Unified component context</p>
+                <h2>Service catalog</h2>
+                <p class="muted">Choose a service for current health, source node, native console, and linked local evidence.</p>
+              </div>
+            </div>
+            <div id="services-list" class="services-list" aria-live="polite"></div>
+            <section id="service-detail" class="service-detail" aria-live="polite">
+              <p class="empty-state">Choose a service to view its operational context.</p>
+            </section>
+          </article>
           <article class="panel">
             <div class="panel-heading">
               <div>
-                <p class="eyebrow">APPLICATION ACCESS</p>
-                <h2>Routes</h2>
+                <p class="eyebrow">Application access</p>
+                <h2>Services and Fleet</h2>
               </div>
             </div>
             <div id="routes-list" class="routes-list"></div>
@@ -101,17 +316,32 @@
           <article class="panel">
             <div class="panel-heading">
               <div>
-                <p class="eyebrow">WORKLOAD HEALTH</p>
+                <p class="eyebrow">Workload health</p>
                 <h2>Namespaces</h2>
               </div>
             </div>
             <div id="namespace-list" class="namespace-list"></div>
           </article>
         </section>
+
+        <section id="mail-view" data-view-panel="mail" class="mail-panel panel" hidden aria-labelledby="mail-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Local capture mailbox</p>
+              <h2 id="mail-heading">Project notifications</h2>
+              <p class="muted">Local-only inbox for project-generated notices and captured email. No SMTP relay or external delivery is configured.</p>
+            </div>
+          </div>
+          <div class="mail-layout">
+            <div id="mail-list" class="mail-list" aria-label="Captured messages"></div>
+            <article class="mail-message"><h3 id="mail-subject">Select a notification</h3><pre id="mail-content"></pre><div id="mail-actions" class="mail-actions" aria-live="polite"></div></article>
+          </div>
+          <p class="muted">Weekly reports and supported project notices are routed here. Best-practice notices may include a copyable, read-only next command; they never run a repair from the dashboard. Create a report with <code>aap-demo reports send</code>; report-capture preferences apply only to reports and reset with <code>aap-demo reports --reconfigure</code>.</p>
+        </section>
       </main>
 
       <footer>
-        <span>Bound to 127.0.0.1</span>
+        <span>Local demo dashboard · bound to 127.0.0.1</span>
         <span>Secrets are never returned by dashboard status</span>
       </footer>
     </div>

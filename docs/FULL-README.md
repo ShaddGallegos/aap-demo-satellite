@@ -26,15 +26,23 @@ requires default state paths; custom paths are supported by ordinary CLI/addon
 operations. A failed or interrupted remote API operation is not treated as
 success and can be safely retried after connectivity is restored.
 
+For a non-destructive travel pause and restart, follow the
+[shutdown and resume guide](guides/older-command.md#pause-for-travel-without-deleting-data).
+Satellite runs separately from CRC; preserve its NFS exports and verify guest
+shutdown rather than assuming `stop` powers off the entire lab.
+
 ## Quick Start
 
 ### Prerequisites
 
 #### System Requirements
 
-A typical MicroShift and AAP 2.7 environment requires 24GB of RAM, 2 cores, and
+A typical MicroShift and AAP 2.7 environment requires 16GB of RAM, 2 cores, and
 100 GB of storage. We recommend having a total of 32GB RAM available on your system.
-The 24GB default supports AAP plus EAP addons (AO, APME); use `CRC_MEMORY=16384` for 16GB if running AAP alone.
+The 16GB default (`CRC_MEMORY=16384`) runs AAP alone; `create --full-demo`
+raises the VM to 32GB automatically because AAP + AO + Ollama + Fleet + product
+demos do not fit in 16GB (AO's UI pod is OOM-starved at 99% memory requests).
+Override with `CRC_MEMORY=<MiB>`.
 
 #### MacOS
 
@@ -116,12 +124,8 @@ Resource allocation for CRC VM:
   Temp swap size in GB [16]:
   CPUs [8]:
   Memory in GB [16]:
-  Disk size:
-    1) 180 GB (minimum; 100 GB for root/container images)
-    2) 220 GB
-    3) 270 GB
-    4) 320 GB
-  Choice [1]:
+  Disk in GB [120]:
+  Persistent volume storage in GB [70]:
 ```
 
 Host prep for pull secret, libvirt, and CRC setup:
@@ -311,6 +315,21 @@ aap-demo enable mcp-server     # MCP server for AI assistants
 aap-demo disable mcp-server
 ```
 
+## Ansible Lightspeed (local LLM)
+
+The `lightspeed` addon deploys the Ansible Lightspeed intelligent assistant
+into AAP, backed by the local Ollama LLM (`qwen2.5:3b`) instead of a cloud
+model. It requires the `ollama` addon:
+
+```bash
+aap-demo enable ollama       # provides the model endpoint
+aap-demo enable lightspeed   # deploy Lightspeed wired to Ollama
+```
+
+Access the assistant from the AAP console → Lightspeed intelligent assistant.
+See [addons/lightspeed/README.md](../addons/lightspeed/README.md) for
+configuration and the SNO postgres note.
+
 ## Satellite Lab
 
 The `satellite-lab/` folder builds a Satellite 6 demo lab (Satellite VM +
@@ -330,6 +349,11 @@ API returns 401 and the addon stops with guidance. See
 (network setup → VM provision → installer → content → provisioning → bootc →
 integrations → AAP inventory).
 
+**Satellite-only:** `aap-demo create --satellite` creates or reuses the local
+Satellite VM, automatically prepares and imports its manifest, and configures
+Satellite without creating or changing CRC, AAP, Fleet, Product Demos, or
+Lightwell.
+
 **Full demo integration:** `aap-demo create --full-demo --satellite` builds and
 configures the Satellite lab automatically when the Satellite VM does not yet
 exist (via `satellite-lab/build-and-configure.sh`), then installs the Satellite
@@ -342,14 +366,25 @@ SELinux booleans), a VNC graphical console viewable in virt-manager, and a
 hashed root password with the invoking user's SSH key injected for access. The
 Satellite appears in the dashboard Routes list (pending during the build,
 admitted once it serves HTTPS) and as an external `satellite-lab` entry in
-Namespaces.
+Namespaces. The build also trusts the Satellite's Katello CA on the host
+(system ca-trust plus the Chrome/Firefox NSS stores) so the UI and CLI tools
+stop warning about the self-signed certificate, and surfaces the Satellite
+admin credentials in interactive `aap-demo status --show-secrets`.
+
+**Fleet registration:** with the lab built, `aap-demo fleet satellite-register`
+registers running Fleet nodes to the Satellite (content from the local Pulp,
+hosts in the Satellite inventory). See
+[satellite-lab/README.md](../satellite-lab/README.md#registering-fleet-nodes).
 
 ### Common Commands
 
 ```bash
 # Deployment
 aap-demo deploy              # Deploy AAP 2.7
-aap-demo create --full-demo  # Create AAP + Ollama/AO + three RHEL 9 Fleet nodes + dashboard
+aap-demo create --ansible    # AAP + Ollama/AO/EDA + three RHEL 9 Fleet nodes + dashboard
+aap-demo create --satellite  # Creates and configures only the local Satellite lab
+aap-demo create --ansible --satellite  # AAP demo plus Satellite Demo content
+aap-demo create --lightwell  # Adds Satellite, Lightspeed, retained Gitea, and Lightwell
 
 # Cluster management
 aap-demo status              # Show cluster status and routes without secrets
@@ -385,8 +420,9 @@ aap-demo help                # Full command reference
 
 `aap-demo create --full-demo` is a fail-fast demo bootstrap.
 It creates a cluster sized for the included addons, deploys AAP 2.7, configures
-Automation Hub, enables the offline-token keepalive, enables Ollama and
-Automation Orchestrator, then enables Fleet, attaches the AAP subscription, and
+Automation Hub (and waits for both Pulp remote sync tasks), enables the
+offline-token keepalive, enables Ollama, Event-Driven Ansible, and Automation
+Orchestrator, then enables Fleet, attaches the AAP subscription, and
 reconciles three started and registered RHEL 9 nodes. Product Demos is installed
 after licensing succeeds. A final strict `aap-demo wire` runs after all
 components are present, then the dashboard launches. Fleet image download
@@ -409,12 +445,26 @@ page; it is blocked during dashboard add-on operations and does not restart
 CRC, AAP or Fleet. For foreground debugging, use
 `python3 dashboard/server.py --no-open` from the repository root.
 
+The dashboard's **How To** tab is a local, read-only learning aid. Its workbooks
+cover lab readiness, Product Demos, Lightwell, Event-Driven Ansible, Satellite,
+and Infrastructure. Each gives a synopsis, ordered walkthrough, caveats, and
+expected observations. It never launches a job, approves an action, or displays
+credentials; use the native AAP, AO, Gitea, Satellite, or cloud controls for
+those explicit actions.
+
+The dashboard's **Enable guarded EDA demo** action asks you to confirm that the
+external event-source prerequisites are ready. Confirmation supplies
+`PRODUCT_DEMOS_ENABLE_EDA=true` only to that one dashboard operation; it does
+not persist the value or create a broker, cloud resource, credential, event
+source, or rulebook activation.
+
 `maintenance --apply` keeps running containers, images used by workloads,
 namespaces, PVCs, and the optional local image cache. It also vacuums system
 journals older than seven days and reports the VM disk space reclaimed.
 
 `maintenance uninstall --apply` requires typing `UNINSTALL` and removes the CRC
-cluster, Fleet VMs and images, CRC downloads, generated credentials and caches,
+cluster, Fleet VMs and images, the managed Satellite lab VM and its OS disk,
+CRC downloads, generated credentials and caches,
 temporary swap, ingress trust entries, MCP/shell integration, CLI symlink, and
 completions. It also stops the dashboard, removes recovery services and backups,
 and deletes `~/.aap-demo`. The encrypted credential Vault is preserved intact —
@@ -426,6 +476,9 @@ deleted, because other products and projects use them — only the aap-demo
 entries are removed. The source repository, shared command-line tools/packages,
 unrelated Vault keys, and libvirt group membership are preserved. For
 noninteractive use, also set `AAP_DEMO_UNINSTALL_CONFIRM=UNINSTALL`.
+External Satellite servers, additional attached disks, host-side Satellite
+NFS/Pulp content and backups, ISO files, and shared libvirt networks are preserved.
+Satellite cleanup failures stop the uninstall before local state is removed.
 
 Retained passwords and tokens are stored under the `aap_demo` namespace and
 the `ah_offline_token` key in Ansible Vault-encrypted `~/.ansible/conf/env.yml`, using
@@ -482,8 +535,16 @@ See [Fleet inventory and node access](../README.md#fleet-inventory-and-node-acce
 for networking and SSH host-key details.
 
 `aap-demo status --show-secrets` reveals available AAP and addon login
-passwords only in an interactive terminal; redirected output is rejected. The
-Customer Portal token from `https://access.redhat.com/management/api` is stored
+passwords only in an interactive terminal; redirected output is rejected.
+
+The OpenShift console route appears under **Routes** on full OpenShift
+clusters; status and inventory also include the OAuth login route. On CRC,
+**Credentials** includes `kubeadmin` and its password from
+`~/.crc/machines/crc/kubeadmin-password` only when secrets are explicitly
+requested. Normal status and inventory output omit the password; redacted
+reports mask it. MicroShift does not have this OAuth route or login.
+
+The Customer Portal token from `https://access.redhat.com/management/api` is stored
 as `aap_demo.redhat.offline_token`. The distinct Automation Hub token from
 `https://console.redhat.com/ansible/automation-hub/token` is stored as
 `ah_offline_token` (the older `aap_demo.galaxy.offline_token` key remains readable).
@@ -534,9 +595,10 @@ design, storage, OLM, addons, and cross-platform support).
 
 ```bash
 CRC_CPUS=8                   # VM CPU count (default: 8)
-CRC_MEMORY=24576             # VM memory in MiB (default: 24576, use 16384 for AAP-only)
-CRC_DISK=180                 # VM disk; minimum leaves 100 GiB for root/container images
-CRC_PV_SIZE=70               # LVMS PV override; otherwise derived below CRC_DISK
+CRC_MEMORY=16384             # VM memory in MiB (default: 16384; full demo defaults to 32768)
+CRC_DISK=120                 # VM disk size in GiB (default: 120, minimum 31; prompted on create)
+CRC_PV_SIZE=70               # Persistent-volume pool in GiB (default: 70, minimum 15, must be < CRC_DISK; prompted on create)
+NFS_BACKING_STORAGE_SIZE=50Gi # RWX NFS backing PVC (default: 50Gi; must not exceed CRC_PV_SIZE)
 NAMESPACE=aap-operator       # Target namespace
 QUIET=true                   # Suppress disclaimer
 ```
@@ -598,3 +660,7 @@ All tests use grep verification or command mocking to avoid destructive operatio
 ## Contributing
 
 For questions or contributions, open an issue or pull request on GitHub.
+
+## Edit history
+
+- `2026-12-07T18:35:34Z` — Requested by: user — Change: make `aap-demo create --satellite` create and configure only Red Hat Satellite — Synopsis: Distinguished the focused Satellite-only workflow from the explicit AAP full-demo integration.

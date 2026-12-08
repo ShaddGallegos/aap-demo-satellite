@@ -1,8 +1,8 @@
 """Root command group, global options, and dispatch.
 
-``--help`` is framework-generated, but its *content* is a faithful port of the
-bash ``show_help``: the same commands, the same grouping, and
-the same ENVIRONMENT / EXAMPLES / REQUIREMENTS trailer.
+``--help`` is framework-generated. It keeps the bash command set and the
+ENVIRONMENT / EXAMPLES / REQUIREMENTS trailer. Bash ``show_help`` groups
+that command set by task.
 """
 
 from __future__ import annotations
@@ -48,6 +48,7 @@ EXAMPLES:
     aap-demo create                  # Create OpenShift Local cluster
     aap-demo deploy                  # Deploy AAP 2.7
     aap-demo status                  # Show cluster and AAP status
+    aap-demo enable product-demos    # Install Ansible product demos
     aap-demo stop                    # Stop cluster
     aap-demo start                   # Start stopped cluster
     aap-demo ssh                     # SSH into cluster node
@@ -212,7 +213,13 @@ def build_parser(
     add("redeploy", "Clean AAP and redeploy").set_defaults(func=lifecycle.redeploy)
 
     # -- observation --------------------------------------------------------
-    add("status", "Show cluster and AAP status").set_defaults(func=observe.status)
+    p = add("status", "Show cluster and AAP status")
+    p.add_argument(
+        "--show-secrets",
+        action="store_true",
+        help="Reveal credentials only to an interactive terminal",
+    )
+    p.set_defaults(func=observe.status)
     add("watch", "Watch AAP deployment status").set_defaults(func=observe.watch)
 
     add("diagnose", "Check environment health and identify common issues").set_defaults(
@@ -255,7 +262,7 @@ def build_parser(
     _add_config_command(add, sub)
 
     # -- addons -------------------------------------------------------------
-    p = add("enable", "Enable an addon")
+    p = add("enable", "Enable an addon (fleet or product-demos)")
     p.add_argument("addon", nargs="?", help="Addon name; omit to list available addons")
     p.add_argument("addon_args", nargs="*", metavar="ARGS", help="Addon-specific arguments")
     p.add_argument(
@@ -462,6 +469,7 @@ def build_context(
         force=bool(getattr(args, "force", False)),
         assume_yes=bool(getattr(args, "yes", False)),
         verbose=bool(getattr(args, "verbose", False)),
+        show_secrets=bool(getattr(args, "show_secrets", False)),
         kubeconfig_override=(
             Path(args.kubeconfig).expanduser() if getattr(args, "kubeconfig", None) else None
         ),
@@ -556,7 +564,7 @@ def _fleet_destroy(ctx: AppContext, args: argparse.Namespace) -> int:
 
 def _preflight(ctx: AppContext, command: str, args: argparse.Namespace) -> None:
     """Bash's pre-dispatch ``setup_kubeconfig`` + ``verify_cluster_type``."""
-    if _fleet_needs_cluster(command, args):
+    if _addon_needs_cluster(command, args):
         preflight.setup_kubeconfig(ctx)
         preflight.warn_cluster_state(ctx)
         return
@@ -569,12 +577,17 @@ def _preflight(ctx: AppContext, command: str, args: argparse.Namespace) -> None:
     preflight.warn_cluster_state(ctx)
 
 
-def _fleet_needs_cluster(command: str, args: argparse.Namespace) -> bool:
-    """Kubeconfig preflight for fleet only. ``enable portal`` stays an addon error."""
+def _addon_needs_cluster(command: str, args: argparse.Namespace) -> bool:
+    """Kubeconfig preflight for addons this command can install.
+
+    ``enable portal`` stays an addon error and does not touch the cluster.
+    """
+    from aap_demo.addons import needs_cluster
+
     if command == "fleet":
         return True
-    if command in {"enable", "disable"} and getattr(args, "addon", None) == "fleet":
-        return True
+    if command in {"enable", "disable"}:
+        return needs_cluster(getattr(args, "addon", None))
     return False
 
 

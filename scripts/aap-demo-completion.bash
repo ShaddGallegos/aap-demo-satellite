@@ -21,9 +21,9 @@ _aap_demo() {
   command="${COMP_WORDS[1]:-}"
   subcommand="${COMP_WORDS[2]:-}"
 
-  commands="create deploy deploy-all status system-info dashboard watch clean maintenance credentials destroy start restart stop service repair trust-ca setup ssh kubeconfig enable disable fleet keycloak wire idle preflight diagnose must-gather config redeploy redeploy-all redhat-status rh-status update v2 version help"
-  addons="fleet mcp-server ao ao-pr-testing ollama setup-pah portal portal-operator apme-eap keycloak product-demos product-demo-satellite opa local-cache satellite-manifest"
-  global_options="--kubeconfig --context --branch --backend --no-import --json --redact --output --no-open --full-demo --satellite --show-secrets --ai --reset --skip-cache --force --refresh-catalog --purge-data --purge-creds --help --version"
+  commands="create deploy deploy-all status readiness system-info dashboard watch clean maintenance credentials destroy start restart stop service repair trust-ca setup storage ssh kubeconfig enable disable fleet keycloak wire idle preflight capabilities diagnose check-integrations steward reports support-bundle cloud environment patch-lab must-gather config redeploy redeploy-all redhat-status rh-status update v2 version help console gpu"
+  addons="fleet gitea grafana mcp-server ao ao-pr-testing ollama setup-pah portal portal-operator apme-eap keycloak product-demos product-demo-satellite product-demo-infrastructure product-demo-eda rhel-leapp-upgrade pqc-readiness windows-operations-lab windows-winpe-recovery opa local-cache satellite-manifest openshift-delivery openshift-security openshift-quay openshift-acm lightspeed lightwell servicenow-ai-remediation"
+  global_options="--kubeconfig --context --branch --backend --no-import --json --redact --output --no-open --ansible --full-demo --satellite --lightspeed --lightwell --gitea --gittea --grafana --sno --microshift --show-secrets --ai --reset --skip-cache --force --refresh-catalog --purge-data --purge-creds --apply --help --version"
 
   case "$prev" in
     --kubeconfig | --output)
@@ -106,7 +106,7 @@ _aap_demo() {
 
   case "$command" in
     create)
-      _aap_demo_complete_words "--full-demo --no-open"
+      _aap_demo_complete_words "--ansible --full-demo --satellite --lightspeed --lightwell --gitea --gittea --grafana --sno --microshift --no-open"
       ;;
     status)
       _aap_demo_complete_words "--json --show-secrets"
@@ -116,6 +116,33 @@ _aap_demo() {
       ;;
     dashboard)
       _aap_demo_complete_words "--no-open"
+      ;;
+    capabilities)
+      _aap_demo_complete_words "--json"
+      ;;
+    console)
+      _aap_demo_complete_words "--no-open"
+      ;;
+    storage)
+      _aap_demo_complete_words "--disk --pv-size"
+      ;;
+    gpu)
+      _aap_demo_complete_words "status enable disable"
+      ;;
+    reports)
+      _aap_demo_complete_words "generate send --reconfigure"
+      ;;
+    support-bundle)
+      _aap_demo_complete_words "preview create --output"
+      ;;
+    steward)
+      _aap_demo_complete_words "scan report"
+      ;;
+    environment)
+      _aap_demo_complete_words "init plan validate"
+      ;;
+    patch-lab)
+      _aap_demo_complete_words "profile plan prepare"
       ;;
     destroy)
       _aap_demo_complete_words "--reset --skip-cache"

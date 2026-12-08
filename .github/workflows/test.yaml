@@ -1,10 +1,9 @@
 ---
 name: Test
 
+# These tests use isolated fixtures only; live CRC/AAP tests remain excluded.
 on:
   pull_request:
-    branches: [main, master]
-  push:
     branches: [main, master]
   workflow_dispatch:
 
@@ -95,6 +94,12 @@ jobs:
 
       - name: Run all non-live unit tests
         run: ./test/run-unit-tests.sh
+
+      - name: Validate strict non-live addon scenario contracts
+        run: python3 scripts/scenario-harness.py --strict --json --output /tmp/aap-demo-scenario-matrix.json
+
+      - name: Test dashboard routes
+        run: node test/test-dashboard-routes.js
 
       - name: Run plaibook EE CI configuration test
         run: bash ./test/test-plaibook-ee-ci.sh

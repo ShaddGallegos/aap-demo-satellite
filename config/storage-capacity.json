@@ -17,6 +17,21 @@
       "host_gib": 25,
       "description": "Fleet QCOW2 images and node overlays are stored on the host, outside the CRC VM."
     },
+    "gitea": {
+      "vm_gib": 0,
+      "host_gib": 40,
+      "description": "The retained Gitea VM OS disk is thin-provisioned on the host; repository and database growth needs additional host capacity."
+    },
+    "grafana": {
+      "vm_gib": 0,
+      "host_gib": 40,
+      "description": "The retained Grafana VM OS disk is thin-provisioned on the host; Grafana database, dashboards, plugins, and any approved local telemetry cache need additional host capacity."
+    },
+    "lightwell": {
+      "vm_gib": 0,
+      "host_gib": 15,
+      "description": "Lightwell's retained OpenFlake and CI runner data live on the independent Gitea VM/host storage; application-host capacity is accounted by Fleet."
+    },
     "mcp-server": {
       "vm_gib": 3,
       "host_gib": 0,
@@ -57,6 +72,11 @@
       "host_gib": 0,
       "description": "Keycloak OIDC provider and its PostgreSQL database."
     },
+    "lightspeed": {
+      "vm_gib": 2,
+      "host_gib": 0,
+      "description": "Ansible Lightspeed operator, service images, PostgreSQL, and logs; the Ollama model is estimated separately."
+    },
     "local-cache": {
       "vm_gib": 0,
       "host_gib": 40,
@@ -67,10 +87,50 @@
       "host_gib": 0,
       "description": "Demo projects, execution content, and related container image growth."
     },
+    "eda": {
+      "vm_gib": 4,
+      "host_gib": 0,
+      "description": "Event-Driven Ansible service, worker images, and activation capacity; event sources are external."
+    },
     "product-demo-satellite": {
       "vm_gib": 1,
       "host_gib": 0,
       "description": "Configuration and project content; the Satellite server itself is external."
+    },
+    "product-demo-infrastructure": {
+      "vm_gib": 1,
+      "host_gib": 0,
+      "description": "Imported Infrastructure demo project and templates; no external infrastructure is provisioned automatically."
+    },
+    "product-demo-eda": {
+      "vm_gib": 1,
+      "host_gib": 0,
+      "description": "Guarded EDA demo template and project content; Kafka, cloud, and other event sources remain external."
+    },
+    "rhel-leapp-upgrade": {
+      "vm_gib": 0,
+      "host_gib": 0,
+      "description": "Versioned guarded asset pack only. AAP project, execution environment image, Satellite/RHSM content, managed hosts, reports, recovery evidence, and job output remain operator-controlled."
+    },
+    "pqc-readiness": {
+      "vm_gib": 0,
+      "host_gib": 0,
+      "description": "Versioned read-only PQC readiness asset pack only. AAP project, execution environment image, Satellite inventory/content, managed hosts, reports, protocol tests, and any remediation remain operator-controlled."
+    },
+    "windows-operations-lab": {
+      "vm_gib": 0,
+      "host_gib": 0,
+      "description": "Versioned local asset pack only. AAP project, execution environment image, Windows hosts, update content, and job output remain operator-controlled."
+    },
+    "windows-winpe-recovery": {
+      "vm_gib": 0,
+      "host_gib": 0,
+      "description": "Versioned local preflight and runbook only. WinPE media, provider storage, VM changes, and recovery evidence remain operator-controlled."
+    },
+    "servicenow-ai-remediation": {
+      "vm_gib": 1,
+      "host_gib": 0,
+      "description": "Configuration and versioned demonstration assets only; the customer ServiceNow instance, decision environment image, event bridge, and Fleet target are external or separately accounted dependencies."
     },
     "opa": {
       "vm_gib": 2,
@@ -86,6 +146,26 @@
       "vm_gib": 0,
       "host_gib": 1,
       "description": "Satellite subscription manifest and lab metadata on the host; the Satellite VM itself is provisioned separately by satellite-lab."
+    },
+    "openshift-delivery": {
+      "vm_gib": 14,
+      "host_gib": 0,
+      "description": "OpenShift GitOps and Pipelines operators, their controllers, images, and logs. Customer workloads and source repositories are not included."
+    },
+    "openshift-security": {
+      "vm_gib": 4,
+      "host_gib": 0,
+      "description": "RHACS Operator images and logs only. RHACS Central, SecuredCluster services, database storage, scan data, and customer telemetry are deliberately not included."
+    },
+    "openshift-quay": {
+      "vm_gib": 4,
+      "host_gib": 0,
+      "description": "Red Hat Quay Operator images and logs only. A QuayRegistry, registry storage, database, scanning data, image content, and customer credentials are deliberately not included."
+    },
+    "openshift-acm": {
+      "vm_gib": 6,
+      "host_gib": 0,
+      "description": "ACM Operator images and logs only. A MultiClusterHub, multicluster engine, managed clusters, observability, policy data, and customer credentials are deliberately not included."
     }
   }
 }

@@ -1,10 +1,9 @@
 """``cluster/status.py``: ``aap-demo status`` data gathering.
 
-``version_mod.version_info``/``remote_url`` are monkeypatched to a canned
-value throughout — they have their own git-plumbing behavior (untested here
-by design; that belongs to whatever exercises ``core/version.py`` directly)
-and coupling every status test to whether this checkout has a ``.git`` would
-test the wrong thing.
+``version_mod.version_info`` is monkeypatched to a canned value throughout —
+its git-plumbing behavior belongs to tests of ``core/version.py`` directly,
+and coupling status tests to whether this checkout has a ``.git`` would test
+the wrong thing.
 """
 
 from __future__ import annotations
@@ -34,7 +33,6 @@ FAKE_VERSION = VersionInfo(
 @pytest.fixture(autouse=True)
 def _stub_version(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(status_mod.version_mod, "version_info", lambda runner: FAKE_VERSION)
-    monkeypatch.setattr(status_mod.version_mod, "remote_url", lambda runner: "unknown")
 
 
 def test_gather_reports_not_created_without_further_probing(
@@ -143,7 +141,7 @@ def _register_running_cluster(fake_runner: FakeRunner) -> None:
     )
 
 
-def test_gather_running_cluster_full_report(
+def test_gather_running_cluster_hides_credentials_by_default(
     app_ctx: AppContext, fake_runner: FakeRunner, tmp_path: Path
 ) -> None:
     _register_running_cluster(fake_runner)
@@ -168,14 +166,28 @@ def test_gather_running_cluster_full_report(
     assert ns.aap_name == "myaap"
     assert ns.aap_status == "healthy"
 
-    assert len(report.credentials) == 1
-    assert report.credentials[0] == status_mod.CredentialInfo(
-        namespace="aap", username="admin", password="secret"
-    )
+    assert report.credentials == []
+    assert report.credentials_revealed is False
+    assert not fake_runner.called("jsonpath={.data.password}")
 
     addon_names = {a.name: a.enabled for a in report.addons}
     assert addon_names["ao"] is False
     assert set(addon_names) == set(status_mod.AVAILABLE_ADDONS)
+
+
+def test_gather_reveals_credentials_only_after_explicit_opt_in(
+    app_ctx: AppContext, fake_runner: FakeRunner, tmp_path: Path
+) -> None:
+    _register_running_cluster(fake_runner)
+    app_ctx.env = {"HOME": str(tmp_path)}
+    app_ctx.show_secrets = True
+
+    report = status_mod.gather(app_ctx)
+
+    assert report.credentials_revealed is True
+    assert report.credentials == [
+        status_mod.CredentialInfo(namespace="aap", username="admin", password="secret")
+    ]
 
 
 def test_gather_picks_up_vm_stats_when_ssh_key_present(
@@ -222,6 +234,7 @@ def test_gather_falls_back_to_ao_namespace_when_not_in_config(
     app_ctx: AppContext, fake_runner: FakeRunner, tmp_path: Path
 ) -> None:
     app_ctx.env = {"HOME": str(tmp_path)}
+    app_ctx.show_secrets = True
     fake_runner.ok("crc status -o json", stdout='{"crcStatus": "Running"}')
     fake_runner.ok("kubectl get ns --no-headers -o custom-columns=:metadata.name", stdout="")
     fake_runner.ok(["kubectl", "get", "route", "-A", "--no-headers"], stdout="")
@@ -288,6 +301,19 @@ def test_render_text_not_created_shows_create_hint(app_ctx: AppContext) -> None:
     assert "aap-demo create" in app_ctx.console.stdout
 
 
+def test_render_text_hides_credentials_without_explicit_opt_in(app_ctx: AppContext) -> None:
+    report = status_mod.StatusReport(tool_version="1.0.0 (abc)", built="today")
+    report.cluster_state = status_mod.infra_crc.STATE_RUNNING
+    report.credentials = [
+        status_mod.CredentialInfo(namespace="aap", username="admin", password="secret")
+    ]
+
+    status_mod.render_text(app_ctx.console, report)
+
+    assert "Credentials: hidden" in app_ctx.console.stdout
+    assert "admin / secret" not in app_ctx.console.stdout
+
+
 def test_render_text_running_lists_namespaces_and_credentials(app_ctx: AppContext) -> None:
     report = status_mod.StatusReport(tool_version="1.0.0 (abc)", built="today")
     report.cluster_state = status_mod.infra_crc.STATE_RUNNING
@@ -301,6 +327,7 @@ def test_render_text_running_lists_namespaces_and_credentials(app_ctx: AppContex
     report.credentials = [
         status_mod.CredentialInfo(namespace="aap", username="admin", password="secret")
     ]
+    report.credentials_revealed = True
     report.addons = [status_mod.AddonStatus(name="portal", enabled=True)]
 
     report.cluster_version = "4.21.0"
@@ -318,6 +345,13 @@ def test_render_text_running_lists_namespaces_and_credentials(app_ctx: AppContex
     assert "admin / secret" in out
     assert "portal" in out
     assert "enabled" in out
+
+
+def test_status_serialization_omits_checkout_remotes_and_credentials() -> None:
+    report = status_mod.StatusReport(tool_version="1.0.0 (abc)", built="today")
+
+    assert "remote" not in report.as_dict()
+    assert "credentials" not in report.as_dict()
 
 
 def test_render_text_names_an_openshift_preset_cluster(app_ctx: AppContext) -> None:

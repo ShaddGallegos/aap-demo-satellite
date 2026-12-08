@@ -1,0 +1,35 @@
+---
+- name: Recover an allow-listed Windows service after approval
+  hosts: windows
+  gather_facts: false
+  vars:
+    windows_change_approved: false
+    windows_maintenance_window_id: ''
+    windows_allowed_service: W3SVC
+  tasks:
+    - name: Require an approved, allow-listed recovery request
+      ansible.builtin.assert:
+        that:
+          - windows_change_approved | bool
+          - windows_maintenance_window_id | length > 0
+          - windows_allowed_service in ['W3SVC', 'WinRM']
+        fail_msg: >-
+          Service recovery needs explicit approval, a maintenance-window ID,
+          and an allow-listed service name.
+
+    - name: Start the approved Windows service
+      ansible.windows.win_service:
+        name: "{{ windows_allowed_service }}"
+        state: started
+
+    - name: Verify the approved Windows service is running
+      ansible.windows.win_service_info:
+        name: "{{ windows_allowed_service }}"
+      register: windows_service_recovery_state
+      changed_when: false
+
+    - name: Stop if the approved service did not reach running state
+      ansible.builtin.assert:
+        that:
+          - (windows_service_recovery_state.services | first).state == 'running'
+        fail_msg: "{{ windows_allowed_service }} did not reach running state."

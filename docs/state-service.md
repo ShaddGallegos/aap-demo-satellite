@@ -321,3 +321,25 @@ been validated from the Linux development host.** Before relying on recovery,
 create a test value inside a disposable demo, checkpoint, restart/login and
 verify that value, application readiness, credentials, addons and storage.
 Do not treat a successful install or checksum test alone as recoverability.
+
+## Full-demo recovery boundary
+
+`aap-demo create --full-demo` attempts the same service installation after the
+core demo is ready. If the service cannot validate, the completed AAP, Satellite,
+and demo environment remains available. The workflow records a
+`boot-recovery-deferred` warning and sends a Local Capture Mailbox notification
+with the safe retry command:
+
+```bash
+aap-demo service install
+```
+
+The service's root-owned recovery process holds the lifecycle lock while it
+calls its own trusted local `aap-demo start` child. That child is marked as an
+internal service action so it does not mistake the parent lock for a competing
+user operation. Other lifecycle commands remain blocked until recovery exits.
+
+## Edit history
+
+- `2026-12-07T23:26:35Z` — Requested by: user — Change: prevent boot recovery from blocking a
+  completed full-demo — Synopsis: Documented deferred recovery, notification, retry, and lock handoff behavior.

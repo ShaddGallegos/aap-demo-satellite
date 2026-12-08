@@ -1,0 +1,35 @@
+---
+- name: Run a reviewed Leapp remediation adapter from the owned project
+  hosts: all
+  gather_facts: true
+  become: true
+  serial: 1
+  vars:
+    rhel_leapp_remediation_approved: false
+    rhel_leapp_change_reference: ''
+    rhel_leapp_maintenance_window_id: ''
+    rhel_leapp_remediation_adapter: ''
+  tasks:
+    - name: Require approved source-controlled remediation selection
+      ansible.builtin.assert:
+        that:
+          - rhel_leapp_remediation_approved | bool
+          - rhel_leapp_change_reference | length > 0
+          - rhel_leapp_maintenance_window_id | length > 0
+          - rhel_leapp_remediation_adapter in ['subscription-manager-refresh']
+        fail_msg: >-
+          Select an approved adapter from the reviewed project catalog. Do not pass arbitrary
+          commands, role names, agent settings, or middleware configuration in a survey.
+
+    - name: Run the selected source-controlled remediation adapter
+      ansible.builtin.include_tasks:
+        file: "adapters/{{ rhel_leapp_remediation_adapter }}.yml"
+
+    - name: Publish adapter completion without host-specific output
+      ansible.builtin.set_stats:
+        per_host: false
+        data:
+          rhel_leapp_remediation:
+            adapter: "{{ rhel_leapp_remediation_adapter }}"
+            change_reference: "{{ rhel_leapp_change_reference }}"
+            status: completed

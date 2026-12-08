@@ -7,7 +7,8 @@
 # Environment variables:
 #   PRODUCT_DEMOS_DOMAINS - Space-separated domain list (default: five domains, no satellite)
 #   PRODUCT_DEMOS_REPO    - Git repository URL
-#   PRODUCT_DEMOS_BRANCH  - Git branch to use
+#   PRODUCT_DEMOS_REF     - Immutable Git revision to use (default: tested APD commit)
+#   PRODUCT_DEMOS_BRANCH  - Legacy alias for PRODUCT_DEMOS_REF
 #
 # Usage:
 #   ./deploy.sh          # Deploy base + all domain demos
@@ -23,7 +24,8 @@ NAMESPACE="${NAMESPACE:-aap-operator}"
 ACTION="${1:-deploy}"
 
 PRODUCT_DEMOS_REPO="${PRODUCT_DEMOS_REPO:-https://github.com/ansible/product-demos}"
-PRODUCT_DEMOS_BRANCH="${PRODUCT_DEMOS_BRANCH:-main}"
+PRODUCT_DEMOS_REF="${PRODUCT_DEMOS_REF:-${PRODUCT_DEMOS_BRANCH:-90dea07d34d9bf5bf59acd7b6927ab576c0cddf4}}"
+PRODUCT_DEMOS_BRANCH="$PRODUCT_DEMOS_REF"
 PRODUCT_DEMOS_EE_NAME="${PRODUCT_DEMOS_EE_NAME:-Product Demos EE}"
 PRODUCT_DEMOS_DOMAINS="${PRODUCT_DEMOS_DOMAINS:-linux windows network cloud openshift}"
 
@@ -74,7 +76,8 @@ if ! command -v jq &>/dev/null; then
 fi
 
 apd_init_aap_connection || exit 1
-apd_resolve_domain_install_ids "$PRODUCT_DEMOS_EE_NAME" || exit 1
+echo "Resolving Product Demos base resources..."
+apd_wait_for_domain_install_ids "$PRODUCT_DEMOS_EE_NAME" || exit 1
 
 echo "Creating per-domain install job templates..."
 FAILED_DOMAINS=()
@@ -87,6 +90,11 @@ done
 
 echo ""
 if [ ${#FAILED_DOMAINS[@]} -gt 0 ]; then
+  # The base and the other domains are installed. The new command reads this
+  # file to record them; the exit code stays 1 like every other failure.
+  if [ -n "${AAP_DEMO_RESULT_FILE:-}" ]; then
+    printf 'partial %s\n' "${FAILED_DOMAINS[*]}" >"$AAP_DEMO_RESULT_FILE"
+  fi
   echo "❌ ERROR: Some domains failed to install: ${FAILED_DOMAINS[*]}"
   echo ""
   echo "Re-run a failed domain from Templates in the Default organization:"

@@ -4,7 +4,7 @@ Thanks for helping. This page is how to set up the project, check your change,
 commit it, and open a pull request.
 
 The current command is developed on `main`. The published package on that
-branch is version `2.0.0rc1`. Open pull requests against `main`.
+branch is version `2.0.0rc2`. Open pull requests against `main`.
 
 ## Set up
 
@@ -22,7 +22,7 @@ python -m pip install -e ".[dev]"
 On Windows, activate the virtual environment with `.venv\Scripts\activate`.
 
 That install uses the code in your checkout, and it includes pytest and Ruff.
-After it finishes, `aap-demo version` should print `2.0.0rc1`.
+After it finishes, `aap-demo version` should print `2.0.0rc2`.
 
 Optional: install the git hooks so formatting and commit-message checks run
 when you commit.
@@ -38,7 +38,8 @@ tools is in [Linting](docs/LINTING.md).
 
 ## Test
 
-For a Python change, run the same checks the pull request workflow runs:
+For a Python change, run the same checks available in the manually started
+Python test workflow:
 
 ```bash
 python -m pytest tests/unit -q
@@ -47,8 +48,13 @@ python -m ruff format --check src tests
 python -m aap_demo --help
 ```
 
-The usual pytest run is the unit tests. Tests marked `integration` need a real
-cluster, and the pull request workflow leaves them out.
+For a complete non-destructive gate, run `make verify`. If a required tool is
+missing, the gate names it and links to the local setup instructions instead of
+continuing with a partial result. Run
+`make verify-ansible` separately in an environment that has the required
+vendor collections. Tests marked `integration` need a real cluster and are
+excluded from the pull-request workflows. Publishing, host-trust tests,
+badges, and CodeQL stay manually started from the repository's **Actions** tab.
 
 For a documentation change, lint the Markdown files you edited:
 
@@ -95,5 +101,22 @@ you saw. A docs-only change can list markdownlint. Save a full cluster
 lifecycle test for a machine you can throw away.
 
 The hooks refuse a commit made directly on `main` or `master`. Use a branch.
+
+## Release
+
+A release is one pull request that changes `__version__` in
+`src/aap_demo/__init__.py`. Only 2.0.0 pre-releases are allowed: `2.0.0.devN`,
+`2.0.0aN`, `2.0.0bN`, or `2.0.0rcN`. When it merges, the Publish to PyPI
+workflow (`.github/workflows/pypi-publish.yaml`) does the rest:
+
+1. It checks the version and skips the upload if PyPI already has it.
+2. It builds the wheel and sdist and uploads them to PyPI.
+3. It tags the commit that set the version as `v<version>` and creates a GitHub
+   prerelease with the files PyPI serves, checked against PyPI's sha256.
+
+PyPI keeps each version forever, so a merged version bump cannot be taken back.
+If a version is on PyPI but has no GitHub release, run the workflow by hand on
+`main` (Actions, Publish to PyPI, Run workflow). It skips the upload and only
+creates the release. A version that already has a release is left alone.
 
 Questions are welcome as a GitHub issue.

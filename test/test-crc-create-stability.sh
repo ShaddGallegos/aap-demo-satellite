@@ -61,6 +61,15 @@ unset SCRIPT_DIR
 # shellcheck source=../includes/crc-create.sh
 source "${REPO_ROOT}/includes/crc-create.sh"
 
+create_source=$(<"${REPO_ROOT}/includes/crc-create.sh")
+if ! grep -Fq 'status_json=$(_crc_status_json' <<<"$create_source" \
+  || ! grep -Fq '_crc_kubectl_nodes_ready' <<<"$create_source" \
+  || ! grep -Fq 'timeout 7s kubectl get nodes --request-timeout=5s' <<<"$create_source" \
+  || ! grep -Fq 'CRC_STATUS_JSON=$(_crc_status_json' <<<"$create_source"; then
+  echo "✗ CRC create health checks must bound CRC and Kubernetes status reads" >&2
+  exit 1
+fi
+
 _wait_for_crc_stable 2
 
 [ "$(cat "$CRC_STATUS_COUNT_FILE")" -ge 3 ]

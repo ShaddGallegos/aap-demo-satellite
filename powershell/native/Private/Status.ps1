@@ -157,6 +157,9 @@ USAGE:
     aap-demo <command> [options]
 
 CLUSTER:
+    create          Create OpenShift Local cluster
+    storage [DISK] [PV]
+                    Show or change the VM disk and persistent-volume size
     start           Start cluster, resume idle AAP, wait for core + addon readiness
                     (grows the CRC disk by 20% when guest /var is >= 90% used)
     stop            Stop cluster (managed: also saves a cold checkpoint)

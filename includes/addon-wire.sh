@@ -462,8 +462,8 @@ wire_ao_login_token() {
     return 1
   fi
 
-  login_json=$(jq -n --arg user admin --arg pass "$pass" \
-    '{username: $user, password: $pass}')
+  login_json=$(jq -n --arg user admin --rawfile pass /dev/fd/3 \
+    '{username: $user, password: $pass}' 3< <(printf '%s' "$pass")) || return 1
 
   curl -sk -X POST "${api_base}/auth/login" \
     -H "Content-Type: application/json" \
@@ -825,6 +825,35 @@ wire_ao_ensure_integration() {
   printf '%s' "$integration_id"
 }
 
+wire_apd_satellite() {
+  # Only the local-lab profile opts into automatic Fleet registration.
+  # shellcheck source=../addons/product-demos-base/lib.sh
+  source "${REPO_ROOT}/addons/product-demos-base/lib.sh"
+  apd_addon_enabled product-demo-satellite || return 0
+  apd_init_aap_connection || return 1
+  # shellcheck source=../addons/product-demo-satellite/lib.sh
+  source "${REPO_ROOT}/addons/product-demo-satellite/lib.sh"
+  apd_satellite_is_lab || return 0
+  # Resolve both project homes before inspecting the template.  The APD import
+  # owns the original template, while the completed lab deliberately moves its
+  # setup template to the APD overlay project so the local overlay remains
+  # available after an SCM sync.
+  apd_resolve_domain_install_ids || return 1
+  apd_stage_satellite_lab_playbooks || return 1
+  local template
+  template=$(apd_satellite_template "SETUP | Satellite" "$APD_SATELLITE_OVERLAY_PROJECT_ID" "$APD_SATELLITE_PROJECT_ID") || return 1
+  case "$(jq -r '.playbook' <<<"$template")" in
+    setup-satellite-lab.yml | addons/product-demo-satellite/playbooks/setup-satellite-lab.yml) ;;
+    *) return 0 ;;
+  esac
+  wire_log "Reconciling Satellite lab credentials, Fleet registration and inventory..."
+  apd_discover_satellite_lab || return 1
+  apd_wire_satellite_credentials || return 1
+  apd_configure_satellite_lab_templates || return 1
+  apd_register_satellite_lab_fleet || return 1
+  apd_sync_satellite_lab_inventory
+}
+
 wire_apd_openshift() {
   if ! wire_apd_installed; then
     return 0
@@ -845,7 +874,7 @@ wire_apd_galaxy_if_present() {
   if ! wire_apd_installed; then
     return 0
   fi
-  if ! aap_demo_vault_get "aap_demo.galaxy.offline_token" >/dev/null 2>&1 \
+  if ! aap_demo_vault_get "ah_offline_token" >/dev/null 2>&1 \
     && [ ! -s "${GALAXY_TOKEN_FILE:-${AAP_DEMO_DIR}/galaxy-token}" ]; then
     return 0
   fi
@@ -1285,10 +1314,12 @@ aap_demo_wire() {
   wire_apd_aap_credential
   wire_apd_galaxy_if_present
   wire_apd_openshift
+  wire_apd_satellite || return 1
   if compgen -G "${AAP_DEMO_DIR:-$HOME/.aap-demo}/fleet/node-*/meta" >/dev/null; then
     wire_log "Reconciling Fleet SSH access and AAP inventory..."
     # shellcheck source=fleet-access.sh
     source "${_WIRE_SCRIPT_DIR}/fleet-access.sh"
+    fleet_reconcile_stack || return 1
     fleet_reconcile_existing_inventory || return 1
   fi
   wire_restore_coredns_route_rewrite || wire_warn "CoreDNS route rewrite skipped"

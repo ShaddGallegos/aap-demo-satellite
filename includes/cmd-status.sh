@@ -11,6 +11,80 @@
 if [ -n "${_AAP_DEMO_CMD_STATUS_LOADED:-}" ]; then return 0; fi
 _AAP_DEMO_CMD_STATUS_LOADED=1
 
+_diagnose_aap_pods() {
+  local pods jobs summary total ready unready completed_jobs='[]'
+  if ! pods=$(kubectl get pods -n "$NAMESPACE" -o json --request-timeout=10s 2>/dev/null); then
+    _check_warn "Unable to inspect AAP pod readiness"
+    return
+  fi
+  if jq -e 'any(.items[]; .status.phase == "Failed" and
+    any(.metadata.ownerReferences[]?; .kind == "Job" and .controller == true))' <<<"$pods" >/dev/null; then
+    if ! jobs=$(kubectl get jobs -n "$NAMESPACE" -o json --request-timeout=10s 2>/dev/null) \
+      || ! completed_jobs=$(jq -ce '[.items[] |
+        select(any(.status.conditions[]?; .type == "Complete" and .status == "True")) |
+        .metadata.uid | select(type == "string" and length > 0)]' <<<"$jobs"); then
+      _check_warn "Unable to inspect AAP migration job completion"
+      return
+    fi
+  fi
+  if ! summary=$(jq -er --argjson completed_jobs "$completed_jobs" '
+      [.items[] | select(.status.phase != "Succeeded") |
+        select((.status.phase == "Failed" and any(.metadata.ownerReferences[]?;
+          .kind == "Job" and .controller == true and
+          (.uid as $uid | $completed_jobs | index($uid) != null))) | not)] as $pods |
+      [($pods | length),
+       ([$pods[] | select(.status.phase == "Running" and
+         any(.status.conditions[]?; .type == "Ready" and .status == "True"))] | length),
+       ([$pods[] | select(.status.phase != "Running" or
+         (any(.status.conditions[]?; .type == "Ready" and .status == "True") | not))
+         | .metadata.name] | join(", "))] | @tsv
+    ' <<<"$pods"); then
+    _check_warn "Unable to inspect AAP pod readiness"
+    return
+  fi
+  IFS=$'\t' read -r total ready unready <<<"$summary"
+  if [ "$total" -eq 0 ]; then
+    _check_warn "No active AAP pods found in $NAMESPACE"
+  elif [ "$ready" -ne "$total" ]; then
+    _check_fail "AAP pods not ready ($ready/$total ready): $unready"
+  else
+    _check_pass "All AAP pods ready ($ready/$total)"
+  fi
+}
+
+_diagnose_hpa_metrics() {
+  local hpas cpu_hpas unknown api metrics
+  echo "Autoscaling:"
+  if ! hpas=$(kubectl get hpa -A -o json --request-timeout=10s 2>/dev/null) \
+    || ! cpu_hpas=$(jq -er '[.items[] | select(any(.spec.metrics[]?;
+      .type == "Resource" and .resource.name == "cpu")) |
+      "\(.metadata.namespace)/\(.metadata.name)"] | join(", ")' <<<"$hpas"); then
+    _check_warn "Unable to inspect horizontal pod autoscalers"
+  elif [ -z "$cpu_hpas" ]; then
+    _check_info "No CPU-based horizontal pod autoscalers found"
+  elif ! api=$(kubectl get apiservice v1beta1.metrics.k8s.io -o json --request-timeout=10s 2>/dev/null); then
+    _check_warn "CPU metrics API unavailable; autoscaling cannot use CPU metrics: $cpu_hpas"
+  elif ! jq -e 'any(.status.conditions[]?; .type == "Available" and .status == "True")' <<<"$api" >/dev/null; then
+    _check_warn "CPU metrics API is not available: $cpu_hpas"
+  elif ! metrics=$(kubectl get --raw /apis/metrics.k8s.io/v1beta1/pods --request-timeout=10s 2>/dev/null) \
+    || ! jq -e '.items | type == "array"' <<<"$metrics" >/dev/null; then
+    _check_warn "CPU metrics API cannot return pod metrics: $cpu_hpas"
+  else
+    _check_pass "CPU metrics API available for horizontal pod autoscalers"
+    unknown=$(jq -r '[.items[] | select(any(.spec.metrics[]?;
+      .type == "Resource" and .resource.name == "cpu")) |
+      select((any(.status.currentMetrics[]?;
+        .type == "Resource" and .resource.name == "cpu" and
+        (.resource.current.averageUtilization != null or
+         .resource.current.averageValue != null or .resource.current.value != null))) | not) |
+      "\(.metadata.namespace)/\(.metadata.name)"] | join(", ")' <<<"$hpas")
+    if [ -n "$unknown" ]; then
+      _check_warn "HPA CPU samples are unknown: $unknown; inspect HPA conditions and CPU requests"
+    fi
+  fi
+  echo ""
+}
+
 cmd_diagnose() {
   echo ""
   printf "\033[1maap-demo diagnose\033[0m - Checking environment health...\n"
@@ -202,25 +276,7 @@ cmd_diagnose() {
       fi
     fi
 
-    # Check pods
-    local total_pods running_pods problem_pods
-    total_pods=$(kubectl get pods -n "$NAMESPACE" --no-headers 2>/dev/null | grep -cv "Completed" || true)
-    running_pods=$(kubectl get pods -n "$NAMESPACE" --no-headers 2>/dev/null | grep -c "Running" || true)
-    problem_pods=$(kubectl get pods -n "$NAMESPACE" --no-headers 2>/dev/null | grep -cE "CrashLoopBackOff|Error|ImagePullBackOff|Pending" || true)
-
-    if [ "${problem_pods:-0}" -gt 0 ]; then
-      _check_fail "$problem_pods pod(s) in error state ($running_pods/${total_pods:-0} running)"
-      local problem_list
-      problem_list=$(kubectl get pods -n "$NAMESPACE" --no-headers 2>/dev/null | grep -E "CrashLoopBackOff|Error|ImagePullBackOff|Pending" || true)
-      if [ -n "$problem_list" ]; then
-        while IFS= read -r line; do
-          _check_info "  $line"
-        done <<<"$problem_list"
-      fi
-
-    elif [ "${total_pods:-0}" -gt 0 ]; then
-      _check_pass "All pods healthy ($running_pods/$total_pods running)"
-    fi
+    _diagnose_aap_pods
 
     # Check PVCs
     local pending_pvcs
@@ -244,6 +300,8 @@ cmd_diagnose() {
   fi
   echo ""
 
+  _diagnose_hpa_metrics
+
   # =========================================================================
   # DNS
   # =========================================================================
@@ -258,7 +316,9 @@ cmd_diagnose() {
   fi
   corefile=$(kubectl get configmap dns-default -n openshift-dns \
     -o jsonpath='{.data.Corefile}' 2>/dev/null || echo "")
-  if echo "$corefile" | grep -q "router-internal-default"; then
+  if kubectl get ingresses.config/cluster --request-timeout=5s >/dev/null 2>&1; then
+    _check_info "OpenShift DNS is operator-managed; addon route aliases are verified during wiring"
+  elif echo "$corefile" | grep -q "router-internal-default"; then
     _check_pass "CoreDNS route rewrite present"
   elif [ -n "$corefile" ]; then
     _check_fail "CoreDNS missing rewrite for apps.<domain> route hostnames"
@@ -433,7 +493,6 @@ cmd_status() {
   # Show kubeconfig
   echo "Kubeconfig:  $KUBECONFIG"
   echo "Source:      $AAP_DEMO_REPO_ROOT (branch: $AAP_DEMO_GIT_BRANCH)"
-  [ -n "$AAP_DEMO_GIT_REMOTE" ] && echo "Repo:        $AAP_DEMO_GIT_REMOTE"
 
   echo ""
   echo "Host:"
@@ -514,12 +573,12 @@ cmd_status() {
   fi
   echo ""
 
-  # Show deployment routes (exclude OpenShift/system namespaces)
-  echo "AAP Deployments:"
-  echo "----------------"
-  ROUTES=$(kubectl get route -A --no-headers 2>/dev/null \
-    | grep -v -E '^(openshift-|kube-|aap-demo-)' \
-    | awk '{printf "  https://%s\n", $3}' | sort -u)
+  echo "Routes:"
+  echo "-------"
+  local route_inventory
+  route_inventory=$(_aap_demo_inventory_routes "$(_addons_list)") || return 1
+  ROUTES=$(jq -r '.[] | select(.namespace | startswith("aap-demo-") | not) | "  " + .url' \
+    <<<"$route_inventory" | sort -u)
   if [ -n "$ROUTES" ]; then
     echo "$ROUTES"
   else
@@ -531,6 +590,15 @@ cmd_status() {
   local _cred_namespaces _cred_found
   _cred_found=false
   if [ "$SHOW_SECRETS" = true ]; then
+    local openshift_credential
+    openshift_credential=$(_aap_demo_inventory_openshift_credential include) || return 1
+    if [ "$openshift_credential" != null ]; then
+      echo "Credentials:"
+      echo "------------"
+      _cred_found=true
+      printf "  %-20s kubeadmin / %s\n" "openshift:" \
+        "$(jq -r '.password // "unavailable (run crc console --credentials)"' <<<"$openshift_credential")"
+    fi
     _cred_namespaces=$(kubectl get aap -A --no-headers 2>/dev/null | awk '{print $1}' | sort -u)
     for ns in $_cred_namespaces; do
       local ADMIN_PASSWORD=""
@@ -578,6 +646,49 @@ cmd_status() {
       printf "  %-20s admin / %s\n" "$_ao_ns:" "$_ao_pw"
       _cred_found=true
       echo ""
+    fi
+  fi
+
+  if [ "$SHOW_SECRETS" = true ] && _addons_list | grep -qw gitea; then
+    local _gitea_password
+    _gitea_password=$(aap_demo_vault_get aap_demo.gitea.admin_password) || {
+      _err "Cannot read the Gitea administrator password from encrypted Vault"
+      return 1
+    }
+    if [ "$_cred_found" = false ]; then
+      echo "Credentials:"
+      echo "------------"
+      _cred_found=true
+    fi
+    printf '  %-20s aap-demo / %s\n\n' "gitea:" "$_gitea_password"
+    unset _gitea_password
+  fi
+
+  # Show credentials for the Satellite lab (separate libvirt VM, not in-cluster).
+  # The admin password lives in the encrypted credential Vault
+  # (aap_demo.satellite.admin_password), generated at build time.
+  if [ "$SHOW_SECRETS" = true ]; then
+    local _sat_host="${SATELLITE_LAB_HOST:-satellite.demo.lab}"
+    local _sat_ip="${SATELLITE_LAB_IP:-192.168.122.20}"
+    # Only shown when the Satellite VM exists and is reachable.
+    if getent hosts "$_sat_host" >/dev/null 2>&1 \
+      || ping -c1 -W1 "$_sat_ip" >/dev/null 2>&1; then
+      local _sat_user _sat_pass
+      _sat_user="${SATELLITE_USERNAME:-admin}"
+      _sat_pass="${SATELLITE_PASSWORD:-}"
+      # Read from the Vault when not overridden by the environment.
+      if [ -z "$_sat_pass" ] && command -v aap_demo_satellite_admin_password >/dev/null 2>&1; then
+        _sat_pass=$(aap_demo_satellite_admin_password 2>/dev/null || true)
+      fi
+      if [ -n "$_sat_pass" ]; then
+        if [ "$_cred_found" = "false" ]; then
+          echo "Credentials:"
+          echo "------------"
+          _cred_found=true
+        fi
+        printf "  %-20s %s / %s\n" "satellite (${_sat_host}):" "$_sat_user" "$_sat_pass"
+        echo ""
+      fi
     fi
   fi
 

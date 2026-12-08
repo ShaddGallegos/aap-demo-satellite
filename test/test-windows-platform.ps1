@@ -78,6 +78,10 @@ $commands = [IO.File]::ReadAllText((Join-Path $Private 'Commands.ps1'))
 Assert-True 'maintenance uninstall guarded' ($commands -match "Assert-AapStateNotManaged -Operation 'maintenance uninstall --apply'")
 Assert-Equal 'single Write-AapClusterSummary definition' 1 ([regex]::Matches($commands, '(?m)^function Write-AapClusterSummary\b').Count)
 Assert-True 'redeploy function defined' ($commands -match '(?m)^function Invoke-AapDemoRedeploy\b')
+$helpers = [IO.File]::ReadAllText((Join-Path $Private 'Helpers.ps1'))
+Assert-True 'version does not collect checkout remotes' (-not ($helpers -match 'remote get-url'))
+Assert-True 'version does not render checkout remotes' (-not ($helpers -match 'GitRemote|repo:\s*\{0\}'))
+Assert-True 'interactive CRC SSH does not disable host-key verification' (-not ($commands -match 'StrictHostKeyChecking=no'))
 
 $psm1 = [IO.File]::ReadAllText((Join-Path (Join-Path $PsRoot 'native') 'AapDemo.psm1'))
 foreach ($fn in @('Invoke-AapDemoStart', 'Invoke-AapDemoStartCommand', 'Invoke-AapDemoStopCommand', 'Invoke-AapDemoRestart', 'Invoke-AapDemoService', 'Enter-AapOperationLock', 'Exit-AapOperationLock', 'Assert-AapStateNotManaged')) {
@@ -88,6 +92,7 @@ foreach ($src in @('OperationLock.ps1', 'Start.ps1', 'StateService.ps1')) {
 }
 # Every exported function must be defined somewhere in Private.
 $allPrivate = (Get-ChildItem -LiteralPath $Private -Filter '*.ps1' | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
+Assert-True 'CRC SSH does not disable host-key verification' (-not ($allPrivate -match 'StrictHostKeyChecking=no'))
 $exportBlock = [regex]::Match($psm1, 'Export-ModuleMember -Function @\(([\s\S]*?)\)').Groups[1].Value
 foreach ($m in [regex]::Matches($exportBlock, "'([A-Za-z-]+)'")) {
   $fn = $m.Groups[1].Value

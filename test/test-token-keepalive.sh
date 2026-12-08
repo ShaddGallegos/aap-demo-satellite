@@ -6,6 +6,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEST_DIR=$(mktemp -d)
 trap 'rm -rf "$TEST_DIR"' EXIT
 export HOME="$TEST_DIR/home %space's"
+export XDG_CONFIG_HOME="$HOME/.config"
 export AAP_DEMO_DIR="$HOME/.aap-demo"
 export AAP_DEMO_VAULT_FILE="$HOME/.ansible/conf/env.yml"
 export AAP_DEMO_VAULT_PASSWORD_FILE="$HOME/.ansible/conf/.vaultpass.txt"
@@ -136,6 +137,21 @@ unset TEST_CRONTAB_FAILURE
 "$REPO_ROOT/aap-demo.sh" credentials keepalive disable >/dev/null
 test "$(cat "$TEST_CRONTAB")" = '15 3 * * * echo unrelated-job'
 
+# Rejected credentials create a local notification instead of a desktop alert
+# or external email. The token value itself must never appear in the message.
+aap_demo_vault_set ah_offline_token rejected-token-fixture
+rc=0
+bash "$REPO_ROOT/scripts/aap-demo-token-keepalive.sh" run-hub >/dev/null || rc=$?
+test "$rc" -eq 1
+notification=$(find "$AAP_DEMO_DIR/reports/outbox" -name '*.eml' -print -quit)
+test -n "$notification"
+grep -Fq 'Subject: AAP Demo credential renewal required' "$notification"
+if grep -Fq 'rejected-token-fixture' "$notification"; then
+  echo "FAIL: local notification exposed token material" >&2
+  exit 1
+fi
+aap_demo_vault_set ah_offline_token automation-hub-fixture
+
 # No existing crontab is a valid first-time setup, not a read error.
 rm -f "$TEST_CRONTAB"
 bash "$REPO_ROOT/scripts/aap-demo-token-keepalive.sh" setup >/dev/null
@@ -149,8 +165,8 @@ AAP_DEMO_VAULT_FILE="$TEST_DIR/new conf/env.yml" \
   AAP_DEMO_SECRET_PROMPT_OUTPUT="$TEST_DIR/prompt" \
   bash "$REPO_ROOT/scripts/aap-demo-token-keepalive.sh" setup >"$TEST_DIR/fresh-output"
 "$AAP_DEMO_ANSIBLE_VAULT" view --vault-password-file "$TEST_DIR/new conf/.vaultpass.txt" \
-  "$TEST_DIR/new conf/env.yml" |
-  "$AAP_DEMO_VAULT_PYTHON" -c '
+  "$TEST_DIR/new conf/env.yml" \
+  | "$AAP_DEMO_VAULT_PYTHON" -c '
 import sys
 import yaml
 

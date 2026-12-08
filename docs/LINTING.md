@@ -55,6 +55,22 @@ make ci
 make update-hooks
 ```
 
+The GitHub Actions lint jobs use the same repository configuration files and
+tracked-file scopes as the local Make targets. ShellCheck, shfmt, yamllint,
+markdownlint, ansible-lint, and Kubernetes manifest validation are blocking
+checks; a validation error fails the workflow. Kubernetes schema downloads
+are required for manifest validation, so run that check with network access.
+
+`make verify`, `make lint-shell-format`, and `make validate-manifests`
+automatically install their pinned `shfmt` and `kubeconform` binaries when they
+are absent. They are downloaded over HTTPS, SHA-256 verified, and kept under
+`$XDG_DATA_HOME/aap-demo/validation-tools/bin` (or
+`~/.local/share/aap-demo/validation-tools/bin`); this never uses `sudo` or
+changes a system package manager. Set `AAP_DEMO_VALIDATION_TOOLS_DIR` to use an
+approved alternate user-writable location. The `shfmt` pre-commit hook uses
+the same location and bootstraps the pinned binaries when a direct Git commit
+runs before any Make target.
+
 ## Linters in Detail
 
 ### ShellCheck
@@ -129,7 +145,8 @@ Ensures consistent Markdown formatting.
 
 ```bash
 markdownlint .
-markdownlint --fix .  # Auto-fix issues
+# Pre-commit runs markdownlint in check-only mode. Apply fixes explicitly when needed:
+markdownlint --fix .
 ```
 
 **Inline disable**:
@@ -160,6 +177,14 @@ ansible-lint
 ansible-lint playbook.yml
 ```
 
+The offline lint target requires the public Kubernetes collection to be
+installed before running it:
+
+```bash
+ansible-galaxy collection install kubernetes.core:2.4.0
+make lint-ansible
+```
+
 **Skip specific rules**:
 
 ```yaml
@@ -171,7 +196,8 @@ ansible-lint playbook.yml
 
 ### detect-secrets
 
-Scans for accidentally committed secrets.
+Scans for accidentally committed secrets locally, without sending candidates
+to external services for verification.
 
 **Configuration**: `.secrets.baseline`
 
@@ -181,12 +207,35 @@ Scans for accidentally committed secrets.
 # Read-only scan. Requires detect-secrets 1.5.0 and does not rewrite the baseline.
 make check-secrets
 
-# Record a new allowlist entry. This is the command that writes .secrets.baseline.
-detect-secrets scan --baseline .secrets.baseline
-
-# Audit findings
+# Review existing findings without external credential verification.
 detect-secrets audit .secrets.baseline
+
+# Prepare findings for review without rewriting the baseline.
+detect-secrets scan --no-verify --exclude-files '\.secrets\.baseline'
 ```
+
+For an actual credential, move its value into the encrypted
+`~/.ansible/conf/env.yml` and use the existing
+[credential Vault helpers](../includes/credential-vault.sh) to retrieve it
+when needed. Preserve existing Vault entries; do not print decrypted values,
+put credentials in command arguments, or commit them. Previously published
+credentials also need rotation: moving them does not remove Git history.
+Do not store documentation placeholders or synthetic test values in the Vault.
+
+The November 2026 review classified 28 additional findings as false positives:
+Vault key paths, Kubernetes resource names, redaction modes, an API URL,
+Ansible expressions, example placeholders, synthetic fixtures, a private-key
+header check, and test descriptions mistaken for tokens. These are recorded
+individually as `is_secret: false` in the baseline. Exceptions remain scoped
+to the file, detector type, and value hash; changed values and additional
+copies still require review. Do not regenerate the baseline simply to pass.
+
+The November 28, 2026 reconciliation separately classified 41 later findings:
+addon contracts that describe encrypted secret storage without containing a
+value, public artifact/image integrity digests, and intentionally synthetic
+redaction fixtures. They too are exact file/type/hash exceptions marked
+`is_secret: false`; the scanner still fails if any value changes or appears in
+another file.
 
 **Inline allowlist**:
 
@@ -261,9 +310,22 @@ shfmt -d .
 shfmt -w -i 2 -ci -bn .
 ```
 
+### Kubernetes manifest validation
+
+Kubeconform validates the tracked manifests and custom resources under
+`config/manifests/` and `config/crs/`. It skips the five Ansible Automation
+Platform custom resources, the `SecurityContextConstraints`, and the
+`Kustomization`, because those resource schemas are not available to the
+validator.
+
 ## GitHub Actions
 
-Three workflows run on every pull request:
+The lint, shell/unit-test, Python-unit-test, version, commitlint, and PR
+metadata workflows run on pull requests. Run `make verify` locally for the
+same complete non-live validation gate. Run
+`make verify-ansible` in an environment with the required vendor collections.
+Publishing, host-trust, badge, CodeQL, and dependency-bound Ansible lint remain
+explicitly started from the repository's **Actions** tab.
 
 ### 1. Lint Workflow (`.github/workflows/lint.yaml`)
 

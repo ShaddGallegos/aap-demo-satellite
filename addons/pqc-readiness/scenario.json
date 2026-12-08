@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "pqc-readiness",
+  "summary": "Prepares a read-only post-quantum cryptography readiness proof of concept for AAP, Satellite-managed inventories, Automation Orchestrator review, and advisory-only Lightspeed assistance.",
+  "safety": {"maturity": "guarded", "confirmation": "none", "notice": "Enablement validates local assets only. Discovery is read-only; cryptographic policy, SSH, TLS, certificate, package, Satellite-content, and service changes remain separately approved work."},
+  "lifecycle": {
+    "enable": "deploy.sh",
+    "disable": "deploy.sh --delete",
+    "idempotency": "Validates the versioned local asset pack on every run and creates no AAP record, credential, inventory, host connection, package installation, crypto-policy change, or remote action.",
+    "failure_boundary": "Stops before preparation when a required local playbook, execution-environment manifest, or trust safeguard is absent; a later changing remediation must be separately designed, tested, and approved for its exact protocol and hosts."
+  },
+  "dependencies": {
+    "addons": [],
+    "services": ["AAP controller API when an operator imports the asset pack", "Red Hat Satellite inventory or another approved AAP inventory when an operator launches discovery", "Automation Orchestrator when an operator configures review and approval", "Ansible Lightspeed only as an advisory assistant"]
+  },
+  "compatibility": {"conflicts": []},
+  "inputs": [],
+  "resources": {
+    "playbooks": ["Read-only PQC cryptographic posture discovery", "Read-only scheduled PQC monitoring", "Non-changing scoped remediation review gate"],
+    "execution_environment_requirements": ["ansible.builtin modules only; use a customer-approved supported execution environment"]
+  },
+  "readiness": [
+    "The operator has selected a reviewed RHEL 8, 9, or 10 inventory, ideally a disposable or representative canary group, and assigned a least-privilege Vault-backed AAP machine credential.",
+    "Satellite-managed targets use approved content views, lifecycle environments, and remote-execution trust; no Satellite content, activation key, or host configuration is changed by this asset pack.",
+    "A named owner has reviewed the compact discovery artifact and defined an exact protocol, compatibility test, maintenance window, recovery plan, and approval before any cryptographic configuration change."
+  ],
+  "security": {
+    "secret_storage": "This addon collects no values. Host, Satellite, and AAP connection material remains in the encrypted credential Vault and scoped AAP credential objects, never in inventory variables, surveys, Git, or command arguments.",
+    "network_trust": "The assets preserve host SSH and TLS validation and do not disable package signatures, subscription checks, Satellite content controls, or certificate verification.",
+    "external_actions": "Enable validates local files only. The discovery and monitor playbooks collect compact local evidence. The remediation-review playbook deliberately makes no host change; a separately reviewed implementation needs exact AAP/AO approval, canary validation, compatibility tests, and rollback evidence."
+  }
+}

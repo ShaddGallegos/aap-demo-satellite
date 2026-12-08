@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "name": "grafana",
+  "summary": "Runs a retained local Grafana OSS observability service outside the cluster.",
+  "safety": {"maturity": "stable", "confirmation": "none", "notice": "Creates or starts only the owned local Grafana VM. It does not automatically connect a telemetry source or send data to a third party."},
+  "lifecycle": {"enable": "deploy.sh", "disable": "deploy.sh --delete", "idempotency": "Starts or reuses the owned Grafana VM and its retained local data.", "failure_boundary": "Stops before deployment when local virtualization, storage, or the managed SSH identity is unavailable."},
+  "dependencies": {"addons": ["fleet"], "services": ["QEMU/libvirt"]},
+  "compatibility": {"conflicts": []},
+  "inputs": [],
+  "resources": {"virtual_machines": ["aap-demo-grafana"], "state_directories": ["grafana"]},
+  "readiness": ["The owned Grafana service is reachable through its managed local address."],
+  "security": {"secret_storage": "The administrator password and the Fleet SSH identity are stored only in the managed encrypted Vault.", "network_trust": "Browser access uses a managed local CA and SSH trust controls.", "external_actions": "No telemetry source, user account, or third-party service is configured automatically."}
+}

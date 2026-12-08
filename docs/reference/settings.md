@@ -56,6 +56,60 @@ means `destroy` and `create` again, so `deploy` on an existing machine does not 
 aap-demo create --cpus 6 --memory 16384 --disk 80 --pv-size 60
 ```
 
+## Environment override reference
+
+These are the non-secret environment overrides defined by the current CLI
+configuration schema. They are one-run inputs: `aap-demo config set` is the
+supported way to retain a setting. The legacy `NAMESPACE` and `ADDONS` names
+remain available for compatibility; prefer their names in the first column
+when one is provided.
+
+| Environment variable | Setting key | Default | Purpose |
+| --- | --- | --- | --- |
+| `AAP_DEMO_NAMESPACE` (`NAMESPACE`) | `core.namespace` | `aap-operator` | Target AAP namespace |
+| `INFRA` | `core.infra` | `crc` | Infrastructure backend |
+| `AAP_DEMO_OUTPUT` | `core.output` | `rich` | Terminal output format (`rich`, `basic`, `json`, or `yaml`) |
+| `QUIET` | `core.quiet` | `false` | Suppress normal terminal output |
+| `ADDONS` (legacy) | `addons.enabled` | empty | Comma-separated add-ons replayed at create time |
+| `CRC_PRESET` | `crc.preset` | `microshift` | OpenShift Local preset |
+| `CRC_CPUS` | `crc.cpus` | `8` | Virtual-machine vCPU count |
+| `CRC_MEMORY` | `crc.memory_mb` | `24576` | Virtual-machine memory in MiB |
+| `CRC_DISK` | `crc.disk_gb` | `120` | Virtual-machine disk size in GiB |
+| `CRC_PV_SIZE` | `crc.pv_size_gb` | `100` | Persistent-volume pool in GiB |
+| `CRC_VERSION` | `crc.version` | auto | Requested CRC/MicroShift version floor |
+| `BASE_DOMAIN` | `deploy.base_domain` | `apps.127.0.0.1.nip.io` | Route wildcard domain |
+| `CR` | `deploy.cr` | `minimal` | Bundled AAP custom-resource template |
+| `PUBLIC_URL` | `deploy.public_url` | derived | External gateway URL |
+| `AAP_DEMO_PULL_SECRET` | `deploy.pull_secret_path` | discovered | Pull-secret file path |
+| `AAP_DEMO_MANIFEST` | `deploy.manifest_path` | discovered | Subscription-manifest file path |
+| `AAP_DEMO_AUTO_LICENSE` | `deploy.auto_license` | `false` | Apply a discovered subscription manifest without prompting |
+| `AAP_DEMO_TRUST_CA` | `trust.install_ca` | `true` | Import the local ingress CA into the host trust store |
+| `AAP_DEMO_AUTO_SCALE_AAP_CPU` | `~/.aap-demo/config` (Bash compatibility command) | `true` | Once per AAP deployment, restart CRC with only the vCPUs needed to place AAP pods blocked by scheduler CPU exhaustion; always reserves two host CPUs |
+| `AAP_DEMO_CRC_STOP_TIMEOUT` | `~/.aap-demo/config` (Bash compatibility command) | `180` | Seconds to allow a graceful CRC stop during an automatic CPU resize; then a local libvirt CRC VM is force-stopped and verified before the resize continues |
+| `SATELLITE_MAINTENANCE_PACKAGE_RETRY_ATTEMPTS` | Bash compatibility command environment override | `2` | Bounded supported Satellite maintenance attempts after a package transaction or check fails; valid values are 1–3. It never bypasses package checks. |
+| `SATELLITE_MAINTENANCE_PACKAGE_RETRY_SECONDS` | Bash compatibility command environment override | `60` | Seconds to wait after RHSM and DNF metadata refresh before the next supported Satellite maintenance attempt; valid values are 0–999. |
+
+Addon-specific overrides, such as `AO_OPERATOR_TIMEOUT`, belong to the
+add-on's README because they do not apply to every deployment. Runtime state,
+temporary paths, and credentials are intentionally not settings: do not save
+them in a config file. The [credential Vault guide](../credential-vault.md)
+explains where secret values belong.
+
+`AAP_DEMO_GRAFANA_DIR` is an advanced one-run state-location override for the
+retained local Grafana VM. It is deliberately not a saved setting. The normal
+path is `${XDG_DATA_HOME:-~/.local/share}/aap-demo/grafana`; a zero uninstall
+refuses to clear an overridden path.
+
+`AAP_DEMO_FEATURE_CONSENT` is a temporary, comma-separated list of reviewed
+guarded, experimental, or preview feature IDs for an unattended run. It is
+never saved merely because it was supplied in an environment. Before quiet
+full-demo automation begins, one prompt reviews every outstanding requested
+scope, such as `lightspeed` and `satellite-manifest`; accepting it adds those
+exact scopes to the current workflow variable. An interactive acceptance is
+also retained as exact entries in `aap_demo.safety.feature_consents` in the
+encrypted Vault for later retries. See [Safety gates](../safety-gates.md); a
+broad value such as `true` or `all` is rejected.
+
 ## AAP version
 
 | | |
@@ -87,3 +141,63 @@ Cluster commands stop if the kubeconfig points at a remote API server, which `oc
 layouts, not for a normal install.
 
 The older bash command uses `~/.aap-demo` instead. The new command does not look there.
+
+## Credentials and sensitive values
+
+aap-demo stores its credentials, tokens, private keys, and generated passwords in the
+encrypted Ansible Vault at `~/.ansible/conf/env.yml`, under the `aap_demo` namespace.
+The Vault password file is `~/.ansible/conf/.vaultpass.txt`; both files are owner-only.
+Do not put these values in command arguments, configuration files, logs, or the repository.
+Environment variables are accepted only as temporary, one-run overrides and are not saved
+outside the Vault. Interactive Red Hat CDN credentials are saved directly to the Vault;
+aap-demo does not create a plaintext credential file for them.
+
+Automatic environment reports are redacted. To generate a report for support,
+use `aap-demo system-info --redact --output /tmp/aap-support.md`; do not retain
+or share an unredacted report.
+
+For a reviewed local evidence directory, use `aap-demo support-bundle preview`
+then `aap-demo support-bundle create --output DIRECTORY`. The bundle is
+owner-only, redacted, offline-scanned, and never uploaded automatically. It
+does not include the Vault, kubeconfig, keys, raw logs, or must-gather output.
+
+Common retained keys include `aap_demo.redhat.cdn_username`,
+`aap_demo.redhat.cdn_password`, `aap_demo.satellite.admin_password`,
+`aap_demo.satellite.root_password`, and
+`aap_demo.satellite.provisioning_root_password`. Their names are safe to
+document; their values must remain encrypted.
+
+`ah_offline_token` is a separate Automation Hub token. `setup-pah` reads it to
+configure the local Certified and Validated Content remotes, then waits for
+their Pulp sync tasks. It is not interchangeable with the Customer Portal/CDN
+credentials or `aap_demo.redhat.offline_token`.
+
+## Fleet SSH identity and host keys
+
+The Bash Fleet shared SSH private key is stored under `aap_demo.fleet.ssh_private_key`
+in the encrypted `~/.ansible/conf/env.yml` credential Vault. If an older
+`~/.aap-demo/fleet/ssh_key` exists, aap-demo imports it, reads it back from the
+Vault, and verifies that the public identity matches before removing that
+plaintext private-key copy. An unreadable Vault, a mismatched key, or existing
+Fleet nodes without a recoverable identity stop the operation; aap-demo does
+not silently replace the key.
+
+Host-side SSH commands create a mode-600 temporary key file only for the
+connection and remove it on completion, failure, or interruption. Protected
+copies remain inside managed guest accounts because they are required for
+cross-guest SSH. Server host keys use trust on first use: Fleet node connections
+record keys in `~/.aap-demo/fleet/known_hosts`, cross-guest aliases use
+`~/.ssh/aap-demo-lab-known_hosts`, and other Bash lab SSH commands use the
+standard `~/.ssh/known_hosts`. Later connections fail if a key changes. After
+independently verifying an intentional VM rebuild or host-key rotation, remove
+only that host's obsolete entry from the applicable file before reconnecting.
+
+## Edit history
+
+- `2026-12-07T16:47:16Z` — Requested by: user — Change: make the project fully automatic and idempotent — Synopsis: Documented the bounded CRC stop timeout and verified local recovery used during automatic CPU scaling.
+- `2026-12-04T18:01:08Z` — Requested by: user — Change: make automatic Satellite manifest setup continue through the full install — Synopsis: Documented the scoped pre-quiet acknowledgement and exact consent forwarding for automatic Satellite manifest preparation.
+- `2026-12-04T19:25:24Z` — Requested by: user — Change: collect full-demo consent once at the prompt stage and automate approved actions — Synopsis: Documented the one-time consolidated review and exact consent injection before quiet automation.
+- `2026-12-07T16:30:32Z` — Requested by: user — Change: automatically recover a CPU-blocked AAP deployment — Synopsis: Documented the bounded, default-on Bash compatibility recovery and its opt-out.
+- `2026-12-07T22:05:20Z` — Requested by: user — Change: retry a failed Satellite upgrade and use the vendor false-positive guidance — Synopsis: Documented bounded, cache-refresh Satellite maintenance retries and the deliberate refusal to bypass package dependency checks automatically.
+- `2026-12-07T22:46:35Z` — Requested by: user — Change: add a retained Grafana node and dashboard
+  observability view — Synopsis: Documented the non-persistent Grafana state-path override and zero-reset guard.

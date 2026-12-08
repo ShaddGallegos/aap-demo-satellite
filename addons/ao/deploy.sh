@@ -57,6 +57,34 @@ AO_FALLBACK_INDEX_IMAGE="${AO_FALLBACK_INDEX_IMAGE:-registry.redhat.io/redhat/re
 AO_FALLBACK_CATALOG_NAME="${AO_FALLBACK_CATALOG_NAME:-ao-fallback}"
 AO_ACTIVE_INDEX_IMAGE=""
 AO_INDEX_FALLBACK_USED=0
+# First-time AO installation can pull a multi-GB fallback index, initialize
+# PostgreSQL, and only then make the operator deployment available. Keep this
+# aligned with the instance readiness allowance so full-demo does not require a
+# user-supplied timeout override on slower MicroShift/SNO hosts.
+AO_OPERATOR_TIMEOUT="${AO_OPERATOR_TIMEOUT:-1200}"
+AO_CATALOG_TIMEOUT_REQUESTED="${AAP_CATALOG_TIMEOUT:-${AO_CATALOG_TIMEOUT:-600}}"
+
+case "$AO_OPERATOR_TIMEOUT" in
+  '' | *[!0-9]*)
+    echo 'ERROR: AO_OPERATOR_TIMEOUT must be a positive integer number of seconds.' >&2
+    exit 2
+    ;;
+esac
+if [ "$AO_OPERATOR_TIMEOUT" -lt 300 ]; then
+  echo 'ERROR: AO_OPERATOR_TIMEOUT must be at least 300 seconds.' >&2
+  exit 2
+fi
+
+case "$AO_CATALOG_TIMEOUT_REQUESTED" in
+  '' | *[!0-9]*)
+    echo 'ERROR: AO_CATALOG_TIMEOUT must be a positive integer number of seconds.' >&2
+    exit 2
+    ;;
+esac
+if [ "$AO_CATALOG_TIMEOUT_REQUESTED" -lt 60 ]; then
+  echo 'ERROR: AO_CATALOG_TIMEOUT must be at least 60 seconds.' >&2
+  exit 2
+fi
 
 if [ -z "${AO_STORAGE_CLASS:-}" ]; then
   if kubectl get sc nfs-local-rwx &>/dev/null 2>&1; then
@@ -905,8 +933,6 @@ sync_ao_demos() {
     3< <(printf '%s' "$_token") || true
 }
 
-AO_AAP_SYNC_RAN=0
-
 provision_aap_demos() {
   local _aap_route _ao_route _aap_token _ao_namespace _ao_token _ao_credential _ao_integration
   local _mcp_credential _mcp_integration
@@ -927,6 +953,8 @@ provision_aap_demos() {
   _provision_args=(
     --route "$_aap_route"
     --token-fd 3
+    --demo-repository "${AO_DEMOS_REPOSITORY:-https://github.com/ansible-tmm/aap-orchestrator-demos}"
+    --demo-ref "${AO_DEMOS_REF:-abcc1a1482a}"
   )
   if [ -n "$_ao_token" ] && [ -n "$_ao_credential" ] && [ -n "$_ao_integration" ]; then
     _provision_args+=(
@@ -980,9 +1008,7 @@ provision_aap_demos() {
   fi
   if "$_python_cmd" "${SCRIPT_DIR}/scripts/provision-aap-demos.py" "${_provision_args[@]}" \
     3< <(printf '%s' "$_aap_token") 4< <(printf '%s' "$_ao_token"); then
-    if [ -n "$_ao_token" ] && [ -n "$_ao_credential" ] && [ -n "$_ao_integration" ]; then
-      AO_AAP_SYNC_RAN=1
-    fi
+    :
   else
     _provision_rc=$?
     if [ "$_provision_rc" -eq 2 ]; then
@@ -1426,9 +1452,7 @@ if [ -z "$FORCE" ]; then
     fi
     if [ "${AO_IMPORT_DEMOS:-1}" != "0" ]; then
       provision_aap_demos
-      if [ "$AO_AAP_SYNC_RAN" -eq 0 ]; then
-        sync_ao_demos
-      fi
+      sync_ao_demos
     fi
     exit 0
   fi
@@ -1723,8 +1747,9 @@ echo ""
 echo "Waiting for operator to become available..."
 if ! kubectl wait --for=condition=Available \
   deployment/automation-orchestrator-operator-controller-manager \
-  -n "$(operator_controller_namespace)" --timeout=300s 2>/dev/null; then
-  echo "ERROR: Operator deployment not Available after 5 minutes."
+  -n "$(operator_controller_namespace)" --timeout="${AO_OPERATOR_TIMEOUT}s" 2>/dev/null; then
+  echo "ERROR: Operator deployment not Available after $((AO_OPERATOR_TIMEOUT / 60)) minutes."
+  echo "  Override only when needed: AO_OPERATOR_TIMEOUT=1200 aap-demo enable ao"
   kubectl get pods -n "$OLM_NAMESPACE" 2>/dev/null || true
   kubectl get pods -n "$NAMESPACE" 2>/dev/null || true
   exit 1
@@ -1772,7 +1797,8 @@ fi
 # governed by AAP rather than being run directly by this addon.
 if [ "${AO_IMPORT_DEMOS:-1}" != "0" ]; then
   provision_aap_demos
-  if [ "$AO_AAP_SYNC_RAN" -eq 0 ]; then
-    sync_ao_demos
-  fi
+  # The direct importer reads the selected external demo repository. The AAP
+  # control-plane job can synchronize its bundled default, but cannot discover
+  # a caller-selected fork, so always converge through this idempotent path.
+  sync_ao_demos
 fi

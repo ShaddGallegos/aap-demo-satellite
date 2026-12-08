@@ -41,6 +41,7 @@ METRICS_SERVER_URL = (
 NIPIO_DOMAIN = "127.0.0.1.nip.io"
 METRICS_APPLY_RETRIES = 2
 METRICS_APPLY_RETRY_SECONDS = 15
+NFS_BACKING_STORAGE_SIZE = "50Gi"
 
 HostResources = Tuple[int, int]
 
@@ -437,8 +438,10 @@ def install_nfs(ctx: AppContext) -> None:
     storage_class = (listed.stdout or "").split()[0] if (listed.stdout or "").strip() else ""
     if not storage_class:
         storage_class = "topolvm-provisioner"
-    server = packaged.read(packaged.MANIFESTS, "nfs-server.yaml").replace(
-        "__DEFAULT_SC__", storage_class
+    server = (
+        packaged.read(packaged.MANIFESTS, "nfs-server.yaml")
+        .replace("__DEFAULT_SC__", storage_class)
+        .replace("__NFS_BACKING_STORAGE_SIZE__", NFS_BACKING_STORAGE_SIZE)
     )
     _apply_nfs_manifest(ctx, server, "nfs-server")
     _require_nfs_deployment(ctx, "nfs-server")

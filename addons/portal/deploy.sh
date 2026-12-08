@@ -7,6 +7,10 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../includes/secure-curl.sh
 source "${SCRIPT_DIR}/../../includes/secure-curl.sh"
+# shellcheck source=../../includes/ingress-ca-trust.sh
+source "${SCRIPT_DIR}/../../includes/ingress-ca-trust.sh"
+# shellcheck source=../../includes/feature-gate.sh
+source "${SCRIPT_DIR}/../../includes/feature-gate.sh"
 AAP_NAMESPACE="${AAP_NAMESPACE:-${NAMESPACE:-aap-operator}}"
 PORTAL_NAMESPACE="${PORTAL_NAMESPACE:-redhat-rhaap-portal}"
 ACTION="${1:-deploy}"
@@ -25,6 +29,28 @@ RELEASE_NAME="redhat-rhaap-portal"
 CHART_REPO="openshift-helm-charts/redhat-rhaap-portal"
 # Default plugin version (AAP 2.7 compatible)
 DEFAULT_PLUGIN_VERSION="2.2"
+PORTAL_LIGHTSPEED="${PORTAL_LIGHTSPEED:-false}"
+PORTAL_OLLAMA_URL="${PORTAL_OLLAMA_URL:-http://ollama.aap-demo-ollama.svc.cluster.local:11434/v1}"
+
+# The local AAP route uses the cluster ingress CA.  Never downgrade the AAP
+# API connection to insecure TLS: deploy installs this CA before addons run.
+# A caller may supply a different trusted bundle for a non-local route.
+AAP_API_CA_FILE="${AAP_API_CA_FILE:-}"
+
+configure_aap_api_tls() {
+  if [ -z "$AAP_API_CA_FILE" ]; then
+    AAP_API_CA_FILE=$(get_ingress_ca_cert_path)
+  fi
+  if [ ! -s "$AAP_API_CA_FILE" ]; then
+    echo "ERROR: trusted ingress CA is unavailable for the AAP API: $AAP_API_CA_FILE" >&2
+    echo "Run 'aap-demo trust-ca' or set AAP_API_CA_FILE to the trusted CA bundle." >&2
+    return 1
+  fi
+}
+
+aap_api_curl() {
+  curl --cacert "$AAP_API_CA_FILE" "$@"
+}
 
 # OAuth app name in AAP
 OAUTH_APP_NAME="${OAUTH_APP_NAME:-ansible-automation-portal}"
@@ -79,9 +105,13 @@ cleanup() {
 
     if [ -n "$aap_route" ] && [ -n "$admin_pass" ] && [ -n "$app_id" ]; then
       echo "Deleting OAuth application (ID: $app_id) from AAP"
-      curl -k -u "admin:$admin_pass" \
-        -X DELETE "https://$aap_route/api/gateway/v1/applications/$app_id/" \
-        -H "Content-Type: application/json" &>/dev/null || true
+      if configure_aap_api_tls; then
+        aap_api_curl -u "admin:$admin_pass" \
+          -X DELETE "https://$aap_route/api/gateway/v1/applications/$app_id/" \
+          -H "Content-Type: application/json" &>/dev/null || true
+      else
+        echo "WARNING: skipping AAP OAuth application cleanup because trusted TLS is unavailable" >&2
+      fi
     fi
   fi
 
@@ -262,6 +292,10 @@ check_prerequisites() {
   fi
 
   resolve_portal_profile
+  if [ "$IS_ARM_CLUSTER" = true ]; then
+    aap_demo_feature_gate portal-arm experimental \
+      "The ARM Portal profile uses community RHDH images and is not validated as a supported Red Hat RHDH deployment." || exit 1
+  fi
   check_architecture
 
   # Check AAP deployment
@@ -375,7 +409,7 @@ get_aap_credentials() {
   fi
 
   # Test connectivity
-  if ! curl -k -u "admin:$ADMIN_PASS" "https://$AAP_ROUTE/api/gateway/v1/ping/" \
+  if ! aap_api_curl -u "admin:$ADMIN_PASS" "https://$AAP_ROUTE/api/gateway/v1/ping/" \
     --max-time 10 &>/dev/null; then
     echo "❌ Cannot reach AAP at https://$AAP_ROUTE"
     exit 1
@@ -389,7 +423,7 @@ select_organization() {
 
   # List organizations
   local orgs_json
-  orgs_json=$(curl -k -u "admin:$ADMIN_PASS" \
+  orgs_json=$(aap_api_curl -u "admin:$ADMIN_PASS" \
     "https://$AAP_ROUTE/api/gateway/v1/organizations/" \
     -H "Content-Type: application/json" 2>/dev/null)
 
@@ -399,7 +433,7 @@ select_organization() {
   if [ "$org_count" -eq 0 ]; then
     echo "Creating default organization..."
     local create_response
-    create_response=$(curl -k -u "admin:$ADMIN_PASS" \
+    create_response=$(aap_api_curl -u "admin:$ADMIN_PASS" \
       -X POST "https://$AAP_ROUTE/api/gateway/v1/organizations/" \
       -H "Content-Type: application/json" \
       -d '{"name": "Default", "description": "Default organization for portal"}' \
@@ -432,7 +466,7 @@ create_oauth_app() {
   local encoded_app_name
   encoded_app_name=$(jq -rn --arg n "$OAUTH_APP_NAME" '$n|@uri')
   local existing_app
-  existing_app=$(curl -k -u "admin:$ADMIN_PASS" \
+  existing_app=$(aap_api_curl -u "admin:$ADMIN_PASS" \
     "https://$AAP_ROUTE/api/gateway/v1/applications/?name=${encoded_app_name}" \
     -H "Content-Type: application/json" 2>/dev/null)
 
@@ -458,7 +492,7 @@ create_oauth_app() {
     # No saved secret — delete and recreate the OAuth app
     if [ -z "$CLIENT_SECRET" ]; then
       echo "OAuth app exists but client secret unavailable — recreating..."
-      curl -k -u "admin:$ADMIN_PASS" \
+      aap_api_curl -u "admin:$ADMIN_PASS" \
         -X DELETE "https://$AAP_ROUTE/api/gateway/v1/applications/$OAUTH_APP_ID/" \
         -H "Content-Type: application/json" &>/dev/null || true
       existing_count=0
@@ -470,7 +504,7 @@ create_oauth_app() {
   if [ "$existing_count" -eq 0 ]; then
     # Create new OAuth app with placeholder redirect URI
     local oauth_response
-    oauth_response=$(curl -k -u "admin:$ADMIN_PASS" \
+    oauth_response=$(aap_api_curl -u "admin:$ADMIN_PASS" \
       -X POST "https://$AAP_ROUTE/api/gateway/v1/applications/" \
       -H "Content-Type: application/json" \
       -d "{
@@ -516,7 +550,7 @@ enable_oauth_tokens() {
 
   # Check current setting
   local settings
-  settings=$(curl -k -u "admin:$ADMIN_PASS" \
+  settings=$(aap_api_curl -u "admin:$ADMIN_PASS" \
     "https://$AAP_ROUTE/api/gateway/v1/settings/" \
     -H "Content-Type: application/json" 2>/dev/null)
 
@@ -529,7 +563,7 @@ enable_oauth_tokens() {
   fi
 
   # Enable setting
-  curl -k -u "admin:$ADMIN_PASS" \
+  aap_api_curl -u "admin:$ADMIN_PASS" \
     -X PATCH "https://$AAP_ROUTE/api/gateway/v1/settings/" \
     -H "Content-Type: application/json" \
     -d '{"ALLOW_OAUTH2_FOR_EXTERNAL_USERS": true}' \
@@ -542,7 +576,7 @@ create_api_token() {
   echo "Generating AAP API token..."
 
   local token_response
-  token_response=$(curl -k -u "admin:$ADMIN_PASS" \
+  token_response=$(aap_api_curl -u "admin:$ADMIN_PASS" \
     -X POST "https://$AAP_ROUTE/api/gateway/v1/tokens/" \
     -H "Content-Type: application/json" \
     -d "{
@@ -761,10 +795,51 @@ create_aap_secrets() {
   echo "✓ AAP host URL: $AAP_HOST_URL"
 }
 
+validate_portal_lightspeed() {
+  case "$PORTAL_LIGHTSPEED" in
+    false) return 0 ;;
+    true) ;;
+    *)
+      echo "ERROR: PORTAL_LIGHTSPEED must be true or false." >&2
+      return 1
+      ;;
+  esac
+  if [ "$IS_ARM_CLUSTER" = true ]; then
+    echo "ERROR: Portal Lightspeed is only validated with the x86 Red Hat chart." >&2
+    return 1
+  fi
+  if ! kubectl get svc ollama -n aap-demo-ollama >/dev/null 2>&1; then
+    echo "ERROR: Portal Lightspeed requires aap-demo enable ollama." >&2
+    return 1
+  fi
+}
+
+configure_portal_lightspeed() {
+  [ "$PORTAL_LIGHTSPEED" = true ] || return 0
+  jq -n --arg ns "$PORTAL_NAMESPACE" --arg url "$PORTAL_OLLAMA_URL" '{
+    apiVersion: "v1", kind: "Secret",
+    metadata: {name: "aap-demo-portal-lightspeed", namespace: $ns,
+      labels: {"app.kubernetes.io/managed-by": "aap-demo"}},
+    type: "Opaque",
+    stringData: {ENABLE_OLLAMA: "true", OLLAMA_URL: $url}
+  }' | kubectl apply -f - || {
+    echo "ERROR: Could not configure Portal Lightspeed." >&2
+    return 1
+  }
+}
+
 create_helm_values() {
   echo "Creating Helm values file..."
 
-  local ssl_values=""
+  local ssl_values="" lightspeed_values=""
+  if [ "$PORTAL_LIGHTSPEED" = true ]; then
+    lightspeed_values="
+  lightspeed:
+    enabled: true
+    secret:
+      create: false
+      name: aap-demo-portal-lightspeed"
+  fi
   if [ "${NEEDS_SSL_BYPASS:-false}" = true ]; then
     if [ "${IS_ARM_CLUSTER}" = true ]; then
       ssl_values="
@@ -826,6 +901,7 @@ global:
   clusterRouterBase: $CLUSTER_BASE_URL
   pluginMode: oci
   imageTagInfo: "$DEFAULT_PLUGIN_VERSION"
+${lightspeed_values}
 
 upstream:
   backstage:
@@ -855,6 +931,10 @@ install_helm_chart() {
   echo "Installing Helm chart..."
 
   HELM_WAS_UPGRADE=false
+  local -a version_args=()
+  if [ "$PORTAL_LIGHTSPEED" = true ]; then
+    version_args=(--version 2.2.11)
+  fi
 
   # Add Helm repo if not present
   if ! helm repo list 2>/dev/null | grep -q openshift-helm-charts; then
@@ -875,12 +955,14 @@ install_helm_chart() {
     echo "Upgrading existing Helm release..."
     HELM_WAS_UPGRADE=true
     helm upgrade "$RELEASE_NAME" "$CHART_REPO" \
+      "${version_args[@]}" \
       -n "$PORTAL_NAMESPACE" \
       -f "$PORTAL_DIR/values.yaml" \
       --hide-notes
   else
     echo "Installing Helm release..."
     helm install "$RELEASE_NAME" "$CHART_REPO" \
+      "${version_args[@]}" \
       -n "$PORTAL_NAMESPACE" \
       -f "$PORTAL_DIR/values.yaml" \
       --hide-notes
@@ -977,7 +1059,7 @@ update_oauth_redirect() {
   # Update OAuth app with real redirect URI (rhaap provider uses /api/auth/rhaap/handler/frame)
   local redirect_uri="https://$PORTAL_ROUTE/api/auth/rhaap/handler/frame"
 
-  curl -k -u "admin:$ADMIN_PASS" \
+  aap_api_curl -u "admin:$ADMIN_PASS" \
     -X PATCH "https://$AAP_ROUTE/api/gateway/v1/applications/$OAUTH_APP_ID/" \
     -H "Content-Type: application/json" \
     -d "{\"redirect_uris\": \"$redirect_uri\"}" \
@@ -1079,6 +1161,8 @@ display_success() {
 
 main() {
   check_prerequisites
+  configure_aap_api_tls
+  validate_portal_lightspeed
   cleanup_legacy_install
   setup_portal_namespace
   get_aap_credentials
@@ -1090,6 +1174,7 @@ main() {
   create_registry_secret
   get_cluster_info
   create_aap_secrets
+  configure_portal_lightspeed
   create_helm_values
   install_helm_chart
   if [ "${IS_ARM_CLUSTER}" = true ]; then

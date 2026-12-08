@@ -1,0 +1,34 @@
+---
+- name: Build a read-only, approval-gated RHEL Leapp multi-hop plan
+  hosts: all
+  gather_facts: true
+  serial: 1
+  vars:
+    rhel_leapp_latest_major: 10
+  tasks:
+    - name: Require a supported RHEL source and bounded requested latest major
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.distribution == 'RedHat'
+          - ansible_facts.distribution_major_version | int >= 7
+          - ansible_facts.distribution_major_version | int < rhel_leapp_latest_major | int
+          - rhel_leapp_latest_major | int <= 10
+        fail_msg: >-
+          Confirm the current Red Hat support matrix before planning. This asset does not infer
+          unsupported or future Leapp paths.
+
+    - name: Build one consecutive major-version hop at a time
+      ansible.builtin.set_fact:
+        rhel_leapp_hops: >-
+          {{ range(
+               (ansible_facts.distribution_major_version | int),
+               (rhel_leapp_latest_major | int)
+             ) | list | map('int') | list }}
+
+    - name: Report the required approval sequence
+      ansible.builtin.debug:
+        msg: >-
+          Planned hops: {{ rhel_leapp_hops | map('string') | join('→') }}→{{ rhel_leapp_latest_major }}.
+          For every hop: confirm the current support matrix and exact target minor, refresh content,
+          run preupgrade, resolve every inhibitor, review answerfile changes, verify backup and
+          rollback evidence, then obtain new execution and reboot approvals. This plan changes nothing.

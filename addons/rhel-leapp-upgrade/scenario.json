@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "name": "rhel-leapp-upgrade",
+  "summary": "Prepares guarded AAP and Automation Orchestrator assets for one-host-at-a-time, consecutive RHEL major-version upgrades with Leapp.",
+  "safety": {"maturity": "guarded", "confirmation": "none", "notice": "Preparation is local-only. Each assessment, remediation, rebooting upgrade, and post-upgrade check remains separately evidence- and approval-gated."},
+  "lifecycle": {
+    "enable": "deploy.sh",
+    "disable": "deploy.sh --delete",
+    "idempotency": "Validates versioned local assets only and creates no AAP object, credential, target connection, package installation, Leapp run, reboot, or operating-system change.",
+    "failure_boundary": "Stops before preparation unless the operator explicitly acknowledges the destructive upgrade workflow and its required approval, backup, rollback, and maintenance inputs."
+  },
+  "dependencies": {
+    "addons": [],
+    "services": ["AAP controller API when an operator imports the asset pack", "Automation Orchestrator when an operator configures the optional approval workflow", "Red Hat Satellite or RHSM/CDN content access for a supported RHEL upgrade path"]
+  },
+  "compatibility": {"conflicts": []},
+  "inputs": [
+    {"name": "RHEL_LEAPP_UPGRADE_PREPARE", "source": "environment:RHEL_LEAPP_UPGRADE_PREPARE", "required": true, "secret": false}
+  ],
+  "resources": {
+    "playbooks": ["Read-only RHEL Leapp assessment", "Redacted estate readiness artifact", "Approval-gated source-controlled remediation adapter", "Approval-gated Leapp pre-upgrade report", "Approval-gated consecutive major upgrade and reboot", "Post-upgrade application validation", "Approval-gated OpenSCAP evidence collection", "Read-only multi-hop plan"],
+    "execution_environment_requirements": ["ansible.builtin modules only; use a customer-approved supported execution environment"]
+  },
+  "readiness": [
+    "Each host is entitled and confirmed by Red Hat documentation to be on a currently supported consecutive Leapp path.",
+    "The exact target minor release, content views or RHSM repositories, tested recovery evidence, rollback plan, application-validation plan, compliance baseline, maintenance window, and per-hop human approval are documented.",
+    "A pre-upgrade report has been rerun after remediation until every inhibitor is resolved and every answerfile response has been reviewed."
+  ],
+  "security": {
+    "secret_storage": "This addon collects no values. Access material remains in the encrypted credential Vault and scoped AAP credential objects, never in playbook variables, surveys, inventory, or command arguments.",
+    "network_trust": "AAP and Satellite connections retain certificate validation and approved content/signature policy. The assets do not bypass TLS, GPG, subscription, or repository verification.",
+    "external_actions": "Enable validates files only. Leapp commands require separate approval variables, a maintenance/change identifier, tested recovery and rollback evidence, application and compliance evidence, exactly one consecutive major-version hop, and serial host execution."
+  }
+}

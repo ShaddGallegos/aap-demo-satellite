@@ -34,6 +34,9 @@ case "$*" in
     # aap-demo's preset detection probes this before any config set.
     printf '%s\n' 'preset is not set'
     ;;
+  "config get disk-size")
+    printf 'disk-size : 120\n'
+    ;;
   "config set "*)
     ;;
   "setup --show-progressbars")

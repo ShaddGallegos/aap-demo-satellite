@@ -47,6 +47,18 @@ else
   fi
 fi
 
+if AAP_DEMO_LOCK_TOKEN="${AAP_DEMO_LOCK_TOKEN:-stale}" \
+  AAP_DEMO_DIR="$AAP_DEMO_DIR" AAP_DEMO_LOCK_DIR="$AAP_DEMO_LOCK_DIR" \
+  bash -c "source '${REPO_ROOT}/includes/operation-lock.sh'; aap_demo_acquire_operation_lock create" \
+  >"${TEST_DIR}/nested.out" 2>&1; then
+  fail "operation_lock_rejects_nested_lifecycle"
+else
+  if grep -q 'Refusing nested aap-demo create' "${TEST_DIR}/nested.out"; then
+    pass "operation_lock_rejects_nested_lifecycle"
+  else
+    fail "operation_lock_rejects_nested_lifecycle"
+  fi
+fi
 _aap_demo_release_operation_lock
 mkdir -p "$AAP_DEMO_LOCK_DIR"
 cat >"${AAP_DEMO_LOCK_DIR}/owner" <<'EOF'
@@ -183,6 +195,12 @@ if grep -q 'aap_demo_acquire_operation_lock "\$COMMAND"' "${REPO_ROOT}/aap-demo.
   pass "cli_dispatch_acquires_mutation_lock"
 else
   fail "cli_dispatch_acquires_mutation_lock"
+fi
+
+if grep -Fq 'if [ "$FAILURE" = True ] && [ "$RUNNING" != True ]; then' "${REPO_ROOT}/aap-demo.sh"; then
+  pass "active_reconciliation_ignores_stale_failure"
+else
+  fail "active_reconciliation_ignores_stale_failure"
 fi
 
 if aap_demo_command_requires_lock preflight; then

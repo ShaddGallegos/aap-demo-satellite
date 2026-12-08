@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "name": "windows-operations-lab",
+  "summary": "Prepares clean-room Windows patching, service recovery, and read-only health-check playbooks for controlled AAP demonstrations.",
+  "safety": {"maturity": "guarded", "confirmation": "none", "notice": "Preparation validates local assets only. Windows patching, rebooting, and service recovery require a separately approved scoped job."},
+  "lifecycle": {
+    "enable": "deploy.sh",
+    "disable": "deploy.sh --delete",
+    "idempotency": "Validates the versioned local asset pack on every run and creates no AAP record, credential, target, or external connection.",
+    "failure_boundary": "Stops before preparation unless the operator explicitly acknowledges the maintenance and credential prerequisites."
+  },
+  "dependencies": {
+    "addons": [],
+    "services": ["AAP controller API when an operator imports the asset pack", "Windows PSRP or WinRM over TLS when an operator launches a reviewed job"]
+  },
+  "compatibility": {"conflicts": []},
+  "inputs": [
+    {"name": "WINDOWS_OPERATIONS_LAB_PREPARE", "source": "environment:WINDOWS_OPERATIONS_LAB_PREPARE", "required": true, "secret": false}
+  ],
+  "resources": {
+    "playbooks": ["Windows patching with approval gate", "Allow-listed Windows service recovery", "Read-only Windows health check"],
+    "execution_environment_requirements": ["ansible.windows collection"]
+  },
+  "readiness": [
+    "The operator has created an AAP custom credential from encrypted Vault-backed values and assigned it only to a disposable Windows inventory.",
+    "The Windows management endpoint uses TLS with a trusted certificate and the approved maintenance window is recorded before a changing job runs."
+  ],
+  "security": {
+    "secret_storage": "This addon collects no values. Windows connection material belongs in the encrypted credential Vault and an AAP custom credential, never in playbook variables, Git, inventory, or command arguments.",
+    "network_trust": "The assets require PSRP or WinRM TLS certificate validation and reject insecure transport or certificate-bypass settings.",
+    "external_actions": "Enable validates local files only. Patching and service recovery require an explicit per-job approval variable, a maintenance-window identifier, and an allow-listed service."
+  }
+}

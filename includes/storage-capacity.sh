@@ -30,7 +30,7 @@ aap_demo_capacity_plan() {
           ] | add // 0
         ) as $host
       | ($m.core.vm_gib + $m.headroom.vm_gib + $addon_vm) as $raw
-      | (($raw / $m.round_to_gib) | ceil) * $m.round_to_gib as $recommended
+      | ((($raw / $m.round_to_gib) | ceil) * $m.round_to_gib) as $recommended
       | {
           estimate: true,
           units: $m.units,

@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "name": "windows-winpe-recovery",
+  "summary": "Prepares a clean-room, approval-gated Windows WinPE recovery runbook and post-recovery health check without creating media or changing a virtual machine.",
+  "safety": {"maturity": "guarded", "confirmation": "none", "notice": "Preparation is read-only and local-only. Media creation, provider actions, VM changes, and recovery require a separate reviewed change."},
+  "lifecycle": {
+    "enable": "deploy.sh",
+    "disable": "deploy.sh --delete",
+    "idempotency": "Validates versioned local recovery assets on every run and creates no ISO, provider connection, virtual machine change, or AAP record.",
+    "failure_boundary": "Stops before preparation unless the operator explicitly acknowledges that WinPE recovery needs customer-owned media, provider access, a change record, and a tested rollback plan."
+  },
+  "dependencies": {
+    "addons": [],
+    "services": ["AAP controller API when an operator imports the asset pack", "VMware vSphere or OpenShift Virtualization only after an operator implements the reviewed provider-specific action"]
+  },
+  "compatibility": {"conflicts": []},
+  "inputs": [
+    {"name": "WINPE_RECOVERY_LAB_PREPARE", "source": "environment:WINPE_RECOVERY_LAB_PREPARE", "required": true, "secret": false}
+  ],
+  "resources": {
+    "playbooks": ["WinPE recovery preflight plan", "Post-recovery Windows health check"],
+    "runbooks": ["Provider-specific recovery checklist with rollback boundary"],
+    "execution_environment_requirements": ["ansible.windows collection"]
+  },
+  "readiness": [
+    "The operator has approved a change, selected one exact disposable target, and recorded a rollback plan.",
+    "Customer-owned WinPE media, trusted provider access, and a least-privilege AAP credential are available before any provider-specific action is written."
+  ],
+  "security": {
+    "secret_storage": "This addon collects no values. Provider and Windows connection material belongs in the encrypted credential Vault and AAP custom credentials, never in source control, inventory, or command arguments.",
+    "network_trust": "Provider and Windows connections must retain certificate validation and explicit CA trust; this scenario forbids insecure TLS bypasses.",
+    "external_actions": "Enable is local-only. The supplied preflight is read-only; it intentionally contains no ISO generation, upload, media attach, power, boot-order, or provider write action."
+  }
+}

@@ -32,6 +32,13 @@ Install a subset of domains:
 PRODUCT_DEMOS_DOMAINS="linux cloud" aap-demo enable product-demos
 ```
 
+After the base installer job succeeds, AAP can need a short time to expose its
+project, execution environment, and installer credential through the controller
+API. The addon waits up to 90 seconds by default instead of failing that normal
+handoff. Set `APD_RESOURCE_READY_TIMEOUT_SECONDS` and
+`APD_RESOURCE_READY_DELAY_SECONDS` only when diagnosing an unusually slow
+controller.
+
 Include Satellite in bulk install (only if you have a configured Satellite server):
 
 ```bash
@@ -46,7 +53,7 @@ Use a custom fork or branch (inherited by base):
 
 ```bash
 PRODUCT_DEMOS_REPO=https://github.com/myorg/product-demos \
-PRODUCT_DEMOS_BRANCH=main \
+PRODUCT_DEMOS_REF=<commit-or-tag> \
   aap-demo enable product-demos
 ```
 
@@ -73,6 +80,11 @@ Or include `satellite` in `PRODUCT_DEMOS_DOMAINS` after updating credentials.
 3. Sync the **Satellite Inventory** source on **Ansible Product Demos Inventory**.
 
 Full Satellite configuration steps: [`../product-demo-satellite/README.md`](../product-demo-satellite/README.md).
+
+The default APD source is a tested immutable commit, not a moving branch.
+`PRODUCT_DEMOS_BRANCH` remains a compatibility alias for `PRODUCT_DEMOS_REF`.
+Infrastructure and EDA scenarios remain separate opt-ins; see the
+[addon guide](../../docs/guides/addons.md#product-demos).
 
 ## Individual domains
 

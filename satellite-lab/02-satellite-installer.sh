@@ -12,26 +12,37 @@ set -euo pipefail
 
 # ---- editable variables ---------------------------------------------------
 FQDN=satellite.demo.lab
-ORG="Demo Org"
+ORG="Default Organization"
 LOC="Lab"
-ADMIN_USER=admin
-ADMIN_PASS='RedHat123!'          # change me
+ADMIN_USER="admin"
+# The admin password comes from the host's encrypted credential Vault
+# (aap_demo.satellite.admin_password), passed in by build-and-configure.sh via
+# the SATELLITE_ADMIN_PASSWORD env var. There is no committed fallback.
+ADMIN_PASS="${SATELLITE_ADMIN_PASSWORD:-}"
 LAB_IP=192.168.150.10
 LAB_GW=192.168.150.1
 DHCP_RANGE="192.168.150.100 192.168.150.200"
 DNS_ZONE=demo.lab
 DNS_REVERSE=150.168.192.in-addr.arpa
-DNS_FORWARDER=192.168.122.1      # libvirt dnsmasq on the 'default' network (host):
-                                 # resolves upstream; AAP/CRC is reached through the
-                                 # host's forwarded ports via the default gateway
+DNS_FORWARDER=192.168.122.1 # libvirt dnsmasq on the 'default' network (host):
+# resolves upstream; AAP/CRC is reached through the
+# host's forwarded ports via the default gateway
 # ---------------------------------------------------------------------------
 
+if [ -z "$ADMIN_PASS" ]; then
+  echo "ERROR: SATELLITE_ADMIN_PASSWORD must be supplied from the encrypted aap-demo Vault" >&2
+  exit 1
+fi
+
 hostnamectl set-hostname "$FQDN"
-grep -q "$FQDN" /etc/hosts || echo "$LAB_IP $FQDN satellite" >> /etc/hosts
+grep -q "$FQDN" /etc/hosts || echo "$LAB_IP $FQDN satellite" >>/etc/hosts
 
 # Detect the satlab-facing interface (the one holding LAB_IP)
 LAB_IF=$(ip -o -4 addr show to 192.168.150.0/24 | awk '{print $2}' | head -n1)
-[[ -n "$LAB_IF" ]] || { echo "ERROR: no interface with a 192.168.150.x address"; exit 1; }
+[[ -n "$LAB_IF" ]] || {
+  echo "ERROR: no interface with a 192.168.150.x address"
+  exit 1
+}
 echo "satlab interface: $LAB_IF"
 
 dnf -y update
@@ -48,13 +59,31 @@ firewall-cmd --permanent \
   --add-port=9090/tcp
 firewall-cmd --reload
 
+# Store the initial administrator password in Kafo's root-only answer file.
+# Passing it as --foreman-initial-admin-password exposes the secret to every
+# local user through the satellite-installer process arguments for hours.
+ANSWERS_FILE=/etc/foreman-installer/scenarios.d/satellite-answers.yaml
+install -d -m 0700 "$(dirname "$ANSWERS_FILE")"
+printf '%s' "$ADMIN_PASS" | ruby -ryaml -e '
+  path = ARGV.fetch(0)
+  password = STDIN.read
+  answers = File.exist?(path) ? YAML.load_file(path) : {}
+  answers = {} unless answers.is_a?(Hash)
+  answers["foreman"] = {} unless answers["foreman"].is_a?(Hash)
+  answers["foreman"]["initial_admin_password"] = password
+  temporary = "#{path}.aap-demo.#{$$}"
+  File.open(temporary, "w", 0600) { |file| file.write(YAML.dump(answers)) }
+  File.chmod(0600, temporary)
+  File.rename(temporary, path)
+' "$ANSWERS_FILE"
+chmod 600 "$ANSWERS_FILE"
+
 # --tuning default fits 32 GB; use '--tuning development' only for tiny labs.
 satellite-installer --scenario satellite \
   --tuning default \
   --foreman-initial-organization "$ORG" \
   --foreman-initial-location "$LOC" \
   --foreman-initial-admin-username "$ADMIN_USER" \
-  --foreman-initial-admin-password "$ADMIN_PASS" \
   --foreman-proxy-dns true \
   --foreman-proxy-dns-managed true \
   --foreman-proxy-dns-interface "$LAB_IF" \
@@ -78,13 +107,14 @@ satellite-installer --scenario satellite \
   --enable-foreman-plugin-rh-cloud \
   --enable-foreman-plugin-discovery \
   --enable-foreman-proxy-plugin-discovery \
-  --foreman-proxy-plugin-discovery-install-images true \
-  --enable-foreman-plugin-bootc
-# NOTE: --enable-foreman-plugin-bootc requires Satellite 6.17+. Remove it on older versions.
+  --foreman-proxy-plugin-discovery-install-images true
+# NOTE: --enable-foreman-plugin-bootc is not a valid installer option in
+# Satellite 6.17.0 (the image-mode/bootc host support ships in core, not as a
+# separately-enabled plugin). 05-bootc-image-mode.sh configures it post-install.
 
 # hammer CLI auth for root
 mkdir -p ~/.hammer/cli.modules.d
-cat > ~/.hammer/foreman.yml <<EOF
+cat >~/.hammer/foreman.yml <<EOF
 :foreman:
   :username: $ADMIN_USER
   :password: '$ADMIN_PASS'
@@ -103,6 +133,6 @@ getent hosts aap-aap-operator.apps.127.0.0.1.nip.io >/dev/null \
 
 cat <<EOF
 
-Satellite is up:  https://$FQDN   ($ADMIN_USER / $ADMIN_PASS)
+Satellite is up:  https://$FQDN   (user: $ADMIN_USER; password retained in the encrypted host Vault)
 Next: scp your manifest to /root/manifest.zip, then run 03-content-hammer.sh
 EOF

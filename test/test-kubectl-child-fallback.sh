@@ -2,16 +2,16 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-script="$(cat "${repo_root}/aap-demo.sh")"
+module="$(cat "${repo_root}/includes/host-prerequisites.sh")"
 
-if ! grep -q 'export -f kubectl' <<<"$script"; then
+if ! grep -q 'export -f kubectl' <<<"$module"; then
   echo '✗ oc fallback must be exported to child Bash processes' >&2
   exit 1
 fi
 
 echo 'kubectl child-process fallback checks passed'
 
-selection=$(sed -n '/^check_kubectl() {$/,/^}$/p' "${repo_root}/aap-demo.sh")
+selection=$(sed -n '/^check_kubectl() {$/,/^}$/p' "${repo_root}/includes/host-prerequisites.sh")
 (
   kubectl() { return 126; }
   oc() { printf 'oc %s\n' "$*"; }

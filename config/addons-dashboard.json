@@ -1,180 +1,378 @@
 {
-  "schema_version": 1,
-  "addons": [
+ "schema_version": 1,
+ "addons": [
+  {
+   "id": "gitea",
+   "name": "Local Gitea VM",
+   "category": "Infrastructure",
+   "description": "Install/start an independent Fedora 45 Git server outside CRC. Repositories and files use NFS on this host. Disable stops the VM and retains data; no CI runner is installed.",
+   "dependencies": [],
+   "availability": "Linux x86_64, KVM/system libvirt and an active host NFS server required; 2 CPUs, 2 GiB RAM",
+   "health": {"type": "configured"}
+  },
+  {
+   "id": "grafana",
+   "name": "Local Grafana VM",
+   "category": "Observability",
+   "description": "Install/start an independent Fedora 45 Grafana OSS VM outside CRC. It starts with a local HTTPS landing dashboard but no telemetry data source; disable stops the VM and retains Grafana data.",
+   "dependencies": [],
+   "availability": "Linux x86_64, KVM/system libvirt required; 2 CPUs, 4 GiB RAM",
+   "health": {"type": "configured"}
+  },
+  {
+   "id": "lightwell",
+   "name": "Lightwell CI/CD Demo",
+   "category": "Demo content",
+   "description": "Configure pinned upstream CI/CD templates and an approval-gated AO workflow. Lightwell is a patch simulation, not a backport service; AO automatically enables the EDA service but creates no event source or rulebook activation. Requires prepared Gitea, OpenFlake and one dedicated RHEL host.",
+   "dependencies": [{"id": "ao"}, {"id": "eda"}, {"id": "fleet"}],
+   "availability": "Prepared external services and AAP credentials required; enabling launches no deployment jobs",
+   "health": {"type": "configured"}
+  },
+  {
+   "id": "mcp-server",
+   "name": "AAP MCP Server",
+   "category": "AI and orchestration",
+   "description": "Expose AAP tools and resources to MCP-compatible AI clients.",
+   "dependencies": [],
+   "health": {
+    "type": "pod-prefix",
+    "namespace": "aap-operator",
+    "prefix": "aap-mcp-server"
+   }
+  },
+  {
+   "id": "ao",
+   "name": "Automation Orchestrator",
+   "category": "AI and orchestration",
+   "description": "Install Automation Orchestrator and connect it to AAP and MCP.",
+   "dependencies": [
     {
-      "id": "mcp-server",
-      "name": "AAP MCP Server",
-      "category": "AI and orchestration",
-      "description": "Expose AAP tools and resources to MCP-compatible AI clients.",
-      "dependencies": [],
-      "health": {
-        "type": "pod-prefix",
-        "namespace": "aap-operator",
-        "prefix": "aap-mcp-server"
-      }
+     "id": "mcp-server"
     },
     {
-      "id": "ao",
-      "name": "Automation Orchestrator",
-      "category": "AI and orchestration",
-      "description": "Install Automation Orchestrator and connect it to AAP and MCP.",
-      "dependencies": [
-        {"id": "mcp-server"},
-        {
-          "id": "ollama",
-          "when": {
-            "path": ["api_keys", "ao_llm", "provider"],
-            "equals": "ollama"
-          }
-        }
+     "id": "eda"
+    },
+    {
+     "id": "ollama",
+     "when": {
+      "path": [
+       "api_keys",
+       "ao_llm",
+       "provider"
       ],
-      "health": {
-        "type": "namespace",
-        "namespace": "automation-orchestrator"
-      }
-    },
-    {
-      "id": "ao-pr-testing",
-      "name": "AO PR Testing",
-      "category": "AI and orchestration",
-      "description": "Add the local OpenShift MCP server and a PR-driven AO validation workflow.",
-      "dependencies": [
-        {"id": "ao"}
-      ],
-      "health": {
-        "type": "namespace",
-        "namespace": "openshift-mcp-server"
-      }
-    },
-    {
-      "id": "ollama",
-      "name": "Ollama",
-      "category": "AI and orchestration",
-      "description": "Run the local qwen2.5:3b LLM provider used by AO.",
-      "dependencies": [],
-      "health": {
-        "type": "namespace",
-        "namespace": "aap-demo-ollama"
-      }
-    },
-    {
-      "id": "portal",
-      "name": "Self-Service Portal",
-      "category": "Portals",
-      "description": "Deploy the Helm-based AAP self-service portal.",
-      "dependencies": [],
-      "health": {
-        "type": "namespace",
-        "namespace": "redhat-rhaap-portal"
-      }
-    },
-    {
-      "id": "portal-operator",
-      "name": "Portal Operator",
-      "category": "Portals",
-      "description": "Deploy the AMD64-only Automation Portal Operator technology preview.",
-      "dependencies": [],
-      "availability": "AMD64 only",
-      "health": {
-        "type": "namespace",
-        "namespace": "automation-portal"
-      }
-    },
-    {
-      "id": "apme-eap",
-      "name": "APME Early Access",
-      "category": "Portals",
-      "description": "Deploy the early-access APME portal integration.",
-      "dependencies": [],
-      "health": {
-        "type": "namespace",
-        "namespace": "apme"
-      }
-    },
-    {
-      "id": "product-demos",
-      "name": "Ansible Product Demos",
-      "category": "Demo content",
-      "description": "Install the non-Satellite demo domains, templates, and content; reconcile existing Fleet nodes into the AAP Fleet inventory.",
-      "dependencies": [],
-      "health": {
-        "type": "configured"
-      }
-    },
-    {
-      "id": "product-demo-satellite",
-      "name": "Satellite Demo",
-      "category": "Demo content",
-      "description": "Install Satellite demo content using an external Satellite server.",
-      "dependencies": [],
-      "availability": "Requires external Satellite",
-      "health": {
-        "type": "configured"
-      }
-    },
-    {
-      "id": "setup-pah",
-      "name": "Private Automation Hub Setup",
-      "category": "AAP configuration",
-      "description": "Configure Private Automation Hub credentials and remotes.",
-      "dependencies": [],
-      "health": {
-        "type": "configured"
-      }
-    },
-    {
-      "id": "opa",
-      "name": "Open Policy Agent",
-      "category": "AAP configuration",
-      "description": "Deploy OPA and configure policy integration with AAP.",
-      "dependencies": [],
-      "health": {
-        "type": "pod-prefix",
-        "namespace": "aap-operator",
-        "prefix": "opa"
-      }
-    },
-    {
-      "id": "fleet",
-      "name": "AAP Fleet",
-      "category": "Infrastructure",
-      "description": "Manage local RHEL QEMU nodes for AAP demonstrations.",
-      "dependencies": [],
-      "health": {
-        "type": "configured"
-      }
-    },
-    {
-      "id": "keycloak",
-      "name": "Keycloak OIDC",
-      "category": "Infrastructure",
-      "description": "Deploy a Keycloak OIDC provider for local AAP/AO authentication tests.",
-      "dependencies": [],
-      "health": {
-        "type": "namespace",
-        "namespace": "aap-demo-keycloak"
-      }
-    },
-    {
-      "id": "local-cache",
-      "name": "Local Image Cache",
-      "category": "Infrastructure",
-      "description": "Cache deployment container images for faster rebuilds.",
-      "dependencies": [],
-      "health": {
-        "type": "configured"
-      }
-    },
-    {
-      "id": "satellite-manifest",
-      "name": "Satellite Build and Configure",
-      "short_name": "satellite-lab",
-      "category": "Infrastructure",
-      "description": "Build a Red Hat Satellite 6 demo lab on this host: generate the subscription manifest, provision the Satellite VM, and configure content, provisioning, and AAP integration via the satellite-lab workflow.",
-      "dependencies": [],
-      "health": {
-        "type": "configured"
-      }
+      "equals": "ollama"
+     }
     }
-  ]
+   ],
+   "health": {
+    "type": "namespace",
+    "namespace": "automation-orchestrator"
+   }
+  },
+  {
+   "id": "ao-pr-testing",
+   "name": "AO PR Testing",
+   "category": "AI and orchestration",
+   "description": "Add the local OpenShift MCP server and a PR-driven AO validation workflow.",
+   "dependencies": [
+    {
+     "id": "ao"
+    }
+   ],
+   "health": {
+    "type": "namespace",
+    "namespace": "openshift-mcp-server"
+   }
+  },
+  {
+   "id": "servicenow-ai-remediation",
+   "name": "ServiceNow-approved AI Recovery Demo",
+   "category": "AI and orchestration",
+   "description": "Prepare a bounded HTTP-service outage scenario: EDA evidence, AO advisory, Gitea-reviewed playbooks, ServiceNow approval, AAP verification, and ticket enrichment. Preparation never contacts ServiceNow or changes a host.",
+   "dependencies": [
+    {"id": "ao"},
+    {"id": "eda"},
+    {"id": "fleet"},
+    {"id": "gitea"}
+   ],
+   "availability": "Explicit prepare opt-in plus customer ServiceNow development instance, signed execution/decision environment, private Gitea project, and reviewed credentials required.",
+   "health": {
+    "type": "configured"
+   }
+  },
+  {
+   "id": "ollama",
+   "name": "Ollama",
+   "category": "AI and orchestration",
+   "description": "Run the local qwen2.5:3b LLM provider used by AO.",
+   "dependencies": [],
+   "health": {
+    "type": "namespace",
+    "namespace": "aap-demo-ollama"
+   }
+  },
+  {
+   "id": "lightspeed",
+   "name": "Ansible Lightspeed",
+   "category": "AI and orchestration",
+   "description": "Deploy the Lightspeed intelligent assistant in AAP, backed by the local Ollama LLM.",
+   "dependencies": [
+    {
+     "id": "ollama"
+    }
+   ],
+   "health": {
+    "type": "pod-prefix",
+    "namespace": "aap-operator",
+    "prefix": "aap-lightspeed"
+   }
+  },
+  {
+   "id": "portal",
+   "name": "Self-Service Portal",
+   "category": "Portals",
+   "description": "Deploy the Helm-based AAP self-service portal.",
+   "dependencies": [],
+   "health": {
+    "type": "namespace",
+    "namespace": "redhat-rhaap-portal"
+   }
+  },
+  {
+   "id": "portal-operator",
+   "name": "Portal Operator",
+   "category": "Portals",
+   "description": "Deploy the AMD64-only Automation Portal Operator technology preview.",
+   "dependencies": [],
+   "availability": "AMD64 only",
+   "health": {
+    "type": "namespace",
+    "namespace": "automation-portal"
+   }
+  },
+  {
+   "id": "apme-eap",
+   "name": "APME Early Access",
+   "category": "Portals",
+   "description": "Deploy the early-access APME portal integration.",
+   "dependencies": [],
+   "health": {
+    "type": "namespace",
+    "namespace": "apme"
+   }
+  },
+  {
+   "id": "product-demos",
+   "name": "Ansible Product Demos",
+   "category": "Demo content",
+   "description": "Install the non-Satellite demo domains, templates, and content; reconcile existing Fleet nodes into the AAP Fleet inventory.",
+   "dependencies": [],
+   "health": {
+    "type": "configured"
+   }
+  },
+  {
+   "id": "eda",
+   "name": "Event-Driven Ansible",
+   "category": "AAP configuration",
+   "description": "Enable AAP Event-Driven Ansible. This does not create an event source, external broker, or rulebook activation.",
+   "dependencies": [],
+   "health": {
+    "type": "configured"
+   }
+  },
+  {
+   "id": "product-demo-satellite",
+   "name": "Satellite Demo",
+   "category": "Demo content",
+   "description": "Install Satellite demo content using the local lab or an external Satellite server. The local lab can optionally image-provision three small general VMs through its selected Satellite compute resource.",
+   "dependencies": [],
+   "availability": "Requires a managed local Satellite lab or an external Satellite server",
+   "health": {
+    "type": "configured"
+   }
+  },
+  {
+   "id": "product-demo-infrastructure",
+   "name": "Infrastructure Demo",
+   "category": "Demo content",
+   "description": "Import the upstream Infrastructure setup template only. It is separately opted in and is never launched automatically.",
+   "dependencies": [],
+   "availability": "Cloud, broker, and managed-host prerequisites are supplied by the operator before launching the template.",
+   "health": {
+    "type": "configured"
+   }
+  },
+  {
+   "id": "product-demo-eda",
+   "name": "Guarded EDA Demo",
+   "category": "Demo content",
+   "description": "Import the Event-Driven Ansible scenario only with PRODUCT_DEMOS_ENABLE_EDA=true; no external broker, cloud resource, or rulebook activation is created.",
+   "dependencies": [
+    {"id": "eda"}
+   ],
+   "availability": "Explicit opt-in plus configured external event-source prerequisites required.",
+   "health": {
+    "type": "configured"
+   }
+  },
+  {
+   "id": "rhel-leapp-upgrade",
+   "name": "RHEL Leapp Major Upgrade Lab",
+   "category": "Demo content",
+   "description": "Prepare a governed AAP/AO Leapp service catalog: redacted estate readiness, source-controlled remediation, one-host upgrades, application validation, and OpenSCAP evidence. Preparation validates local files only; it never contacts a host, installs Leapp, or starts an upgrade.",
+   "dependencies": [],
+   "availability": "Explicit preparation acknowledgement, an entitled RHEL host on a currently supported path, exact target minor release, reviewed Leapp report/answerfile, tested recovery and rollback evidence, application-validation and compliance-baseline references, maintenance window, and per-hop approval are required before an upgrade job runs.",
+   "health": {
+    "type": "configured"
+   }
+  },
+  {
+   "id": "pqc-readiness",
+   "name": "Post-Quantum Cryptography Readiness",
+   "category": "Security and compliance",
+   "description": "Prepare a read-only PQC discovery, monitoring, and remediation-review asset pack for AAP, Satellite inventories, Automation Orchestrator approvals, and advisory-only Lightspeed use. It never changes crypto policy, SSH, TLS, certificates, packages, Satellite content, or services.",
+   "dependencies": [],
+   "availability": "Requires a reviewed RHEL 8/9/10 inventory and a Vault-backed AAP credential only when an operator imports and launches the assets. Protocol-specific remediation remains separately reviewed and approved.",
+   "health": {
+    "type": "configured"
+   }
+  },
+  {
+   "id": "windows-operations-lab",
+   "name": "Windows Operations Lab",
+   "category": "Demo content",
+   "description": "Prepare reviewed Windows health, patching, and allow-listed service-recovery assets. Preparation is local-only; changing jobs remain approval-gated and are never imported or launched automatically.",
+   "dependencies": [],
+   "availability": "Explicit preparation acknowledgement, a disposable Windows inventory, Vault-backed AAP custom credential, trusted PSRP/WinRM TLS, and a maintenance window are required before a changing job runs.",
+   "health": {
+    "type": "configured"
+   }
+  },
+  {
+   "id": "windows-winpe-recovery",
+   "name": "Windows WinPE Recovery Lab",
+   "category": "Demo content",
+   "description": "Prepare a recovery preflight, evidence checklist, and post-recovery health check. It creates no WinPE ISO, provider connection, VM action, or Windows host change.",
+   "dependencies": [],
+   "availability": "Explicit preparation acknowledgement, a customer-owned recovery image, one selected provider, a change record, exact target, and tested rollback plan are required before any provider action is designed.",
+   "health": {
+    "type": "configured"
+   }
+  },
+  {
+   "id": "setup-pah",
+   "name": "Private Automation Hub Setup",
+   "category": "AAP configuration",
+   "description": "Validate the Vault-backed Automation Hub offline token, configure both Red Hat remotes, and wait for their Pulp sync tasks to complete.",
+   "dependencies": [],
+   "health": {
+    "type": "configured"
+   }
+  },
+  {
+   "id": "opa",
+   "name": "Open Policy Agent",
+   "category": "AAP configuration",
+   "description": "Deploy OPA and configure policy integration with AAP.",
+   "dependencies": [],
+   "health": {
+    "type": "pod-prefix",
+    "namespace": "aap-operator",
+    "prefix": "opa"
+   }
+  },
+  {
+   "id": "fleet",
+   "name": "AAP Fleet",
+   "category": "Infrastructure",
+   "description": "Manage local RHEL QEMU nodes for AAP demonstrations.",
+   "dependencies": [],
+   "health": {
+    "type": "configured"
+   }
+  },
+  {
+   "id": "keycloak",
+   "name": "Keycloak OIDC",
+   "category": "Infrastructure",
+   "description": "Deploy a Keycloak OIDC provider for local AAP/AO authentication tests.",
+   "dependencies": [],
+   "health": {
+    "type": "namespace",
+    "namespace": "aap-demo-keycloak"
+   }
+  },
+  {
+   "id": "local-cache",
+   "name": "Local Image Cache",
+   "category": "Infrastructure",
+   "description": "Cache deployment container images for faster rebuilds.",
+   "dependencies": [],
+   "health": {
+    "type": "configured"
+   }
+  },
+  {
+   "id": "satellite-manifest",
+   "name": "Satellite Build and Configure",
+   "short_name": "satellite-lab",
+   "category": "Infrastructure",
+   "description": "Build a Red Hat Satellite 6 demo lab on this host: generate the subscription manifest, provision the Satellite VM, and configure content, provisioning, and AAP integration via the satellite-lab workflow.",
+   "dependencies": [],
+   "health": {
+    "type": "configured"
+   }
+  },
+  {
+   "id": "openshift-delivery",
+   "name": "OpenShift Delivery Proof of Concept",
+   "category": "Cloud-native delivery",
+   "description": "Optionally install the owned Red Hat OpenShift GitOps and Pipelines operator subscriptions. It discovers supported catalog channels and creates no repository, Argo CD Application, PipelineRun, credential, or workload.",
+   "dependencies": [],
+   "availability": "Requires OLM and a reachable Red Hat operator CatalogSource; reserves about 4 GiB RAM and 14 GiB VM storage.",
+   "health": {
+    "type": "pod-prefixes",
+    "items": [
+     {"namespace": "openshift-gitops", "prefix": "openshift-gitops-"},
+     {"namespace": "openshift-pipelines", "prefix": "tekton-"}
+    ]
+   }
+  },
+  {
+   "id": "openshift-security",
+   "name": "OpenShift Security Proof of Concept",
+   "category": "Cloud-native security",
+   "description": "Optionally install the owned Red Hat Advanced Cluster Security Operator subscription. It discovers a supported catalog channel and creates no Central, SecuredCluster, init bundle, policy, scan, credential, integration, or customer workload.",
+   "dependencies": [],
+   "availability": "Requires OLM and a reachable Red Hat operator CatalogSource; reserves about 2 GiB RAM and 4 GiB VM storage.",
+   "health": {
+    "type": "pod-prefix",
+    "namespace": "rhacs-operator",
+    "prefix": "rhacs-operator"
+   }
+  },
+  {
+   "id": "openshift-quay",
+   "name": "OpenShift Quay Proof of Concept",
+   "category": "Cloud-native registry",
+   "description": "Optionally install the owned Red Hat Quay Operator subscription. It discovers a supported catalog channel and creates no QuayRegistry, storage, route, user, robot account, mirror, scan, credential, or image content.",
+   "dependencies": [],
+   "availability": "Requires OLM and a reachable Red Hat operator CatalogSource; reserves about 2 GiB RAM and 4 GiB VM storage.",
+   "health": {
+    "type": "pod-prefix",
+    "namespace": "aap-demo-quay-operator",
+    "prefix": "quay-operator"
+   }
+  },
+  {
+   "id": "openshift-acm",
+   "name": "OpenShift Cluster Management Proof of Concept",
+   "category": "Cloud-native management",
+   "description": "Optionally install the owned Red Hat Advanced Cluster Management Operator subscription. It discovers a supported catalog channel and creates no MultiClusterHub, managed-cluster import, policy, credential, compliance rule, or workload.",
+   "dependencies": [],
+   "availability": "Requires OLM and a reachable Red Hat operator CatalogSource; reserves about 3 GiB RAM and 6 GiB VM storage for the operator prerequisite.",
+   "health": {"type": "pod-prefix", "namespace": "open-cluster-management", "prefix": "advanced-cluster-management"}
+  }
+ ]
 }

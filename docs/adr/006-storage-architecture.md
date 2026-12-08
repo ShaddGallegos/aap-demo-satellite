@@ -13,7 +13,7 @@ AAP components have distinct storage needs:
 | Component | Access mode | Typical size |
 |-----------|-------------|--------------|
 | Controller (AWX) | RWO | 5–10 GiB |
-| Hub (file storage) | **RWX** required for multi-replica sync | 5+ GiB |
+| Hub (file storage) | **RWX** required for multi-replica sync | 30 GiB for local full-demo syncs |
 | PostgreSQL | RWO | Operator-managed |
 | EDA | RWO | Operator-managed |
 
@@ -54,6 +54,12 @@ hub:
 ```
 
 The Python deploy installs `nfs-local-rwx` when it is absent and stops if the class cannot serve storage.
+
+The local full-demo baseline reserves a 50 GiB NFS backing PVC and requests 30 GiB for
+Automation Hub file storage. This leaves room for the database and Redis volumes while
+the Certified and Validated Automation Hub remotes synchronize. A reused cluster with a
+smaller backing PVC is rejected before sync, rather than failing later with `No space left
+on device`.
 
 ### LVMS PV reservation
 

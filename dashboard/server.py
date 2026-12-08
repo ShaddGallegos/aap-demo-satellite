@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import email
 import errno
 import json
 import os
@@ -14,26 +15,179 @@ import re
 import secrets
 import select
 import signal
+import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import webbrowser
 from dataclasses import dataclass, field
+from email import policy
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.error import URLError
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 from urllib.request import ProxyHandler, build_opener
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 MAX_BODY_BYTES = 4096
+MAX_MAIL_BYTES = 1024 * 1024
+MAX_MAIL_TEXT_BYTES = 12000
+MAX_BLUEPRINT_BYTES = 128 * 1024
+BLUEPRINT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
+MAX_WORKFLOW_JOURNAL_BYTES = 128 * 1024
+MAX_DASHBOARD_LOG_BYTES = 96 * 1024
+MAX_DASHBOARD_LOG_LINES = 160
+MAX_LOG_RECORDS = 400
 OPERATION_TIMEOUT_SECONDS = 3600
 TERMINAL_IDLE_SECONDS = 300
-INVENTORY_CACHE_TTL_SECONDS = 5
+# aap-demo status --json takes ~30s against a settling MicroShift cluster. A
+# TTL shorter than that makes every auto-refresh re-run the full collection and
+# queue behind the in-flight one, so the UI sits on a stale/empty payload.
+INVENTORY_CACHE_TTL_SECONDS = 30
+SECURITY_STATUS_CACHE_TTL_SECONDS = 15 * 60
+# The upstream release document includes full CVE lists.  We retain no entries
+# from them, but permit a bounded 512 KiB response so current supported
+# releases can be summarized without a second untrusted processing service.
+MAX_SECURITY_STATUS_BYTES = 512 * 1024
+SECURITY_STATUS_VERSION = re.compile(r"2\.(?:6|7)")
+SECURITY_STATUS_DATA_URL = (
+    "https://raw.githubusercontent.com/lennysh/aap-security-status/"
+    "main/versions/{version}/data.json"
+)
+SECURITY_STATUS_SOURCE_URL = "https://github.com/lennysh/aap-security-status"
+SECURITY_STATUS_DETAILS_URL = (
+    "https://github.com/lennysh/aap-security-status/blob/main/versions/{version}/README.md"
+)
+RED_HAT_SECURITY_URL = "https://access.redhat.com/security/cve/"
+VAULT_HELPER_TIMEOUT_SECONDS = 30
+WORKFLOW_TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
+WORKFLOW_WARNING_TYPES = frozenset({
+    "warning", "improvement", "capacity-deferred", "satellite-demo-deferred", "lightwell-deferred",
+})
+WORKFLOW_DIAGNOSTICS: dict[str, dict[str, str]] = {
+    "phase-failed": {
+        "severity": "failure",
+        "title": "Workflow phase failed",
+        "summary": "The phase did not complete. Review its retained terminal output before retrying only that phase.",
+    },
+    "capacity-deferred": {
+        "severity": "warning",
+        "title": "Product Demos deferred",
+        "summary": "Product Demos needs more schedulable CPU. The remaining workflow continued; restore capacity before retrying.",
+    },
+    "satellite-demo-deferred": {
+        "severity": "warning",
+        "title": "Satellite Demo deferred",
+        "summary": "The managed AAP project could not be staged after automatic retries. Core Satellite setup remains available.",
+    },
+    "lightwell-deferred": {
+        "severity": "warning",
+        "title": "Lightwell deferred",
+        "summary": "Lightwell provisioning did not complete after bounded retries. The other independent workflow phases continued.",
+    },
+}
+DEFERRED_WORK: dict[str, dict[str, str | bool]] = {
+    "product-demos": {
+        "category": "capacity-deferred", "title": "Product Demos", "addon": "product-demos", "action": "enable",
+        "action_label": "Retry Product Demos", "remediation": "Restore schedulable CPU, then retry the optional demo content.",
+    },
+    "satellite-demo": {
+        "category": "satellite-demo-deferred", "title": "Satellite Demo", "addon": "product-demo-satellite", "action": "enable",
+        "action_label": "Retry Satellite Demo", "remediation": "Wait for AAP to be ready, then retry staging the optional demo content.",
+    },
+    "lightwell": {
+        "category": "lightwell-deferred", "title": "Lightwell", "addon": "lightwell", "action": "prepare",
+        "action_label": "Retry Lightwell preparation", "remediation": "Review the retained terminal boundary, then explicitly prepare the managed local lab again.",
+        "requires_confirmation": True,
+    },
+}
+
+# These are intentionally plan-only profiles.  Values that identify an owner
+# are accepted only while writing the local file and are never returned by the
+# dashboard API.  Credential *references* are derived here rather than entered
+# in the browser, so the dashboard never becomes a place to paste a secret.
+ENVIRONMENT_BLUEPRINT_PROFILES: dict[str, dict[str, Any]] = {
+    "local-lightwell": {
+        "title": "Local Lightwell learning lab",
+        "description": "A local, reviewable Lightwell foundation with optional platform add-ons.",
+        "name": "local-lightwell-sno",
+        "plan_description": "Approved local Lightwell learning environment",
+        "create_profile": "lightwell",
+        "credential_refs": {
+            "redhat_pull_secret_ref": "aap_demo.redhat.pull_secret",
+            "redhat_account_ref": "aap_demo.redhat.account_number",
+        },
+        "optional_addons": ["openshift-delivery", "openshift-security", "openshift-quay", "openshift-acm"],
+    },
+    "governed-platform": {
+        "title": "Governed platform foundation",
+        "description": "A local AAP foundation for policy, identity, delivery, and observability learning.",
+        "name": "governed-platform-sno",
+        "plan_description": "Local platform foundation for supply-chain, observability, and self-service demonstrations",
+        "create_profile": "ansible",
+        "credential_refs": {"redhat_pull_secret_ref": "aap_demo.redhat.pull_secret"},
+        "optional_addons": ["openshift-delivery", "openshift-security", "openshift-quay", "openshift-acm", "opa", "keycloak"],
+    },
+}
+def environment_blueprint_profiles() -> list[dict[str, Any]]:
+    """Return browser-safe profile metadata, without references or templates."""
+    return [
+        {
+            "id": profile_id,
+            "title": definition["title"],
+            "description": definition["description"],
+            "name": definition["name"],
+            "plan_description": definition["plan_description"],
+            "create_profile": definition["create_profile"],
+            "optional_addons": list(definition["optional_addons"]),
+        }
+        for profile_id, definition in ENVIRONMENT_BLUEPRINT_PROFILES.items()
+    ]
+
+
+def _terminate_process_group(process: subprocess.Popen[Any]) -> None:
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+
+    # Keep the group leader unreaped until escalation so its PID cannot be
+    # reused for an unrelated process group during the cleanup grace period.
+    time.sleep(1)
+
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    try:
+        process.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("Unable to stop the Vault helper process group") from None
+
+
+def _run_bounded_process(command: list[str], timeout: float) -> None:
+    process = subprocess.Popen(
+        command,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    try:
+        returncode = process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _terminate_process_group(process)
+        raise
+    except BaseException:
+        _terminate_process_group(process)
+        raise
+    if returncode:
+        raise subprocess.CalledProcessError(returncode, command)
 
 
 class FleetTerminal:
@@ -45,12 +199,19 @@ class FleetTerminal:
         import pty
 
         self.lock = threading.Lock()
+        self._key_cleanup_lock = threading.Lock()
+        self._ssh_key_path: Path | None = self._materialize_ssh_key(root)
         self.last_used = time.monotonic()
-        self.master, slave = pty.openpty()
+        try:
+            self.master, slave = pty.openpty()
+        except BaseException:
+            self._cleanup_ssh_key()
+            raise
+        self.closed = False
         try:
             self.process = subprocess.Popen(
                 [
-                    "ssh", "-tt", "-p", str(port), "-i", str(root / "ssh_key"),
+                    "ssh", "-tt", "-p", str(port), "-i", str(self._ssh_key_path),
                     "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
                     "-o", "StrictHostKeyChecking=yes",
                     "-o", f"UserKnownHostsFile={root / 'known_hosts'}",
@@ -61,13 +222,73 @@ class FleetTerminal:
                 start_new_session=True,
                 env={**os.environ, "TERM": "xterm-256color"},
             )
-        except OSError:
-            os.close(self.master)
+        except BaseException:
+            try:
+                os.close(self.master)
+            finally:
+                try:
+                    os.close(slave)
+                finally:
+                    self._cleanup_ssh_key()
             raise
-        finally:
+        try:
             os.close(slave)
-        os.set_blocking(self.master, False)
-        self.closed = False
+        except BaseException:
+            self.close()
+            raise
+        try:
+            os.set_blocking(self.master, False)
+            threading.Thread(target=self._cleanup_ssh_key_after_exit, daemon=True).start()
+        except BaseException:
+            self.close()
+            raise
+
+    @staticmethod
+    def _materialize_ssh_key(root: Path) -> Path:
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(root, 0o700)
+        descriptor, key_name = tempfile.mkstemp(prefix=".dashboard-ssh-key.", dir=root)
+        key_path = Path(key_name)
+        helper = Path(__file__).resolve().parents[1] / "includes" / "fleet-access.sh"
+        materialized = False
+        try:
+            os.close(descriptor)
+            _run_bounded_process(
+                [
+                    "bash", "-c",
+                    'source "$1" && fleet_ssh_key_ensure false '
+                    '&& aap_demo_vault_get_file "$FLEET_SSH_VAULT_KEY" "$2"',
+                    "aap-demo-dashboard", str(helper),
+                    str(key_path),
+                ],
+                timeout=VAULT_HELPER_TIMEOUT_SECONDS,
+            )
+            if not key_path.is_file() or key_path.stat().st_size == 0:
+                raise OSError("Vault returned an empty Fleet SSH key")
+            os.chmod(key_path, 0o600)
+            materialized = True
+            return key_path
+        except (OSError, subprocess.SubprocessError):
+            raise RuntimeError("Unable to read the Fleet SSH identity from the Vault") from None
+        finally:
+            if not materialized:
+                key_path.unlink(missing_ok=True)
+
+    def _cleanup_ssh_key(self) -> None:
+        with self._key_cleanup_lock:
+            key_path = self._ssh_key_path
+            if key_path is None:
+                return
+            try:
+                key_path.unlink(missing_ok=True)
+            except OSError:
+                print("ERROR: Unable to remove temporary Fleet SSH key", file=sys.stderr)
+                return
+            self._ssh_key_path = None
+
+    def _cleanup_ssh_key_after_exit(self) -> None:
+        self.process.wait()
+        self._cleanup_ssh_key()
 
     def exchange(self, data: str, cols: int, rows: int) -> dict[str, Any]:
         import fcntl
@@ -118,6 +339,7 @@ class FleetTerminal:
                     except ProcessLookupError:
                         pass
                     self.process.wait(timeout=2)
+            self._cleanup_ssh_key()
             os.close(self.master)
 
 
@@ -131,7 +353,50 @@ def load_catalog(repo_root: Path) -> dict[str, Any]:
     ids = [addon.get("id") for addon in addons]
     if any(not isinstance(addon_id, str) for addon_id in ids) or len(ids) != len(set(ids)):
         raise ValueError(f"Dashboard add-on IDs must be unique strings: {path}")
+    for addon in addons:
+        contract_path = repo_root / "addons" / addon["id"] / "scenario.json"
+        try:
+            with contract_path.open(encoding="utf-8") as stream:
+                safety = json.load(stream)["safety"]
+        except (OSError, json.JSONDecodeError, KeyError, TypeError) as error:
+            raise ValueError(f"Invalid safety contract for dashboard add-on {addon['id']}") from error
+        if not isinstance(safety, dict) or not all(
+            isinstance(safety.get(field), str) and safety[field]
+            for field in ("maturity", "confirmation", "notice")
+        ):
+            raise ValueError(f"Invalid safety contract for dashboard add-on {addon['id']}")
+        addon["safety"] = safety
     return catalog
+
+
+def discover_capabilities(repo_root: Path, catalog: dict[str, Any]) -> list[dict[str, str | bool]]:
+    """Expose valid feature contracts without granting dashboard execution rights."""
+    configured = {str(item["id"]): item for item in catalog["addons"]}
+    capabilities: list[dict[str, str | bool]] = []
+    for path in sorted((repo_root / "addons").glob("*/scenario.json")):
+        try:
+            document = json.loads(path.read_text(encoding="utf-8"))
+            contract_name = document["name"]
+            summary = document["summary"]
+            safety = document["safety"]
+            maturity = safety["maturity"]
+            notice = safety["notice"]
+        except (OSError, json.JSONDecodeError, KeyError, TypeError):
+            continue
+        identifier = path.parent.name
+        if not all(isinstance(value, str) and value for value in (identifier, contract_name, summary, maturity, notice)):
+            continue
+        dashboard_entry = configured.get(identifier)
+        capabilities.append({
+            "id": identifier[:80],
+            "name": str(dashboard_entry.get("name") if dashboard_entry else identifier.replace("-", " ").title())[:120],
+            "summary": summary[:600],
+            "maturity": maturity[:32],
+            "notice": notice[:600],
+            "category": str(dashboard_entry.get("category") if dashboard_entry else "Additional capability")[:80],
+            "dashboard_action": dashboard_entry is not None,
+        })
+    return capabilities
 
 
 def value_at_path(document: dict[str, Any], path: list[str]) -> Any:
@@ -141,6 +406,397 @@ def value_at_path(document: dict[str, Any], path: list[str]) -> Any:
             return None
         value = value.get(key)
     return value
+
+
+def lightwell_services() -> list[dict[str, str]]:
+    root = Path(os.environ.get("AAP_DEMO_DIR", Path.home() / ".aap-demo"))
+    path = root / "lightwell/services.json"
+    if not path.exists():
+        return []
+    try:
+        if path.stat().st_size > MAX_BODY_BYTES:
+            raise ValueError("state file is too large")
+        document = json.loads(path.read_text(encoding="utf-8"))
+        services = document["services"]
+        if not isinstance(services, list):
+            raise ValueError("services must be a list")
+        result = []
+        for service in services:
+            url = service["url"]
+            parsed = urlparse(url)
+            if (
+                parsed.scheme != "https" or not parsed.hostname
+                or parsed.username or parsed.password or parsed.query or parsed.fragment
+                or parsed.path not in ("", "/") or not isinstance(service["name"], str)
+            ):
+                raise ValueError("invalid service link")
+            result.append({"name": service["name"], "url": url})
+        return result
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise RuntimeError(
+            "Cannot read valid Lightwell service links; "
+            "rerun the addon after fixing its configuration"
+        ) from error
+
+
+def gitea_services() -> list[dict[str, str]]:
+    root = Path(os.environ.get(
+        "AAP_DEMO_GITEA_DIR",
+        str(Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
+            / "aap-demo/gitea"),
+    ))
+    path = root / "state.json"
+    if not path.exists():
+        return []
+    try:
+        if path.stat().st_size > MAX_BODY_BYTES:
+            raise ValueError("state file is too large")
+        state = json.loads(path.read_text(encoding="utf-8"))
+        if not state.get("provisioned"):
+            return []
+        parsed = urlparse(state["url"])
+        if (
+            state["domain"] != "aap-demo-gitea"
+            or parsed.scheme != "https" or not parsed.hostname or parsed.port != 3000
+            or parsed.username or parsed.password or parsed.path not in ("", "/")
+            or parsed.query or parsed.fragment
+        ):
+            raise ValueError("invalid Gitea service origin")
+        return [{"name": "Local Gitea · Fedora 45 VM / host NFS", "url": state["url"]}]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise RuntimeError("Cannot read valid Gitea service links; inspect its managed state") from error
+
+
+def grafana_services() -> list[dict[str, str]]:
+    """Return only the validated credential-free Grafana service origin."""
+    root = Path(os.environ.get(
+        "AAP_DEMO_GRAFANA_DIR",
+        str(Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
+            / "aap-demo/grafana"),
+    ))
+    path = root / "state.json"
+    if not path.exists():
+        return []
+    try:
+        if path.stat().st_size > MAX_BODY_BYTES:
+            raise ValueError("state file is too large")
+        state = json.loads(path.read_text(encoding="utf-8"))
+        if not state.get("provisioned"):
+            return []
+        parsed = urlparse(state["url"])
+        if (
+            state["domain"] != "aap-demo-grafana"
+            or parsed.scheme != "https" or not parsed.hostname or parsed.port != 3000
+            or parsed.username or "@" in parsed.netloc or parsed.path not in ("", "/")
+            or parsed.query or parsed.fragment
+        ):
+            raise ValueError("invalid Grafana service origin")
+        return [{"name": "Local Grafana · Fedora 45 VM", "url": state["url"]}]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise RuntimeError("Cannot read valid Grafana service links; inspect its managed state") from error
+
+
+def service_catalog(
+    inventory: dict[str, Any], addons: list[dict[str, Any]],
+    gitea: list[dict[str, str]], grafana: list[dict[str, str]],
+) -> list[dict[str, str]]:
+    """Return a small credential-free index shared by services and local events."""
+    services: list[dict[str, str]] = []
+
+    def append(
+        identifier: str, name: str, category: str, state: str, detail: str,
+        source: str, node: str, url: str = "",
+    ) -> None:
+        services.append({
+            "id": identifier, "name": name[:120], "category": category,
+            "state": state if state in {"healthy", "warning", "error", "disabled"} else "warning",
+            "detail": detail[:240], "source": source[:120], "node": node[:120], "url": url,
+        })
+
+    cluster = inventory.get("cluster", {})
+    append(
+        "local-cluster", "Local OpenShift cluster", "Platform",
+        "healthy" if cluster.get("state") == "running" else "warning",
+        f"Cluster state: {cluster.get('state', 'unknown')}", "Local cluster",
+        platform.node() or "Local dashboard host",
+    )
+    for addon in addons:
+        addon_id = str(addon.get("id", ""))
+        if not addon_id:
+            continue
+        # A provisioned independent VM gets its own richer service record below.
+        if (addon_id == "gitea" and gitea) or (addon_id == "grafana" and grafana):
+            continue
+        configured = addon.get("enabled") is True
+        addon_state_value = str(addon.get("state", "unknown"))
+        state = "healthy" if configured and addon_state_value not in {"degraded", "unknown"} else "warning" if configured else "disabled"
+        name = str(addon.get("name") or addon_id)
+        append(
+            f"addon-{addon_id}", name, "Add-on", state,
+            f"{addon_state_value}. {'Configured.' if configured else 'Not configured.'}",
+            f"Add-on: {name}", platform.node() or "Local dashboard host",
+        )
+    for route in inventory.get("routes", []):
+        namespace, name = str(route.get("namespace", "unknown")), str(route.get("name", "unknown"))
+        if namespace == "openshift-authentication" and name == "oauth-openshift":
+            continue
+        admitted = route.get("admitted") is True
+        url = route.get("url") if isinstance(route.get("url"), str) else ""
+        append(
+            f"route-{namespace}-{name}", name, "OpenShift route", "healthy" if admitted else "warning",
+            f"{namespace} / {'admitted' if admitted else 'pending admission'}",
+            f"Route: {namespace}/{name}", "OpenShift cluster", url,
+        )
+    for node in inventory.get("fleet", []):
+        index = str(node.get("index", "unknown"))
+        hostname = str(node.get("hostname") or f"Fleet node {index}")
+        running = node.get("state") == "running"
+        append(
+            f"fleet-{index}", hostname, "Fleet node", "healthy" if running else "warning",
+            f"Node state: {node.get('state', 'unknown')}", f"Fleet: {hostname}", hostname,
+        )
+    for node in inventory.get("fleet_v2", []):
+        namespace, name = str(node.get("namespace", "unknown")), str(node.get("name", "unknown"))
+        ready = node.get("ready") is True
+        append(
+            f"fleet-v2-{namespace}-{name}", name, "Kubernetes Fleet node", "healthy" if ready else "warning",
+            f"{namespace} / {node.get('state', 'unknown')}", f"Kubernetes Fleet: {namespace}/{name}",
+            str(node.get("node") or "Node not reported"),
+        )
+    for identifier, items, detail, source in (
+        ("gitea", gitea, "Independent local VM with host-backed repository storage", "Add-on: Local Gitea VM"),
+        ("grafana", grafana, "Independent local VM; native observability console", "Add-on: Local Grafana VM"),
+    ):
+        for service in items:
+            append(identifier, service["name"], "External VM", "healthy", detail, source, "Managed local VM", service["url"])
+    return services[:160]
+
+
+def environment_blueprints() -> list[dict[str, Any]]:
+    """Return a deliberately small, non-secret view of local blueprints.
+
+    Blueprint files are operator-authored. The dashboard never returns their
+    ownership fields or credential references, even though those values are
+    intended to be non-secret. A malformed or symlinked file is ignored rather
+    than becoming a browser-visible parse error.
+    """
+    root = Path(os.environ.get("AAP_DEMO_DIR", Path.home() / ".aap-demo")) / "environments"
+    if not root.is_dir() or root.is_symlink():
+        return []
+    blueprints: list[dict[str, Any]] = []
+    for path in sorted(root.glob("*.json"))[:50]:
+        try:
+            if path.is_symlink() or path.stat().st_size > MAX_BLUEPRINT_BYTES:
+                continue
+            document = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(document, dict) or document.get("schema_version") != 1:
+                continue
+            name = document.get("name")
+            description = document.get("description")
+            provider = document.get("provider")
+            cluster = document.get("cluster")
+            intent = document.get("intent")
+            governance = document.get("governance")
+            if not (
+                isinstance(name, str) and isinstance(description, str)
+                and isinstance(provider, dict) and provider.get("kind") == "local"
+                and isinstance(cluster, dict) and cluster.get("preset") in {"openshift", "microshift"}
+                and isinstance(intent, dict) and isinstance(intent.get("create_profile"), str)
+                and isinstance(intent.get("optional_addons"), list)
+                and isinstance(governance, dict)
+            ):
+                continue
+            optional_addons = intent["optional_addons"]
+            if not all(isinstance(addon, str) for addon in optional_addons):
+                continue
+            blueprints.append({
+                "id": path.stem,
+                "name": name[:120],
+                "description": description[:300],
+                "cluster_preset": cluster["preset"],
+                "create_profile": intent["create_profile"],
+                "optional_addons": len(optional_addons),
+                "approval_required": governance.get("change_approval_required") is True,
+            })
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            continue
+    return blueprints
+
+
+def workflow_summary() -> dict[str, Any] | None:
+    """Return a minimal, non-secret view of the newest local workflow journal.
+
+    Journals are written by the CLI.  Their environment, warnings, and command
+    output stay local; the browser receives only validated workflow/phase names,
+    state, and timestamps needed for progress and failure triage.
+    """
+    root = Path(os.environ.get("AAP_DEMO_DIR", Path.home() / ".aap-demo")) / "workflow-journals"
+    if not root.is_dir() or root.is_symlink():
+        return None
+    try:
+        candidates = [
+            path for path in root.glob("*.??????")
+            if path.is_file() and not path.is_symlink() and path.stat().st_size <= MAX_WORKFLOW_JOURNAL_BYTES
+        ]
+        if not candidates:
+            return None
+        path = max(candidates, key=lambda item: item.stat().st_mtime)
+        document = json.loads(path.read_text(encoding="utf-8"))
+        workflow = document.get("workflow")
+        status = document.get("status")
+        phases = document.get("phases")
+        if (
+            not isinstance(workflow, str) or not re.fullmatch(r"[a-z0-9-]{1,64}", workflow)
+            or status not in {"running", "succeeded", "failed"}
+            or not isinstance(phases, list) or len(phases) > 100
+        ):
+            return None
+        safe_phases = []
+        for phase in phases:
+            if not isinstance(phase, dict):
+                return None
+            name = phase.get("name")
+            phase_status = phase.get("status")
+            if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9-]{1,64}", name):
+                return None
+            if phase_status not in {"running", "succeeded", "failed", "deferred"}:
+                return None
+            safe_phases.append({"name": name, "status": phase_status})
+        active = next((phase for phase in reversed(safe_phases) if phase["status"] == "running"), None)
+        failed_phase = next((phase["name"] for phase in reversed(safe_phases)
+                             if phase["status"] == "failed"), None)
+        recoveries = document.get("recoveries")
+        recovered_phases = set()
+        if isinstance(recoveries, list) and len(recoveries) <= 100:
+            recorded_phases = {phase["name"] for phase in safe_phases}
+            for recovery in recoveries:
+                if (
+                    isinstance(recovery, dict)
+                    and recovery.get("phase") in recorded_phases
+                    and recovery.get("status") == "succeeded"
+                    and isinstance(recovery.get("completed"), str)
+                    and WORKFLOW_TIMESTAMP.fullmatch(recovery["completed"])
+                ):
+                    recovered_phases.add(recovery["phase"])
+        recovered_phase = failed_phase if status == "failed" and failed_phase in recovered_phases else None
+        recovered_deferred_phases = [
+            phase["name"] for phase in safe_phases
+            if phase["status"] == "deferred" and phase["name"] in recovered_phases
+        ]
+        result = {
+            "workflow": workflow,
+            "status": "recovered" if recovered_phase else status,
+            "started": document.get("started") if isinstance(document.get("started"), str)
+            and WORKFLOW_TIMESTAMP.fullmatch(document["started"]) else None,
+            "finished": document.get("finished") if isinstance(document.get("finished"), str)
+            and WORKFLOW_TIMESTAMP.fullmatch(document["finished"]) else None,
+            "current_phase": active,
+            "completed_phases": sum(phase["status"] == "succeeded" for phase in safe_phases)
+            + (1 if recovered_phase else 0),
+            "total_phases": len(safe_phases),
+        }
+        warnings = document.get("warnings")
+        warning_types: list[str] = []
+        if isinstance(warnings, list) and len(warnings) <= 100:
+            warning_types = [warning.get("type") for warning in warnings
+                             if isinstance(warning, dict)
+                             and warning.get("type") in WORKFLOW_WARNING_TYPES]
+            if warning_types:
+                result["warning_count"] = len(warning_types)
+                result["warning_types"] = sorted(set(warning_types))
+        diagnostics = document.get("diagnostics")
+        safe_diagnostics = []
+        if isinstance(diagnostics, list) and len(diagnostics) <= 100:
+            for diagnostic in diagnostics:
+                if not isinstance(diagnostic, dict):
+                    continue
+                phase = diagnostic.get("phase")
+                category = diagnostic.get("category")
+                severity = diagnostic.get("severity")
+                if (
+                    isinstance(phase, str) and any(item["name"] == phase for item in safe_phases)
+                    and category in WORKFLOW_DIAGNOSTICS
+                    and severity == WORKFLOW_DIAGNOSTICS[category]["severity"]
+                ):
+                    safe_diagnostics.append({"phase": phase, "category": category, "severity": severity})
+        if safe_diagnostics:
+            result["diagnostics"] = safe_diagnostics[-20:]
+        deferred_work = []
+        for phase in safe_phases:
+            definition = DEFERRED_WORK.get(phase["name"])
+            if phase["status"] != "deferred" or phase["name"] in recovered_phases or definition is None:
+                continue
+            category = str(definition["category"])
+            if category not in warning_types and not any(
+                item["phase"] == phase["name"] and item["category"] == category
+                for item in safe_diagnostics
+            ):
+                continue
+            deferred_work.append({"phase": phase["name"], **definition})
+        if deferred_work:
+            result["deferred_work"] = deferred_work
+        if failed_phase and status == "failed":
+            result["failed_phase"] = failed_phase
+        if recovered_phase:
+            result["recovered_phase"] = recovered_phase
+        if recovered_deferred_phases:
+            result["recovered_deferred_phases"] = recovered_deferred_phases
+        process = document.get("process")
+        if status == "running" and isinstance(process, dict) and isinstance(process.get("pid"), int):
+            try:
+                os.kill(process["pid"], 0)
+            except ProcessLookupError:
+                result["stale"] = True
+            except PermissionError:
+                # Another account owns it.  It may still be active, so do not
+                # present an interruption based on an unverifiable PID.
+                pass
+        stored_plan = document.get("planned_phases")
+        if (
+            isinstance(stored_plan, list)
+            and 0 < len(stored_plan) <= 100
+            and all(isinstance(phase, str) and re.fullmatch(r"[a-z0-9-]{1,64}", phase) for phase in stored_plan)
+        ):
+            if active and active["name"] in stored_plan:
+                next_phases = stored_plan[stored_plan.index(active["name"]) + 1:]
+            else:
+                recorded = {phase["name"] for phase in safe_phases}
+                next_phases = [phase for phase in stored_plan if phase not in recorded]
+            result["planned_total"] = len(stored_plan)
+            result["next_phases"] = next_phases
+            return result
+        # The journal appends a phase only when it begins.  For a long-running
+        # guided profile, showing only recorded phases makes an active run look
+        # as if it ends at its current phase.  Derive a small, non-secret plan
+        # from the local profile marker without returning the environment text
+        # (which can contain operator-specific details).
+        environment = document.get("environment")
+        if workflow == "full-demo" and isinstance(environment, str) and environment.startswith("aap-demo create "):
+            plan = [
+                "deploy", "setup-pah", "credential-keepalive", "product-demos",
+                "ollama", "eda", "orchestrator",
+            ]
+            if "--lightspeed" in environment or "--lightwell" in environment:
+                plan.append("lightspeed")
+            plan.extend(["fleet-start", "fleet-register"])
+            if "--satellite" in environment or "--lightwell" in environment:
+                plan.extend(["satellite", "satellite-demo"])
+            plan.append("wiring")
+            if "--lightwell" in environment:
+                plan.append("lightwell")
+            plan.extend(["system-info", "boot-recovery", "dashboard"])
+            if "--lightwell" in environment:
+                plan.insert(0, "gitea")
+            if active and active["name"] in plan:
+                next_phases = plan[plan.index(active["name"]) + 1:]
+            else:
+                recorded = {phase["name"] for phase in safe_phases}
+                next_phases = [phase for phase in plan if phase not in recorded]
+            result["planned_total"] = len(plan)
+            result["next_phases"] = next_phases
+        return result
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return None
 
 
 def active_dependencies(addon: dict[str, Any], inventory: dict[str, Any]) -> list[str]:
@@ -169,30 +825,88 @@ def addon_state(addon: dict[str, Any], inventory: dict[str, Any]) -> str:
             if pod.get("namespace") == health["namespace"]
             and pod.get("name", "").startswith(health["prefix"])
         ]
+    elif health["type"] == "pod-prefixes":
+        items = health.get("items")
+        if not isinstance(items, list) or not items:
+            return "unknown"
+        groups = []
+        for item in items:
+            if not isinstance(item, dict):
+                return "unknown"
+            namespace = item.get("namespace")
+            prefix = item.get("prefix")
+            if not isinstance(namespace, str) or not isinstance(prefix, str):
+                return "unknown"
+            group = [
+                pod for pod in pods
+                if pod.get("namespace") == namespace and pod.get("name", "").startswith(prefix)
+            ]
+            if not group:
+                return "degraded"
+            groups.extend(group)
+        matches = groups
     else:
         return "unknown"
     if not matches:
         return "degraded"
+    # Completed pods are finished jobs (migrations, setup), not unhealthy
+    # workloads — exclude them from the readiness check so a namespace with
+    # running services plus completed jobs is not reported as degraded.
+    active = [pod for pod in matches if pod.get("phase") != "Completed"]
+    if not active:
+        return "degraded"
     if all(
         pod.get("phase") == "Running"
         and pod.get("ready_containers") == pod.get("total_containers")
-        for pod in matches
+        for pod in active
     ):
         return "running"
     return "degraded"
 
 
+ANSI_ESCAPE = re.compile(
+    r"\x1B(?:[@-_][0-?]*[ -/]*[@-~]|\][^\x07\x1B]*(?:\x07|\x1B\\\\))"
+)
+UNSAFE_CONTROL = re.compile(r"[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]")
+
+
 def redact_output(output: str) -> str:
+    # Operation output is rendered as text, but strip terminal control sequences
+    # before retaining it. This keeps ANSI colour escapes from appearing as
+    # literal noise in the dashboard and prevents terminal-title/control output
+    # from crossing the CLI-to-browser boundary.
+    output = UNSAFE_CONTROL.sub("", ANSI_ESCAPE.sub("", output))
     patterns = [
         (re.compile(r"(?i)(authorization:\s*bearer\s+)\S+"), r"\1******"),
         (re.compile(r"(?i)(password\s*[:=]\s*)\S+"), r"\1******"),
         (re.compile(r"(?i)(token\s*[:=]\s*)\S+"), r"\1******"),
+        (re.compile(r"(?i)(api[ _-]?key\s*[:=]\s*)\S+"), r"\1******"),
+        (re.compile(r"(?i)(client[ _-]?secret\s*[:=]\s*)\S+"), r"\1******"),
+        (re.compile(r"(?i)(pull[ _-]?secret\s*[:=]\s*)\S+"), r"\1******"),
+        (re.compile(r"(?i)(private[ _-]?key\s*[:=]\s*)\S+"), r"\1******"),
+        (re.compile(r"(?i)(https?://[^\s:/@]+:)[^\s@]+@"), r"\1******@"),
         (re.compile(r"(?i)(admin\s*/\s*)\S+"), r"\1******"),
     ]
     redacted = output
     for pattern, replacement in patterns:
         redacted = pattern.sub(replacement, redacted)
     return redacted[-12000:]
+
+
+def log_severity(message: str) -> str:
+    """Classify a redacted diagnostic line for the local dashboard log view."""
+    normalized = message.lower()
+    if re.search(r"\b(fatal|critical|panic|failure|failed)\b", normalized):
+        return "failure"
+    if re.search(r"\b(error|exception|traceback)\b", normalized):
+        return "error"
+    if re.search(r"\b(warn|warning|degraded|attention|blocked|pending)\b", normalized):
+        return "warning"
+    return "info"
+
+
+def dashboard_log_path() -> Path:
+    return Path(os.environ.get("AAP_DEMO_DIR", Path.home() / ".aap-demo")) / "dashboard.log"
 
 
 @dataclass
@@ -244,6 +958,379 @@ class DashboardApp:
         self._inventory_cache: dict[str, Any] | None = None
         self._inventory_cache_at = 0.0
         self._inventory_lock = threading.Lock()
+        # The public security feed is deliberately opt-in from the UI.  Keep
+        # only its small, sanitized summary in memory after a user asks to
+        # check it; never turn normal dashboard refreshes into network calls.
+        self._security_status_cache: dict[str, Any] | None = None
+        self._security_status_checked_at = 0.0
+        self._security_status_lock = threading.Lock()
+
+    @staticmethod
+    def _reports_root() -> Path:
+        return Path(os.environ.get("AAP_DEMO_DIR", Path.home() / ".aap-demo")) / "reports"
+
+    @staticmethod
+    def _blueprints_root() -> Path:
+        return Path(os.environ.get("AAP_DEMO_DIR", Path.home() / ".aap-demo")) / "environments"
+
+    @staticmethod
+    def _blueprint_text(value: Any, label: str, maximum: int) -> str:
+        if not isinstance(value, str):
+            raise ValueError(f"{label} must be plain text")
+        value = value.strip()
+        if not value or len(value) > maximum or any(ord(char) < 32 for char in value):
+            raise ValueError(f"{label} must be between 1 and {maximum} printable characters")
+        return value
+
+    def save_environment_blueprint(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Create one local, non-secret blueprint without running a lifecycle action."""
+        allowed = {"profile", "name", "description", "customer_id", "operator",
+                   "approval_contact", "cost_center", "cluster_preset", "optional_addons"}
+        unexpected = set(body) - allowed
+        if unexpected:
+            raise ValueError("Blueprint request contains unsupported fields")
+        profile_id = body.get("profile")
+        definition = ENVIRONMENT_BLUEPRINT_PROFILES.get(profile_id)
+        if definition is None:
+            raise ValueError("Choose a supported environment profile")
+        values = {
+            "name": self._blueprint_text(body.get("name"), "Plan name", 80),
+            "description": self._blueprint_text(body.get("description"), "Description", 300),
+            "customer_id": self._blueprint_text(body.get("customer_id"), "Customer ID", 160),
+            "operator": self._blueprint_text(body.get("operator"), "Operator", 160),
+            "approval_contact": self._blueprint_text(body.get("approval_contact"), "Approval contact", 160),
+            "cost_center": self._blueprint_text(body.get("cost_center"), "Cost center", 160),
+        }
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}", values["name"]):
+            raise ValueError("Plan name may use letters, numbers, spaces, dots, underscores, and hyphens")
+        preset = body.get("cluster_preset")
+        if preset not in {"openshift", "microshift"}:
+            raise ValueError("Choose Single-node OpenShift or MicroShift")
+        optional_addons = body.get("optional_addons")
+        if not isinstance(optional_addons, list) or any(
+            not isinstance(addon, str) or addon not in definition["optional_addons"]
+            for addon in optional_addons
+        ):
+            raise ValueError("Choose optional add-ons from the selected profile")
+        if len(optional_addons) != len(set(optional_addons)):
+            raise ValueError("Choose each optional add-on only once")
+
+        document = {
+            "schema_version": 1,
+            "name": values["name"],
+            "description": values["description"],
+            "provider": {"kind": "local"},
+            "cluster": {"preset": preset, "ownership": "aap-demo"},
+            "intent": {"create_profile": definition["create_profile"], "optional_addons": optional_addons},
+            "ownership": {
+                "customer_id": values["customer_id"], "operator": values["operator"],
+                "approval_contact": values["approval_contact"], "cost_center": values["cost_center"],
+            },
+            "credential_refs": definition["credential_refs"],
+            "governance": {
+                "change_approval_required": True, "external_actions_allowed": False,
+                "evidence_retention": "redacted-local",
+            },
+            "lifecycle": {"teardown": "operator-approved", "data_classification": "disposable-lab"},
+        }
+        filename = re.sub(r"[^a-z0-9]+", "-", values["name"].lower()).strip("-") + ".json"
+        root = self._blueprints_root()
+        if root.is_symlink():
+            raise RuntimeError("Environment blueprint directory must not be a symbolic link")
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if root.is_symlink() or not root.is_dir():
+            raise RuntimeError("Environment blueprint directory is not safe")
+        os.chmod(root, 0o700)
+        destination = root / filename
+        if destination.exists() or destination.is_symlink():
+            raise RuntimeError("A plan with this name already exists; choose a new name")
+        descriptor, temporary_name = tempfile.mkstemp(prefix=".blueprint.", dir=root)
+        temporary = Path(temporary_name)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                json.dump(document, stream, indent=2)
+                stream.write("\n")
+            os.chmod(temporary, 0o600)
+            # A hard link is an atomic no-overwrite publish within this
+            # directory.  `replace()` would let a concurrent dashboard request
+            # overwrite a reviewed plan after the earlier existence check.
+            try:
+                os.link(temporary, destination)
+            except FileExistsError as error:
+                raise RuntimeError("A plan with this name already exists; choose a new name") from error
+        finally:
+            temporary.unlink(missing_ok=True)
+        return {
+            "saved": True,
+            "id": filename.removesuffix(".json"),
+            "name": values["name"],
+            "cluster_preset": preset,
+            "create_profile": definition["create_profile"],
+            "optional_addons": len(optional_addons),
+            "approval_required": True,
+        }
+
+    def _deployment_blueprint(self, blueprint_id: Any) -> tuple[Path, str, str, str, list[str]]:
+        """Load one local blueprint without exposing its private labels to a browser."""
+        if not isinstance(blueprint_id, str) or not BLUEPRINT_ID.fullmatch(blueprint_id):
+            raise ValueError("Choose a saved local blueprint")
+        root = self._blueprints_root()
+        if root.is_symlink() or not root.is_dir():
+            raise RuntimeError("Environment blueprint directory is not available")
+        path = root / f"{blueprint_id}.json"
+        try:
+            metadata = path.lstat()
+            if stat.S_ISLNK(metadata.st_mode) or not stat.S_ISREG(metadata.st_mode):
+                raise RuntimeError("Selected environment blueprint is not a regular local file")
+            if metadata.st_size > MAX_BLUEPRINT_BYTES:
+                raise RuntimeError("Selected environment blueprint is too large")
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError as error:
+            raise RuntimeError("Selected environment blueprint no longer exists") from error
+        except (OSError, json.JSONDecodeError) as error:
+            raise RuntimeError("Selected environment blueprint cannot be read safely") from error
+        if not isinstance(document, dict):
+            raise ValueError("Selected environment blueprint is invalid")
+        provider = document.get("provider")
+        cluster = document.get("cluster")
+        intent = document.get("intent")
+        governance = document.get("governance")
+        name = document.get("name")
+        if not (
+            document.get("schema_version") == 1
+            and isinstance(name, str) and 0 < len(name) <= 80
+            and isinstance(provider, dict) and provider.get("kind") == "local"
+            and isinstance(cluster, dict) and cluster.get("preset") in {"openshift", "microshift"}
+            and cluster.get("ownership") == "aap-demo"
+            and isinstance(intent, dict) and intent.get("create_profile") in {"ansible", "satellite", "lightspeed", "lightwell"}
+            and isinstance(intent.get("optional_addons"), list)
+            and isinstance(governance, dict)
+            and governance.get("change_approval_required") is True
+            and governance.get("external_actions_allowed") is False
+        ):
+            raise ValueError("Selected environment blueprint does not meet local deployment safeguards")
+        addons = intent["optional_addons"]
+        if (
+            any(not isinstance(addon, str) or addon not in self.addons for addon in addons)
+            or len(addons) != len(set(addons))
+        ):
+            raise ValueError("Selected environment blueprint contains unavailable optional add-ons")
+        return path, name, intent["create_profile"], cluster["preset"], list(addons)
+
+    def start_blueprint_deployment(self, blueprint_id: Any, *, confirmed: bool = False) -> dict[str, Any]:
+        """Start one explicitly confirmed local blueprint deployment.
+
+        The browser supplies only the opaque local filename and a confirmation.
+        The complete blueprint remains local and is independently verified by
+        the CLI before the foundation or any selected add-on is changed.
+        """
+        if confirmed is not True:
+            raise ValueError("Confirm deployment of the selected blueprint")
+        if sys.platform == "win32":
+            raise RuntimeError("Blueprint deployment is available from the local Linux or macOS dashboard only")
+        blueprint = self._deployment_blueprint(blueprint_id)
+        with self.operation.lock:
+            if self.restart_requested:
+                raise RuntimeError("The dashboard is restarting")
+            if self.operation.status == "running":
+                raise RuntimeError("Another dashboard operation is already running")
+            operation_id = secrets.token_hex(8)
+            self.operation.operation_id = operation_id
+            self.operation.addon = "environment-blueprint"
+            self.operation.action = "deploy"
+            self.operation.status = "running"
+            self.operation.message = f"Validating and deploying local blueprint: {blueprint[1]}"
+            self.operation.output = ""
+            self.operation.started_at = time.time()
+            self.operation.completed_at = None
+        threading.Thread(
+            target=self._execute_blueprint_deployment,
+            args=(operation_id, blueprint),
+            daemon=True,
+        ).start()
+        return self.operation.snapshot()
+
+    def _execute_blueprint_deployment(
+        self, operation_id: str, blueprint: tuple[Path, str, str, str, list[str]],
+    ) -> None:
+        path, name, profile, preset, addons = blueprint
+        process: subprocess.Popen[str] | None = None
+        output_lines: list[str] = []
+        timed_out = False
+        try:
+            create_preset = "--sno" if preset == "openshift" else "--microshift"
+            commands: list[tuple[str, list[str]]] = [
+                ("Verifying the selected blueprint", self.cli_command("environment", "verify", str(path))),
+                ("Deploying the selected local foundation", self.cli_command("create", f"--{profile}", create_preset)),
+            ]
+            commands.extend((f"Enabling selected add-on: {addon}", self.cli_command("enable", addon)) for addon in addons)
+            environment = self.command_environment()
+            deadline = time.monotonic() + OPERATION_TIMEOUT_SECONDS
+            for description, command in commands:
+                output_lines.append(f"\n==> {description}\n")
+                with self.operation.lock:
+                    if self.operation.operation_id == operation_id:
+                        self.operation.message = description
+                        self.operation.output = redact_output("".join(output_lines))
+                process = subprocess.Popen(
+                    command,
+                    cwd=self.repo_root,
+                    env=environment,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    encoding="utf-8" if sys.platform == "win32" else None,
+                    bufsize=1,
+                )
+                output_queue: queue.Queue[str | None] = queue.Queue()
+
+                def read_output() -> None:
+                    assert process and process.stdout
+                    for line in process.stdout:
+                        output_queue.put(line)
+                    output_queue.put(None)
+
+                reader = threading.Thread(target=read_output, daemon=True)
+                reader.start()
+                output_complete = False
+                while process.poll() is None or not output_complete:
+                    if time.monotonic() >= deadline:
+                        timed_out = True
+                        process.terminate()
+                        try:
+                            process.wait(timeout=10)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                        break
+                    try:
+                        item = output_queue.get(timeout=0.25)
+                    except queue.Empty:
+                        continue
+                    if item is None:
+                        output_complete = True
+                        continue
+                    output_lines.append(item)
+                    with self.operation.lock:
+                        if self.operation.operation_id == operation_id:
+                            self.operation.output = redact_output("".join(output_lines))
+                reader.join(timeout=2)
+                while not output_queue.empty():
+                    item = output_queue.get_nowait()
+                    if item is not None:
+                        output_lines.append(item)
+                if process.stdout:
+                    process.stdout.close()
+                return_code = process.wait()
+                if timed_out or return_code != 0:
+                    break
+            combined = "".join(output_lines)
+            success = not timed_out and return_code == 0
+            status = "succeeded" if success else "failed"
+            message = (
+                f"Blueprint {name} deployed"
+                if success else f"Blueprint {name} deployment timed out"
+                if timed_out else f"Blueprint {name} deployment failed with exit code {return_code}"
+            )
+        except Exception as error:  # surfaced through the operation endpoint
+            if process and process.poll() is None:
+                process.terminate()
+            combined = "".join(output_lines) + str(error)
+            status = "failed"
+            message = f"Blueprint {name} deployment failed"
+        with self.operation.lock:
+            if self.operation.operation_id != operation_id:
+                return
+            self.operation.status = status
+            self.operation.message = message
+            self.operation.output = redact_output(combined)
+            self.operation.completed_at = time.time()
+        self.invalidate_inventory()
+
+    def report_preferences(self) -> dict[str, bool]:
+        path = self._reports_root() / "preferences.json"
+        if not path.exists():
+            return {"configured": False, "capture_enabled": False}
+        try:
+            if path.stat().st_size > MAX_BODY_BYTES:
+                raise ValueError("preferences are too large")
+            value = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(value, dict) or type(value.get("capture_enabled")) is not bool:
+                raise ValueError("invalid preferences")
+            return {"configured": True, "capture_enabled": value["capture_enabled"]}
+        except (OSError, ValueError, json.JSONDecodeError) as error:
+            raise RuntimeError("Cannot read report preferences; reconfigure the local environment") from error
+
+    def set_report_preferences(self, capture_enabled: bool) -> dict[str, bool]:
+        if type(capture_enabled) is not bool:
+            raise ValueError("capture_enabled must be a boolean")
+        root = self._reports_root()
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(root, 0o700)
+        path = root / "preferences.json"
+        descriptor, temporary_name = tempfile.mkstemp(prefix=".preferences.", dir=root)
+        temporary = Path(temporary_name)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                json.dump({"capture_enabled": capture_enabled}, stream)
+                stream.write("\n")
+            os.chmod(temporary, 0o600)
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+        return {"configured": True, "capture_enabled": capture_enabled}
+
+    @staticmethod
+    def _mail_subject(parsed: email.message.Message) -> str:
+        subject = redact_output(str(parsed.get("Subject", ""))).strip()
+        return subject[:200] or "AAP Demo project notification"
+
+    @staticmethod
+    def _mail_message_id(message_id: str) -> bool:
+        return re.fullmatch(r"[0-9]{8}T[0-9]{6}Z(?:-[a-f0-9]{8})?", message_id) is not None
+
+    def mail_payload(self) -> dict[str, list[dict[str, str]]]:
+        outbox = self._reports_root() / "outbox"
+        if not outbox.is_dir():
+            return {"messages": []}
+        messages = []
+        for path in sorted(outbox.glob("*.eml"), reverse=True)[:50]:
+            if not self._mail_message_id(path.stem) or path.is_symlink():
+                continue
+            try:
+                if path.stat().st_size > MAX_MAIL_BYTES:
+                    continue
+                parsed = email.message_from_bytes(path.read_bytes(), policy=policy.default)
+                messages.append({
+                    "id": path.stem,
+                    "subject": self._mail_subject(parsed),
+                    "created": path.stem[:15].replace("T", " ") + " UTC",
+                })
+            except (OSError, UnicodeError):
+                continue
+        return {"messages": messages}
+
+    def mail_message(self, message_id: str) -> dict[str, str]:
+        if not self._mail_message_id(message_id):
+            raise ValueError("Invalid local mail message ID")
+        path = self._reports_root() / "outbox" / f"{message_id}.eml"
+        try:
+            if path.is_symlink():
+                raise ValueError("message is not a regular local file")
+            raw = path.read_bytes()
+            if len(raw) > MAX_MAIL_BYTES:
+                raise ValueError("message is too large")
+            parsed = email.message_from_bytes(raw, policy=policy.default)
+            part = parsed.get_body(preferencelist=("plain",))
+            text = part.get_content() if part is not None else ""
+            if not isinstance(text, str):
+                raise ValueError("message has no text body")
+            return {
+                "id": message_id,
+                "subject": self._mail_subject(parsed),
+                "text": redact_output(text)[:MAX_MAIL_TEXT_BYTES],
+            }
+        except (OSError, ValueError, UnicodeError) as error:
+            raise RuntimeError("Cannot read the captured local message") from error
 
     def reap_terminals(self, *, all_sessions: bool = False) -> None:
         with self.terminal_lock:
@@ -262,8 +1349,8 @@ class DashboardApp:
         port = node.get("ssh_port")
         if not isinstance(port, int) or not 1 <= port <= 65535:
             raise RuntimeError("Fleet node has an invalid SSH port")
-        if not (root / "ssh_key").is_file() or not (root / "known_hosts").is_file():
-            raise RuntimeError("Fleet SSH access is not configured; run 'aap-demo fleet register'")
+        if not (root / "known_hosts").is_file():
+            raise RuntimeError("Fleet SSH host trust is not configured; run 'aap-demo fleet register'")
         if not (self.repo_root / "dashboard/node_modules/@xterm/xterm/lib/xterm.js").is_file():
             raise RuntimeError("Browser terminal assets are missing; run 'npm ci --prefix dashboard'")
         with self.terminal_lock:
@@ -339,12 +1426,32 @@ class DashboardApp:
         )
         if sys.platform == "win32":
             environment["AAP_DEMO_DASHBOARD_COMMAND"] = "1"
+        else:
+            # Desktop sessions may omit user-installed tools from PATH.
+            paths = (environment.get("PATH") or os.defpath).split(os.pathsep)
+            for directory in (
+                str(Path.home() / ".local/bin"),
+                str(Path.home() / ".crc/bin/oc"),
+                "/usr/local/bin",
+            ):
+                if directory not in paths:
+                    paths.append(directory)
+            environment["PATH"] = os.pathsep.join(paths)
         return environment
 
-    def inventory(self) -> dict[str, Any]:
+    def inventory(self, *, fresh: bool = False) -> dict[str, Any]:
+        """Return the current CLI inventory, optionally bypassing the short cache.
+
+        The dashboard and command line intentionally use the same ``status
+        --json`` collector.  Auto-refreshes share a short cache because a
+        settling cluster can make collection slow; an operator-initiated
+        refresh must instead make a new observation.
+        """
         with self._inventory_lock:
             now = time.monotonic()
             if (
+                not fresh
+                and
                 self._inventory_cache is not None
                 and now - self._inventory_cache_at < INVENTORY_CACHE_TTL_SECONDS
             ):
@@ -357,13 +1464,133 @@ class DashboardApp:
             self._inventory_cache_at = now
             return self._inventory_cache
 
+    @staticmethod
+    def configured_aap_version() -> str:
+        """Return the supported release configured for this local checkout.
+
+        The dashboard needs only the major/minor release to select the public
+        advisory summary.  It deliberately does not inspect cluster objects,
+        image digests, credentials, or the encrypted Vault.
+        """
+        configured = os.environ.get("AAP_VERSION", "").strip()
+        if SECURITY_STATUS_VERSION.fullmatch(configured):
+            return configured
+        config_path = Path(os.environ.get(
+            "AAP_DEMO_CONFIG",
+            Path(os.environ.get("AAP_DEMO_DIR", Path.home() / ".aap-demo")) / "config",
+        ))
+        try:
+            with config_path.open("r", encoding="utf-8", errors="replace") as stream:
+                for line in stream:
+                    match = re.fullmatch(r"AAP_VERSION=(2\.(?:6|7))\s*", line.strip())
+                    if match:
+                        return match.group(1)
+        except OSError:
+            pass
+        return "2.7"
+
+    @staticmethod
+    def _security_count(document: dict[str, Any], key: str) -> int:
+        value = document.get(key, [])
+        return len(value) if isinstance(value, list) else 0
+
+    def _fetch_security_status(self, version: str) -> dict[str, Any]:
+        """Fetch and validate the public, version-scoped security summary.
+
+        This request intentionally bypasses environment proxies and sends no
+        local inventory, token, account, or node information.  The only value
+        in the request URL is a validated AAP major/minor release.
+        """
+        if not SECURITY_STATUS_VERSION.fullmatch(version):
+            raise ValueError("The configured AAP release is not supported by the security status view")
+        url = SECURITY_STATUS_DATA_URL.format(version=version)
+        opener = build_opener(ProxyHandler({}))
+        try:
+            with opener.open(url, timeout=8) as response:
+                if response.geturl() != url:
+                    raise RuntimeError("Security status source returned an unexpected location")
+                content_length = response.headers.get("Content-Length")
+                if content_length and int(content_length) > MAX_SECURITY_STATUS_BYTES:
+                    raise RuntimeError("Security status response is too large")
+                body = response.read(MAX_SECURITY_STATUS_BYTES + 1)
+        except (URLError, ConnectionError, TimeoutError, OSError, ValueError) as error:
+            raise RuntimeError(f"Could not retrieve the public AAP security status: {error}") from error
+        if len(body) > MAX_SECURITY_STATUS_BYTES:
+            raise RuntimeError("Security status response is too large")
+        try:
+            document = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            raise RuntimeError("Security status source returned invalid JSON") from error
+        if not isinstance(document, dict) or document.get("version") != version:
+            raise RuntimeError("Security status source did not return the requested AAP release")
+        support_phase = document.get("support_phase")
+        last_updated = document.get("last_updated")
+        if not isinstance(support_phase, str) or not isinstance(last_updated, str):
+            raise RuntimeError("Security status source returned an incomplete release summary")
+        advisories = self._security_count(document, "advisories")
+        open_issues = self._security_count(document, "open_issues")
+        image_findings = self._security_count(document, "image_findings")
+        return {
+            "state": "review" if advisories or open_issues or image_findings else "clear",
+            "version": version,
+            "support_phase": support_phase[:120],
+            "last_updated": last_updated[:80],
+            "advisories": advisories,
+            "new_open_cves": open_issues,
+            "image_findings": image_findings,
+            "source_url": SECURITY_STATUS_SOURCE_URL,
+            "details_url": SECURITY_STATUS_DETAILS_URL.format(version=version),
+            "official_guidance_url": RED_HAT_SECURITY_URL,
+            "scope": (
+                "Community release summary only; it is not an installed-image scan and does not prove "
+                "that an update applies to this environment."
+            ),
+        }
+
+    def security_status_payload(self, *, refresh: bool = False) -> dict[str, Any]:
+        """Return cached security status, or fetch it after an explicit user request."""
+        version = self.configured_aap_version()
+        with self._security_status_lock:
+            cached = self._security_status_cache
+            if not refresh:
+                if cached is None:
+                    return {
+                        "state": "not_checked",
+                        "version": version,
+                        "scope": "No public security summary has been requested from this dashboard session.",
+                        "source_url": SECURITY_STATUS_SOURCE_URL,
+                        "details_url": SECURITY_STATUS_DETAILS_URL.format(version=version),
+                        "official_guidance_url": RED_HAT_SECURITY_URL,
+                    }
+                payload = dict(cached)
+                payload["stale"] = time.monotonic() - self._security_status_checked_at > SECURITY_STATUS_CACHE_TTL_SECONDS
+                return payload
+            try:
+                payload = self._fetch_security_status(version)
+            except RuntimeError as error:
+                return {
+                    "state": "unavailable",
+                    "version": version,
+                    "scope": str(error),
+                    "source_url": SECURITY_STATUS_SOURCE_URL,
+                    "details_url": SECURITY_STATUS_DETAILS_URL.format(version=version),
+                    "official_guidance_url": RED_HAT_SECURITY_URL,
+                }
+            payload["checked_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            self._security_status_cache = payload
+            self._security_status_checked_at = time.monotonic()
+            return dict(payload)
+
     def invalidate_inventory(self) -> None:
         with self._inventory_lock:
             self._inventory_cache = None
             self._inventory_cache_at = 0.0
 
-    def status_payload(self) -> dict[str, Any]:
-        inventory = self.inventory()
+    def status_payload(self, *, fresh: bool = False) -> dict[str, Any]:
+        # Keep the ordinary no-argument call for small integrations that provide
+        # an inventory fixture/callback, while fresh observations use the new
+        # explicit cache-bypass interface.
+        inventory = self.inventory(fresh=True) if fresh else self.inventory()
         host = inventory.setdefault("host", {})
         if not host.get("os") or host["os"] == "unknown":
             host["os"] = f"{platform.system()} {platform.release()}"
@@ -386,10 +1613,302 @@ class DashboardApp:
                 "projected_vm_disk_gib", {}
             ).get(definition["id"])
             addons.append(addon)
+        gitea = gitea_services() if "gitea" in enabled else []
+        grafana = grafana_services() if "grafana" in enabled else []
         return {
             "inventory": inventory,
             "addons": addons,
             "operation": self.operation.snapshot(),
+            "observation": {
+                "collector": "aap-demo status --json",
+                "collected_at": inventory.get("generated_at"),
+                "cache_ttl_seconds": INVENTORY_CACHE_TTL_SECONDS,
+                "fresh": fresh,
+            },
+            "lightwell_services": lightwell_services() if "lightwell" in enabled else [],
+            "gitea_services": gitea,
+            "grafana_services": grafana,
+            "services": service_catalog(inventory, addons, gitea, grafana),
+            "capabilities": discover_capabilities(self.repo_root, self.catalog),
+            "environment_blueprints": environment_blueprints(),
+            "environment_blueprint_profiles": environment_blueprint_profiles(),
+            "workflow": workflow_summary(),
+        }
+
+    @staticmethod
+    def _log_record(
+        source: str, message: str, severity: str | None = None, *, guidance: str | None = None,
+        node: str | None = None,
+    ) -> dict[str, str]:
+        safe_message = redact_output(message).strip()[-1600:]
+        safe_source = redact_output(source).strip()[:120] or "Local dashboard"
+        safe_node = redact_output(node or platform.node()).strip()[:120] or "Local dashboard host"
+        resolved_severity = severity or log_severity(safe_message)
+        event_type = next((kind for prefix, kind in (
+            ("Workflow", "workflow"), ("Add-on:", "addon"), ("Workload:", "workload"),
+            ("Namespace:", "namespace"), ("Route:", "route"), ("Fleet:", "fleet"),
+            ("Kubernetes Fleet:", "fleet"), ("Dashboard", "dashboard"),
+        ) if safe_source.startswith(prefix)), "system")
+        record = {
+            "schema_version": "1",
+            "event_type": event_type,
+            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "source": safe_source,
+            "node": safe_node,
+            "severity": resolved_severity,
+            "message": safe_message or "No detail provided.",
+        }
+        if resolved_severity in {"error", "failure"}:
+            record["guidance"] = redact_output(guidance or (
+                "Review the source, timestamp, and message above. Run `aap-demo status --json` "
+                "to collect the current local state before retrying."
+            )).strip()[:600]
+            record["report_guidance"] = (
+                "For a GitHub issue, include this source, timestamp, severity, redacted message, "
+                "the output of `aap-demo version`, and the relevant redacted `aap-demo status --json` evidence. "
+                "Never include passwords, tokens, pull secrets, private keys, or organization-specific URLs."
+            )
+        return record
+
+    def _dashboard_log_records(self) -> list[dict[str, str]]:
+        """Read only the bounded, local dashboard process log without following links."""
+        path = dashboard_log_path()
+        if path.is_symlink():
+            return [self._log_record("Dashboard server", "Dashboard log is a symlink and was not read.", "warning")]
+        try:
+            with path.open("rb") as stream:
+                stream.seek(0, os.SEEK_END)
+                size = stream.tell()
+                stream.seek(max(0, size - MAX_DASHBOARD_LOG_BYTES))
+                text = stream.read().decode("utf-8", errors="replace")
+        except FileNotFoundError:
+            return [self._log_record("Dashboard server", "No background dashboard log has been created yet.", "info")]
+        except OSError as error:
+            return [self._log_record("Dashboard server", f"Could not read the local dashboard log: {error}", "warning")]
+        return [
+            self._log_record("Dashboard server", line)
+            for line in text.splitlines()[-MAX_DASHBOARD_LOG_LINES:]
+            if line.strip()
+        ]
+
+    def clear_dashboard_log(self) -> dict[str, int]:
+        """Truncate only the regular local dashboard process log.
+
+        Workflow journals, current operation evidence, cluster resources, and
+        external service logs deliberately remain untouched. The descriptor is
+        opened without following a symlink and verified before truncation.
+        """
+        path = dashboard_log_path()
+        flags = os.O_WRONLY
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        try:
+            descriptor = os.open(path, flags)
+        except FileNotFoundError:
+            return {"cleared_bytes": 0}
+        except OSError as error:
+            raise RuntimeError(f"Cannot clear the local dashboard log: {error}") from error
+        try:
+            metadata = os.fstat(descriptor)
+            if not stat.S_ISREG(metadata.st_mode):
+                raise RuntimeError("Refusing to clear a dashboard log that is not a regular file")
+            cleared_bytes = metadata.st_size
+            os.ftruncate(descriptor, 0)
+        finally:
+            os.close(descriptor)
+        return {"cleared_bytes": cleared_bytes}
+
+    def logs_payload(self, *, fresh: bool = False) -> dict[str, Any]:
+        """Return bounded, redacted diagnostics from the local dashboard's known systems.
+
+        This deliberately summarizes the status collector rather than reading arbitrary
+        host or external-service logs. Native AAP, AO, Satellite, and provider consoles
+        remain the authority for their detailed logs.
+        """
+        records = [self._log_record("Dashboard server", f"Dashboard process {os.getpid()} is running locally.", "info")]
+        operation = self.operation.snapshot()
+        if operation["status"] != "idle":
+            operation_source = f"Operation: {operation.get('addon') or 'unknown'}"
+            operation_severity = "failure" if operation["status"] == "failed" else "info"
+            records.append(self._log_record(
+                operation_source,
+                f"{operation.get('action') or 'operation'} is {operation['status']}: {operation.get('message') or 'no detail'}",
+                operation_severity,
+            ))
+            for line in str(operation.get("output") or "").splitlines()[-80:]:
+                if line.strip():
+                    records.append(self._log_record(operation_source, line))
+
+        try:
+            payload = self.status_payload(fresh=fresh)
+            inventory = payload["inventory"]
+            workflow = payload.get("workflow")
+            if workflow:
+                workflow_status = str(workflow.get("status", "unknown"))
+                workflow_severity = (
+                    "failure" if workflow_status == "failed"
+                    else "warning" if workflow.get("stale") is True
+                    else "info"
+                )
+                workflow_name = str(workflow.get("workflow", "unknown"))
+                observed = workflow.get("total_phases")
+                planned = workflow.get("planned_total")
+                completed = workflow.get("completed_phases")
+                expected = planned if isinstance(planned, int) else observed
+                progress = (
+                    f" Progress: {completed}/{expected} planned phases completed."
+                    if isinstance(completed, int) and isinstance(expected, int) and expected > 0
+                    else ""
+                )
+                records.append(self._log_record(
+                    "Workflow journal",
+                    f"Latest local workflow {workflow_name} is {workflow_status}.{progress}",
+                    workflow_severity,
+                ))
+                deferred_work = workflow.get("deferred_work", [])
+                if isinstance(deferred_work, list):
+                    for work in deferred_work:
+                        if not isinstance(work, dict):
+                            continue
+                        title = work.get("title")
+                        remediation = work.get("remediation")
+                        if isinstance(title, str) and isinstance(remediation, str):
+                            records.append(self._log_record(
+                                title,
+                                f"{title} is deferred. {remediation}",
+                                "warning",
+                            ))
+                diagnostics = workflow.get("diagnostics", [])
+                if isinstance(diagnostics, list):
+                    for diagnostic in diagnostics:
+                        if not isinstance(diagnostic, dict):
+                            continue
+                        definition = WORKFLOW_DIAGNOSTICS.get(diagnostic.get("category"))
+                        phase = diagnostic.get("phase")
+                        if definition and isinstance(phase, str):
+                            records.append(self._log_record(
+                                definition["title"],
+                                f"{definition['summary']} Affected phase: {phase}.",
+                                definition["severity"],
+                            ))
+                recovered_deferred = workflow.get("recovered_deferred_phases", [])
+                if isinstance(recovered_deferred, list):
+                    for phase in recovered_deferred:
+                        if isinstance(phase, str) and phase in DEFERRED_WORK:
+                            records.append(self._log_record(
+                                "Workflow recovery",
+                                f"A targeted retry completed the previously deferred {DEFERRED_WORK[phase]['title']} phase.",
+                                "info",
+                            ))
+                if workflow_status == "failed":
+                    failed_phase = workflow.get("failed_phase")
+                    if isinstance(failed_phase, str):
+                        records.append(self._log_record(
+                            "Workflow phase",
+                            f"Phase {failed_phase} failed in workflow {workflow_name}.",
+                            "failure",
+                        ))
+                    else:
+                        records.append(self._log_record(
+                            "Workflow phase",
+                            "The workflow failed before a failed phase could be recorded.",
+                            "failure",
+                        ))
+                    started = workflow.get("started")
+                    finished = workflow.get("finished")
+                    timing = []
+                    if isinstance(started, str):
+                        timing.append(f"started {started}")
+                    if isinstance(finished, str):
+                        timing.append(f"finished {finished}")
+                    if timing:
+                        records.append(self._log_record(
+                            "Workflow timing",
+                            f"Workflow {workflow_name} {'; '.join(timing)}.",
+                            "failure",
+                        ))
+                    records.append(self._log_record(
+                        "Workflow guidance",
+                        "The journal intentionally records phase-level evidence only; inspect the local terminal output for the command-specific cause before an explicit retry.",
+                        "failure",
+                        guidance=(
+                            "Review the failed phase and its terminal output, then run `aap-demo status --json`. "
+                            "Retry only the approved targeted phase after confirming its prerequisites."
+                        ),
+                    ))
+            cluster = inventory.get("cluster", {})
+            cluster_state = str(cluster.get("state", "unknown"))
+            records.append(self._log_record(
+                "Local cluster",
+                f"Cluster state is {cluster_state}.",
+                "info" if cluster_state == "running" else "warning",
+            ))
+            for addon in payload["addons"]:
+                addon_state_value = str(addon.get("state", "unknown"))
+                if addon_state_value in {"degraded", "unknown"}:
+                    severity = "warning"
+                else:
+                    severity = "info"
+                records.append(self._log_record(
+                    f"Add-on: {addon.get('name') or addon.get('id') or 'unknown'}",
+                    f"State: {addon_state_value}. {'Configured.' if addon.get('enabled') else 'Not configured.'}",
+                    severity,
+                ))
+            for pod in inventory.get("pods", [])[:160]:
+                phase = str(pod.get("phase", "unknown"))
+                ready = pod.get("ready_containers")
+                total = pod.get("total_containers")
+                if phase in {"Failed", "Unknown"}:
+                    severity = "error"
+                elif phase != "Running" or ready != total:
+                    severity = "warning"
+                else:
+                    severity = "info"
+                records.append(self._log_record(
+                    f"Workload: {pod.get('namespace', 'unknown')}/{pod.get('name', 'unknown')}",
+                    f"Phase: {phase}; containers ready: {ready}/{total}.",
+                    severity,
+                    node=str(pod.get("node") or "Node not reported"),
+                ))
+            for namespace in inventory.get("namespaces", [])[:80]:
+                ready = namespace.get("ready") is True
+                records.append(self._log_record(
+                    f"Namespace: {namespace.get('name', 'unknown')}",
+                    f"{namespace.get('running_pods', 0)}/{namespace.get('total_pods', 0)} pods running.",
+                    "info" if ready else "warning",
+                ))
+            for route in inventory.get("routes", [])[:80]:
+                admitted = route.get("admitted") is True
+                records.append(self._log_record(
+                    f"Route: {route.get('namespace', 'unknown')}/{route.get('name', 'unknown')}",
+                    "Route is admitted." if admitted else "Route is pending admission.",
+                    "info" if admitted else "warning",
+                ))
+            for node in inventory.get("fleet", [])[:80]:
+                node_state = str(node.get("state", "unknown"))
+                records.append(self._log_record(
+                    f"Fleet: {node.get('hostname', node.get('index', 'unknown'))}",
+                    f"Node state: {node_state}.",
+                    "info" if node_state == "running" else "warning",
+                    node=str(node.get("hostname") or "Node not reported"),
+                ))
+            for node in inventory.get("fleet_v2", [])[:80]:
+                ready = node.get("ready") is True
+                records.append(self._log_record(
+                    f"Kubernetes Fleet: {node.get('namespace', 'unknown')}/{node.get('name', 'unknown')}",
+                    f"Node state: {node.get('state', 'unknown')}; {'ready' if ready else 'needs attention'}.",
+                    "info" if ready else "warning",
+                    node=str(node.get("node") or "Node not reported"),
+                ))
+        except Exception as error:
+            records.append(self._log_record("Status collector", f"Could not collect local status: {error}", "failure"))
+
+        records.extend(self._dashboard_log_records())
+        records = records[-MAX_LOG_RECORDS:]
+        return {
+            "records": list(reversed(records)),
+            "scope": "Redacted local dashboard, current operation, and aap-demo status evidence. External service logs stay in their native console.",
+            "live_refresh_seconds": 5,
         }
 
     def dependent_addons(self, addon_id: str, inventory: dict[str, Any]) -> list[str]:
@@ -401,7 +1920,54 @@ class DashboardApp:
             and addon_id in active_dependencies(definition, inventory)
         ]
 
-    def start_operation(self, addon_id: str, action: str) -> dict[str, Any]:
+    def start_operation(
+        self, addon_id: str, action: str, *, eda_demo_opt_in: bool = False,
+        servicenow_demo_opt_in: bool = False, windows_operations_opt_in: bool = False,
+        winpe_recovery_opt_in: bool = False, rhel_leapp_opt_in: bool = False,
+        lightwell_prepare_opt_in: bool = False, safety_opt_in: str | None = None,
+    ) -> dict[str, Any]:
+        if addon_id not in self.addons or action not in {"enable", "disable", "check", "prepare"}:
+            raise ValueError("Unsupported dashboard operation")
+        if action == "prepare" and addon_id != "lightwell":
+            raise ValueError("Only the managed Lightwell lab has a dashboard prepare action")
+        if action == "prepare" and not lightwell_prepare_opt_in:
+            raise ValueError("Lightwell preparation requires explicit acknowledgement")
+        safety = self.addons[addon_id]["safety"]
+        if action == "enable" and safety["confirmation"] in {"enable", "conditional"}:
+            expected_consent = "portal-arm" if addon_id == "portal" else addon_id
+            if safety_opt_in != expected_consent:
+                raise ValueError(f"{addon_id} requires explicit safety acknowledgement")
+        if addon_id == "product-demo-eda" and action == "enable" and not eda_demo_opt_in:
+            raise ValueError("EDA demo enablement requires explicit prerequisite acknowledgement")
+        if (
+            addon_id == "rhel-leapp-upgrade"
+            and action == "enable"
+            and not rhel_leapp_opt_in
+        ):
+            raise ValueError("RHEL Leapp preparation requires explicit acknowledgement")
+        if (
+            addon_id == "servicenow-ai-remediation"
+            and action == "enable"
+            and not servicenow_demo_opt_in
+        ):
+            raise ValueError("ServiceNow demo preparation requires explicit acknowledgement")
+        if (
+            addon_id == "windows-operations-lab"
+            and action == "enable"
+            and not windows_operations_opt_in
+        ):
+            raise ValueError("Windows operations preparation requires explicit acknowledgement")
+        if (
+            addon_id == "windows-winpe-recovery"
+            and action == "enable"
+            and not winpe_recovery_opt_in
+        ):
+            raise ValueError("WinPE recovery preparation requires explicit acknowledgement")
+        if action == "check":
+            if self.addons[addon_id]["category"] != "Demo content":
+                raise ValueError("Integration checks require a known demo")
+            if addon_id not in self.inventory().get("addons", []):
+                raise RuntimeError("Configure the demo before checking integrations")
         if sys.platform == "win32" and addon_id not in self.inventory().get("supported_addons", []):
             raise RuntimeError(f"Add-on '{addon_id}' is not supported by native Windows PowerShell")
         with self.operation.lock:
@@ -414,13 +1980,19 @@ class DashboardApp:
             self.operation.addon = addon_id
             self.operation.action = action
             self.operation.status = "running"
-            self.operation.message = f"{action.title()}ing {addon_id}"
+            self.operation.message = (
+                "Checking enabled integrations (read-only)"
+                if action == "check" else "Preparing managed Lightwell services and host"
+                if action == "prepare" else f"{action.title()}ing {addon_id}"
+            )
             self.operation.output = ""
             self.operation.started_at = time.time()
             self.operation.completed_at = None
         thread = threading.Thread(
             target=self._execute_operation,
-            args=(operation_id, addon_id, action),
+            args=(operation_id, addon_id, action, eda_demo_opt_in, servicenow_demo_opt_in,
+                  windows_operations_opt_in, winpe_recovery_opt_in, rhel_leapp_opt_in,
+                  lightwell_prepare_opt_in, safety_opt_in),
             daemon=True,
         )
         thread.start()
@@ -434,14 +2006,53 @@ class DashboardApp:
                 raise RuntimeError("The dashboard is already restarting")
             self.restart_requested = True
 
-    def _execute_operation(self, operation_id: str, addon_id: str, action: str) -> None:
+    def _execute_operation(
+        self, operation_id: str, addon_id: str, action: str, eda_demo_opt_in: bool = False,
+        servicenow_demo_opt_in: bool = False, windows_operations_opt_in: bool = False,
+        winpe_recovery_opt_in: bool = False, rhel_leapp_opt_in: bool = False,
+        lightwell_prepare_opt_in: bool = False, safety_opt_in: str | None = None,
+    ) -> None:
         process: subprocess.Popen[str] | None = None
         output_lines: list[str] = []
         try:
+            environment = self.command_environment()
+            # This is scoped to the user-confirmed dashboard operation. It is
+            # never persisted and it does not create an event source, broker,
+            # cloud resource, credential, or rulebook activation.
+            if addon_id == "product-demo-eda" and action == "enable" and eda_demo_opt_in:
+                environment["PRODUCT_DEMOS_ENABLE_EDA"] = "true"
+            if (
+                addon_id == "rhel-leapp-upgrade"
+                and action == "enable"
+                and rhel_leapp_opt_in
+            ):
+                environment["RHEL_LEAPP_UPGRADE_PREPARE"] = "true"
+            if (
+                addon_id == "servicenow-ai-remediation"
+                and action == "enable"
+                and servicenow_demo_opt_in
+            ):
+                environment["SERVICENOW_AI_DEMO_PREPARE"] = "true"
+            if (
+                addon_id == "windows-operations-lab"
+                and action == "enable"
+                and windows_operations_opt_in
+            ):
+                environment["WINDOWS_OPERATIONS_LAB_PREPARE"] = "true"
+            if (
+                addon_id == "windows-winpe-recovery"
+                and action == "enable"
+                and winpe_recovery_opt_in
+            ):
+                environment["WINPE_RECOVERY_LAB_PREPARE"] = "true"
+            if safety_opt_in:
+                environment["AAP_DEMO_FEATURE_CONSENT"] = safety_opt_in
             process = subprocess.Popen(
-                self.cli_command(action, addon_id),
+                self.cli_command("check-integrations", "--json") if action == "check"
+                else self.cli_command("enable", addon_id, "--prepare") if action == "prepare"
+                else self.cli_command(action, addon_id),
                 cwd=self.repo_root,
-                env=self.command_environment(),
+                env=environment,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -572,11 +2183,14 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
         def do_GET(self) -> None:  # noqa: N802
             if not self.valid_host():
                 return
-            path = urlparse(self.path).path
+            request_url = urlparse(self.path)
+            path = request_url.path
             if path == "/":
                 self.file_response(app.static_dir / "index.html", "text/html; charset=utf-8")
             elif path == "/app.css":
                 self.file_response(app.static_dir / "app.css", "text/css; charset=utf-8")
+            elif path == "/design-tokens.css":
+                self.file_response(app.static_dir / "design-tokens.css", "text/css; charset=utf-8")
             elif path == "/app.js":
                 self.file_response(app.static_dir / "app.js", "text/javascript; charset=utf-8")
             elif path == "/terminal":
@@ -602,14 +2216,35 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
                 })
             elif path == "/api/status":
                 try:
-                    self.json_response(HTTPStatus.OK, app.status_payload())
+                    fresh = parse_qs(request_url.query).get("fresh") == ["1"]
+                    self.json_response(HTTPStatus.OK, app.status_payload(fresh=fresh))
                 except Exception as error:
                     self.json_response(
                         HTTPStatus.SERVICE_UNAVAILABLE,
                         {"error": str(error)},
                     )
+            elif path == "/api/security-status":
+                refresh = parse_qs(request_url.query).get("refresh") == ["1"]
+                self.json_response(HTTPStatus.OK, app.security_status_payload(refresh=refresh))
+            elif path == "/api/mail":
+                self.json_response(HTTPStatus.OK, app.mail_payload())
+            elif path == "/api/report-preferences":
+                try:
+                    self.json_response(HTTPStatus.OK, app.report_preferences())
+                except RuntimeError as error:
+                    self.json_response(HTTPStatus.CONFLICT, {"error": str(error)})
+            elif mail_message := re.fullmatch(r"/api/mail/([0-9]{8}T[0-9]{6}Z)", path):
+                try:
+                    self.json_response(HTTPStatus.OK, app.mail_message(mail_message[1]))
+                except ValueError as error:
+                    self.json_response(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+                except RuntimeError as error:
+                    self.json_response(HTTPStatus.NOT_FOUND, {"error": str(error)})
             elif path == "/api/operation":
                 self.json_response(HTTPStatus.OK, app.operation.snapshot())
+            elif path == "/api/logs":
+                fresh = parse_qs(request_url.query).get("fresh") == ["1"]
+                self.json_response(HTTPStatus.OK, app.logs_payload(fresh=fresh))
             else:
                 self.send_error(HTTPStatus.NOT_FOUND)
 
@@ -640,6 +2275,55 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
                 return
             if not isinstance(body, dict):
                 self.json_response(HTTPStatus.BAD_REQUEST, {"error": "Expected a JSON object"})
+                return
+
+            if urlparse(self.path).path == "/api/report-preferences":
+                try:
+                    self.json_response(HTTPStatus.OK, app.set_report_preferences(body.get("capture_enabled")))
+                except ValueError as error:
+                    self.json_response(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+                except OSError:
+                    self.json_response(HTTPStatus.CONFLICT, {"error": "Cannot save report preferences"})
+                return
+
+            if urlparse(self.path).path == "/api/logs/clear":
+                try:
+                    self.json_response(HTTPStatus.OK, app.clear_dashboard_log())
+                except RuntimeError as error:
+                    self.json_response(HTTPStatus.CONFLICT, {"error": str(error)})
+                return
+
+            if urlparse(self.path).path == "/api/environment-blueprints":
+                try:
+                    self.json_response(HTTPStatus.CREATED, app.save_environment_blueprint(body))
+                except ValueError as error:
+                    self.json_response(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+                except (RuntimeError, OSError) as error:
+                    self.json_response(HTTPStatus.CONFLICT, {"error": str(error)})
+                return
+
+            blueprint_deploy = re.fullmatch(
+                r"/api/environment-blueprints/([A-Za-z0-9][A-Za-z0-9._-]{0,79})/deploy",
+                urlparse(self.path).path,
+            )
+            if blueprint_deploy:
+                if set(body) != {"confirm_deploy"}:
+                    self.json_response(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": "Blueprint deployment accepts an explicit confirmation only; credentials stay in the encrypted Vault"},
+                    )
+                    return
+                try:
+                    operation = app.start_blueprint_deployment(
+                        blueprint_deploy[1], confirmed=body.get("confirm_deploy") is True,
+                    )
+                except ValueError as error:
+                    self.json_response(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+                    return
+                except RuntimeError as error:
+                    self.json_response(HTTPStatus.CONFLICT, {"error": str(error)})
+                    return
+                self.json_response(HTTPStatus.ACCEPTED, operation)
                 return
 
             fleet_power = re.fullmatch(r"/api/fleet/([1-9][0-9]*)/power", urlparse(self.path).path)
@@ -684,7 +2368,20 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return
 
-            match = re.fullmatch(r"/api/addons/([a-z0-9-]+)/(enable|disable)", urlparse(self.path).path)
+            demo_check = re.fullmatch(r"/api/demos/([a-z0-9-]+)/check", urlparse(self.path).path)
+            if demo_check:
+                try:
+                    operation = app.start_operation(demo_check[1], "check")
+                except ValueError as error:
+                    self.json_response(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+                    return
+                except RuntimeError as error:
+                    self.json_response(HTTPStatus.CONFLICT, {"error": str(error)})
+                    return
+                self.json_response(HTTPStatus.ACCEPTED, operation)
+                return
+
+            match = re.fullmatch(r"/api/addons/([a-z0-9-]+)/(enable|disable|prepare)", urlparse(self.path).path)
             if not match:
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
@@ -692,10 +2389,136 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
             if addon_id not in app.addons:
                 self.json_response(HTTPStatus.NOT_FOUND, {"error": "Unknown add-on"})
                 return
+            acknowledgement_fields = {
+                "confirm",
+                "confirm_safety",
+                "confirm_eda_prerequisites",
+                "confirm_servicenow_demo_prepare",
+                "confirm_rhel_leapp_prepare",
+                "confirm_windows_operations_prepare",
+                "confirm_winpe_recovery_prepare",
+                "confirm_lightwell_prepare",
+            }
+            if not set(body).issubset(acknowledgement_fields):
+                self.json_response(
+                    HTTPStatus.BAD_REQUEST,
+                    {"error": "Add-on actions accept acknowledgement flags only; credentials stay in AAP or the encrypted Vault"},
+                )
+                return
+            safety = app.addons[addon_id]["safety"]
+            safety_confirmation_required = (
+                action == "enable"
+                and safety["confirmation"] in {"enable", "conditional"}
+            )
+            safety_opt_in = safety_confirmation_required and body.get("confirm_safety") is True
+            if safety_confirmation_required and not safety_opt_in:
+                self.json_response(
+                    HTTPStatus.BAD_REQUEST,
+                    {"error": f"Confirm the {safety['maturity']} safety review before enabling {addon_id}"},
+                )
+                return
             if action == "disable" and body.get("confirm") is not True:
                 self.json_response(
                     HTTPStatus.BAD_REQUEST,
                     {"error": "Disable confirmation is required"},
+                )
+                return
+            lightwell_prepare_opt_in = (
+                addon_id == "lightwell"
+                and action == "prepare"
+                and body.get("confirm_lightwell_prepare") is True
+            )
+            if (
+                addon_id == "lightwell"
+                and action == "prepare"
+                and not set(body).issubset({"confirm_lightwell_prepare"})
+            ):
+                self.json_response(
+                    HTTPStatus.BAD_REQUEST,
+                    {"error": "Managed Lightwell preparation accepts confirmation only; credentials stay in the encrypted Vault"},
+                )
+                return
+            if addon_id == "lightwell" and action == "prepare" and not lightwell_prepare_opt_in:
+                self.json_response(
+                    HTTPStatus.BAD_REQUEST,
+                    {"error": "Confirm managed Lightwell preparation before creating or reusing its dedicated host"},
+                )
+                return
+            eda_demo_opt_in = (
+                addon_id == "product-demo-eda"
+                and action == "enable"
+                and body.get("confirm_eda_prerequisites") is True
+            )
+            if addon_id == "product-demo-eda" and action == "enable" and not eda_demo_opt_in:
+                self.json_response(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "error": (
+                            "Confirm EDA prerequisites before enabling this guarded demo"
+                        )
+                    },
+                )
+                return
+            servicenow_demo_opt_in = (
+                addon_id == "servicenow-ai-remediation"
+                and action == "enable"
+                and body.get("confirm_servicenow_demo_prepare") is True
+            )
+            if addon_id == "servicenow-ai-remediation" and action == "enable" and not servicenow_demo_opt_in:
+                self.json_response(
+                    HTTPStatus.BAD_REQUEST,
+                    {"error": "Confirm ServiceNow demo preparation before enabling this guarded scenario"},
+                )
+                return
+            rhel_leapp_opt_in = (
+                addon_id == "rhel-leapp-upgrade"
+                and action == "enable"
+                and body.get("confirm_rhel_leapp_prepare") is True
+            )
+            if addon_id == "rhel-leapp-upgrade" and action == "enable" and not rhel_leapp_opt_in:
+                self.json_response(
+                    HTTPStatus.BAD_REQUEST,
+                    {"error": "Confirm RHEL Leapp preparation before enabling this guarded scenario"},
+                )
+                return
+            windows_operations_opt_in = (
+                addon_id == "windows-operations-lab"
+                and action == "enable"
+                and body.get("confirm_windows_operations_prepare") is True
+            )
+            if (
+                addon_id == "windows-operations-lab"
+                and action == "enable"
+                and not windows_operations_opt_in
+            ):
+                self.json_response(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "error": (
+                            "Confirm Windows operations preparation before enabling "
+                            "this guarded scenario"
+                        )
+                    },
+                )
+                return
+            winpe_recovery_opt_in = (
+                addon_id == "windows-winpe-recovery"
+                and action == "enable"
+                and body.get("confirm_winpe_recovery_prepare") is True
+            )
+            if (
+                addon_id == "windows-winpe-recovery"
+                and action == "enable"
+                and not winpe_recovery_opt_in
+            ):
+                self.json_response(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "error": (
+                            "Confirm WinPE recovery preparation before enabling "
+                            "this guarded scenario"
+                        )
+                    },
                 )
                 return
             try:
@@ -713,7 +2536,22 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
                             },
                         )
                         return
-                operation = app.start_operation(addon_id, action)
+                operation_kwargs: dict[str, bool] = {"eda_demo_opt_in": eda_demo_opt_in}
+                if servicenow_demo_opt_in:
+                    operation_kwargs["servicenow_demo_opt_in"] = True
+                if rhel_leapp_opt_in:
+                    operation_kwargs["rhel_leapp_opt_in"] = True
+                if windows_operations_opt_in:
+                    operation_kwargs["windows_operations_opt_in"] = True
+                if winpe_recovery_opt_in:
+                    operation_kwargs["winpe_recovery_opt_in"] = True
+                if lightwell_prepare_opt_in:
+                    operation_kwargs["lightwell_prepare_opt_in"] = True
+                if safety_opt_in:
+                    operation_kwargs["safety_opt_in"] = (
+                        "portal-arm" if addon_id == "portal" else addon_id
+                    )
+                operation = app.start_operation(addon_id, action, **operation_kwargs)
             except RuntimeError as error:
                 self.json_response(HTTPStatus.CONFLICT, {"error": str(error)})
                 return
@@ -756,7 +2594,8 @@ def dashboard_health(port: int) -> dict[str, Any] | None:
 def launch_background(repo_root: Path, port: int, open_browser: bool) -> int:
     url = f"http://{HOST}:{port}"
     health = dashboard_health(port)
-    log_path = Path(os.environ.get("AAP_DEMO_DIR", Path.home() / ".aap-demo")) / "dashboard.log"
+    log_path = dashboard_log_path()
+    started = False
     if health is not None:
         if health.get("repo_root") != str(repo_root):
             raise RuntimeError(f"Another checkout's dashboard is already using {url}")
@@ -794,8 +2633,11 @@ def launch_background(repo_root: Path, port: int, open_browser: bool) -> int:
                 process.wait(timeout=5)
             raise
         print(f"aap-demo dashboard running in background: {url} (PID {process.pid})")
+        started = True
     print(f"Dashboard log: {log_path}")
-    if open_browser:
+    # Lifecycle commands commonly call this helper.  Reusing the one local
+    # server must not open another browser tab/window for every command.
+    if open_browser and started:
         webbrowser.open(url)
     return 0
 

@@ -42,7 +42,16 @@ class VersionInfo:
     platform: str = ""
 
     def as_dict(self) -> Dict[str, Any]:
-        return asdict(self)
+        """Return only non-sensitive version metadata for structured output.
+
+        Install provenance may be a private URL or a local path.  It is useful
+        to the update implementation but must not escape through ordinary
+        diagnostics or automation output.
+        """
+        result = asdict(self)
+        result.pop("source", None)
+        result.pop("installed_from", None)
+        return result
 
 
 def _repo_root() -> Optional[Path]:
@@ -143,30 +152,15 @@ def version_info(runner: Any = None) -> VersionInfo:
     )
 
 
-def remote_url(runner: Any = None) -> str:
-    """``git remote get-url origin``, or ``UNKNOWN`` outside a checkout (aap-demo-version.sh:21)."""
-    root = _repo_root()
-    if root is None:
-        return UNKNOWN
-    if runner is None:
-        from aap_demo.exec.runner import SubprocessRunner
-
-        runner = SubprocessRunner()
-    return _git(runner, root, ["remote", "get-url", "origin"])
-
-
 def render_text(info: VersionInfo) -> str:
     lines = [f"aap-demo {info.full_version or info.version}"]
     if info.install_mode in ("git", "vcs"):
         lines.append(f"  commit:   {info.git_sha}")
-        lines.append(f"  from:     {info.installed_from}")
         kind = "git" if info.install_mode == "git" else "version control"
         lines.append(f"  note:     a {kind} install, not the published release")
     elif info.install_mode == "local":
-        lines.append(f"  from:     {info.installed_from}")
         lines.append("  note:     a local path install, not the published release")
     elif info.install_mode == "archive":
-        lines.append(f"  from:     {info.installed_from}")
         lines.append("  note:     installed from a file URL, not the package index")
     if info.install_mode == "checkout":
         lines.append(f"  commit:   {info.git_sha} ({info.git_branch})")

@@ -156,8 +156,10 @@ else
 fi
 echo "  StorageClass: ${_ollama_sc}"
 
-# Prompt for PVC size when running interactively and no explicit override was given
-if [ -z "$_ollama_storage_size_explicit" ] && [ -t 0 ]; then
+# A full-demo workflow intentionally sets QUIET=true while retaining its TTY
+# for progress rendering. Do not let that orchestration mode block on an
+# addon-specific question; callers can still set OLLAMA_STORAGE_SIZE explicitly.
+if [ -z "$_ollama_storage_size_explicit" ] && [ "${QUIET:-false}" != true ] && [ -t 0 ]; then
   read -r -p "  PVC size [${OLLAMA_STORAGE_SIZE}] (e.g. 20Gi for multiple/larger models): " _input_size
   [ -n "$_input_size" ] && OLLAMA_STORAGE_SIZE="$_input_size"
 fi
@@ -182,7 +184,7 @@ sed -e "s|host: ollama\.apps\.127\.0\.0\.1\.nip\.io|host: ${OLLAMA_ROUTE}|" \
   -e "s|storageClassName: __STORAGE_CLASS__|storageClassName: ${_ollama_sc}|" \
   -e "s|storage: __STORAGE_SIZE__|storage: ${OLLAMA_STORAGE_SIZE}|" \
   -e "s|progressDeadlineSeconds: __PROGRESS_DEADLINE_SECONDS__|progressDeadlineSeconds: ${_ollama_progress_deadline}|" \
-  -e "s|__GPU_RESOURCE_LIMIT__|${_ollama_gpu_limit}|" \
+  -e "s|              # __GPU_RESOURCE_LIMIT__|              ${_ollama_gpu_limit}|" \
   "${SCRIPT_DIR}/ollama.yaml" | kubectl apply -f -
 
 echo "  Waiting for Ollama deployment to be ready..."

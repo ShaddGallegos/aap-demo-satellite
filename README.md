@@ -1,9 +1,65 @@
 # AAP Demo
 
+> Current local lab topology, as reported by the dashboard. This is a snapshot
+> of the configured demo environment, not a default installation guarantee.
+
+```mermaid
+flowchart TB
+  Host["Fedora host<br/>aap-demo"]
+
+  Vault["Encrypted credential Vault"]
+  CRC["CRC / MicroShift<br/>RUNNING"]
+  AAP["AAP Controller<br/>running in CRC"]
+
+  subgraph Fleet["Fleet QEMU nodes — RUNNING"]
+    N1["Node 1 · SSH 2201"]
+    N2["Node 2 · SSH 2202"]
+    N3["Node 3 · SSH 2203"]
+    N4["Node 4 · SSH 2204"]
+  end
+
+  subgraph Services["Configured demo services"]
+    AO["Automation Orchestrator"]
+    EDA["EDA"]
+    MCP["MCP Server"]
+    Ollama["Ollama"]
+    Lightspeed["Ansible Lightspeed"]
+    Demos["Product Demos"]
+    PAH["Private Automation Hub"]
+  end
+
+  Gitea["Local Gitea / CI"]
+  Lightwell["Lightwell CI/CD"]
+  Satellite["Satellite scenario / manifest"]
+
+  Host --> Vault
+  Host --> CRC
+  Host --> Fleet
+
+  CRC --> AAP
+  AAP --> EDA
+  AAP --> MCP
+  Ollama --> AO
+  MCP --> AO
+  EDA --> AO
+  Ollama --> Lightspeed
+  AAP --> Lightspeed
+  AAP --> Demos
+  AAP --> PAH
+
+  Gitea --> Lightwell
+  Fleet --> Lightwell
+  AO --> Lightwell
+  Satellite --> Demos
+```
+
+[![PyPI](https://img.shields.io/pypi/v/aap-demo)](https://pypi.org/project/aap-demo/)
+
 Ansible Automation Platform, on your own computer, for demos and trying things out.
 
 This is a local tool. Do not use it for a real production system. The published command is a release
-candidate, version **2.0.0rc1**. A finished 2.0.0 release is not out yet.
+candidate, a prerelease of 2.0.0. A finished 2.0.0 release is not out yet. The
+[PyPI page](https://pypi.org/project/aap-demo/) and the badge above show the current version.
 
 ## Start
 
@@ -66,7 +122,7 @@ AAP runs without a subscription, but it needs one before it can add hosts. Nothi
 is applied unless you choose to. [Subscription](docs/guides/subscription.md) shows
 how to apply one, by signing in to AAP or by giving `aap-demo` a manifest file.
 
- `aap-demo version` should print `2.0.0rc1`.
+`aap-demo version` prints the version you installed.
 
 Tomorrow, `aap-demo start` turns the cluster on and `aap-demo stop` turns it
 off. [Daily use](docs/guides/daily-use.md) covers later days, including a page
@@ -79,18 +135,26 @@ aap-demo enable              # List all addons
 aap-demo enable portal       # Installs Automation Portal
 aap-demo enable portal-operator # Installs Operator-based Portal (Technology Preview; AMD64 only)
 aap-demo enable setup-pah     # Configures Private Automation Hub Credentials
+aap-demo enable eda           # Enables AAP Event-Driven Ansible (no sources or activations)
 aap-demo enable mcp-server   # MCP server for AI assistants
 aap-demo enable ao           # Automation Orchestrator (GA; no aapctl required — see addons/ao/README.md)
+aap-demo enable lightspeed   # Ansible Lightspeed assistant, backed by the local Ollama LLM
 aap-demo enable apme-eap     # Early Access Program only for APME
 aap-demo enable local-cache  # Caches AAP containers locally so you don't re-download after destroy/create
 
 # Ansible Product Demos - Official demo content from ansible/product-demos
 aap-demo enable product-demos        # Five domains at once (includes base; Satellite opt-in)
 aap-demo enable product-demo-satellite  # Satellite demos (requires a Satellite server)
+aap-demo enable product-demo-infrastructure # Imports Infrastructure templates only (opt-in)
+PRODUCT_DEMOS_ENABLE_EDA=true aap-demo enable product-demo-eda # Guarded EDA scenario
+RHEL_LEAPP_UPGRADE_PREPARE=true aap-demo enable rhel-leapp-upgrade # Prepare Leapp assets only; no host is changed
+aap-demo enable pqc-readiness # Prepare read-only PQC readiness assets; no host cryptography is changed
 
 # Satellite lab
-aap-demo enable satellite-manifest   # Create + download a Satellite subscription manifest
+aap-demo enable satellite-manifest   # Attach eligible subscriptions, create + download a manifest
                                      # via the RHSM API (for satellite-lab/03-content-hammer.sh)
+aap-demo fleet satellite-register    # Register running Fleet nodes to the Satellite lab
+                                     # (content from local Pulp; hosts appear in the Satellite inventory)
 aap-demo disable addon_name  # Disables addon
 ```
 
@@ -99,9 +163,13 @@ aap-demo disable addon_name  # Disables addon
 ```bash
 # Deployment
 aap-demo deploy              # Deploy AAP 2.7
-aap-demo create --full-demo  # Create AAP + Ollama/AO + three RHEL 9 Fleet nodes + boot recovery + dashboard
-aap-demo create --full-demo --satellite
-                             # Also build/configure the Satellite lab and Satellite Demo
+aap-demo create --ansible    # AAP + Ollama/AO/MCP + three RHEL 9 Fleet nodes + boot recovery + dashboard
+aap-demo create --satellite  # Builds and configures only the local Satellite lab
+aap-demo create --ansible --satellite  # AAP demo plus Satellite and Satellite Demo content
+aap-demo create --lightspeed # Includes --ansible, then enables local-model Lightspeed
+aap-demo create --lightwell  # Includes Ansible, Satellite, Lightspeed, and local Gitea prerequisites
+aap-demo --gitea             # Start only the retained local Gitea VM outside CRC
+aap-demo gpu status          # Check whether an NVIDIA GPU is exposed to MicroShift
 
 # Cluster management
 aap-demo status              # Show cluster status and routes; secrets stay hidden
@@ -125,10 +193,14 @@ aap-demo update              # Pull latest code and reinstall
 aap-demo help                # Full command reference
 ```
 
+For the ordered local learning bundle that adds Grafana, PQC readiness, and
+the local-only ServiceNow demonstration assets after the Lightwell foundation,
+see [Complete local learning and observability lab](docs/guides/complete-local-learning-lab.md).
+
 `aap-demo create --full-demo` is a fail-fast demo bootstrap.
 It creates a cluster sized for the included addons, deploys AAP 2.7, configures
-Automation Hub, enables the offline-token keepalive, enables Ollama and
-Automation Orchestrator, then enables Fleet, attaches the AAP subscription, and
+Automation Hub (including both Pulp remote sync tasks), enables the offline-token keepalive, enables Ollama,
+Event-Driven Ansible, and Automation Orchestrator, then enables Fleet, attaches the AAP subscription, and
 reconciles three started and registered RHEL 9 nodes. Product Demos is installed
 after licensing succeeds. A final strict `aap-demo wire` runs after all
 components are present, then automatic boot recovery is installed and the
@@ -143,6 +215,17 @@ tokens remain separate in encrypted storage. Reruns reuse existing Fleet nodes
 instead of creating duplicates. Use `--no-open` to run the dashboard without
 opening a browser.
 
+After a successful AAP deployment or cluster-backed add-on install, aap-demo
+automatically starts (or reuses) the local dashboard and opens it when a desktop
+browser is available. Use `AAP_DEMO_DASHBOARD_AUTOSTART=false` to opt out, or
+run `aap-demo dashboard` later. Full-demo also installs a graphical-login
+autostart entry on Linux when recovery is enabled.
+
+The Satellite-only profile can also request three separate, minimal general VMs via
+Satellite image provisioning. They are not Fleet nodes. Provide a Satellite
+compute image explicitly; on the local KVM resource the domains appear in
+Virt-Manager. See [Satellite general VMs](satellite-lab/README.md#general-satellite-provisioned-vms).
+
 ### Dashboard
 
 `aap-demo dashboard` starts the localhost dashboard **in the background** and
@@ -155,6 +238,10 @@ and the AAP subscription selected during automatic licensing. The small
 **Restart dashboard** button reloads the dashboard server and reconnects the
 page without restarting CRC, AAP or Fleet. Restart is blocked during an active
 dashboard add-on operation.
+
+The Guarded EDA Demo asks for an explicit confirmation before it imports its
+templates. That confirmation applies only to the current dashboard operation;
+it does not create or configure external event sources.
 
 The default address is `http://127.0.0.1:8765`; set `AAP_DEMO_DASHBOARD_PORT`
 to choose another port. Logs go to `~/.aap-demo/dashboard.log` (or
@@ -190,6 +277,17 @@ shows an interactive menu; otherwise it falls back to MicroShift or exits with
 the missing prerequisites. Use `--tier sno|microshift` to skip the menu,
 `--yes` for non-interactive runs, and `--dry-run` to preview.
 
+`aap-demo create` also prompts for the tier directly when the preset is not
+already pinned: it prints whether the hardware supports SNO or only MicroShift
+and asks for a y/n confirmation. For hands-free runs, pass `--sno` or
+`--microshift` to choose the tier and skip the prompt (`--sno` fails fast with
+the unmet requirements when the host is too small):
+
+```bash
+aap-demo create --ansible --satellite --sno        # hands-free SNO plus Satellite Demo
+aap-demo create --ansible --satellite --microshift # hands-free MicroShift plus Satellite Demo
+```
+
 ### Automatic boot recovery
 
 On Linux with CRC/libvirt, `aap-demo create --full-demo` automatically installs
@@ -197,7 +295,9 @@ a system service that resumes the latest CRC disks, settings, credentials and
 demo configuration in place at boot. It starts AAP, enabled addons/Fleet and the
 dashboard HTTP server before login; the browser opens at graphical login.
 There is no manual checkpoint step before reboot and no automatic rollback to an
-older backup. Recovery installation failures fail the full-demo command.
+older backup. If recovery validation cannot complete, the finished demo remains
+available and the dashboard's Project notifications records the retry command:
+`aap-demo service install`.
 
 ```bash
 aap-demo service install             # Retain only the latest completed state
@@ -226,6 +326,7 @@ for retention, security, recovery and disabling instructions.
 | Apply a subscription to AAP | [Subscription](docs/guides/subscription.md) |
 | Start, stop, and check on it later | [Daily use](docs/guides/daily-use.md) |
 | Add demo machines or other extras | [Add-ons](docs/guides/addons.md) |
+| Add local observability | [Local Grafana observability](docs/grafana.md) |
 | Keep using a feature the new command does not have yet | [The older command](docs/guides/older-command.md) |
 
 ## Look something up
@@ -234,6 +335,7 @@ for retention, security, recovery and disabling instructions.
 | --- | --- |
 | Every command | [Commands](docs/reference/commands.md) |
 | Memory, disk, and where files are saved | [Settings](docs/reference/settings.md) |
+| Exit statuses, deferred work, and product command boundaries | [Glossary: exit status and workflow outcomes](docs/glossary.md#exit-status-and-workflow-outcomes) |
 | A copy-paste first run | [Example: first cluster](docs/examples/first-cluster.md) |
 
 ## About this project
@@ -243,6 +345,21 @@ for retention, security, recovery and disabling instructions.
 - [Notes for the move onto the main download](docs/v2-to-main.md)
 - [Full README](docs/FULL-README.md) — complete documentation, architecture, and troubleshooting
 - [Changelog](docs/CHANGELOG.md) — successful changes since the original 1.0.48 baseline
-- [Roadmap](docs/ROADMAP.md) — prioritized project evolution and measurable milestones
+- [Remaining roadmap](docs/ROADMAP.md) — deferred work, unblock conditions, and required evidence
 - [Design decisions](docs/adr/README.md)
 - [Contributing](CONTRIBUTING.md)
+
+## Edit history
+
+- `2026-12-07T18:35:34Z` — Requested by: user — Change: make `aap-demo create --satellite` create and configure only Red Hat Satellite — Synopsis: Distinguished the focused Satellite-only command from the explicit AAP-plus-Satellite demo profile.
+- `2026-12-07T22:21:04Z` — Requested by: user — Change: add a Red Hat PQC proof of concept
+  operated through Ansible, AO, Satellite, and Lightspeed — Synopsis: Added the friendly
+  command entry point for the read-only PQC readiness asset pack.
+- `2026-12-07T22:46:35Z` — Requested by: user — Change: add a retained Grafana node and dashboard
+  observability view — Synopsis: Added the friendly observability entry point.
+- `2026-12-07T23:26:35Z` — Requested by: user — Change: prevent boot recovery from blocking a
+  completed full-demo — Synopsis: Documented the visible deferred-recovery boundary and retry path.
+- `2026-12-08T15:31:57Z` — Requested by: user — Change: add Dashboard guidance for Grafana, PQC,
+  Gitea, Lightwell, and ServiceNow and provide one install command — Synopsis: Linked the friendly
+  quick start to the ordered complete local learning-lab guide.
+- `2026-12-08T17:39:26Z` — Requested by: user — Change: add Red Hat and project exit codes to the glossary and install readmes — Synopsis: Linked the quick start to the exit-status and deferred-work reference.

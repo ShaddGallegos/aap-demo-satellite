@@ -14,9 +14,8 @@ Job templates for Satellite automation scenarios:
 - **SETUP | Satellite** — bootstrap content views, lifecycle environments, and activation keys
 - **Patch Dev** — workflow tying inventory sync, publishing, and patching together
 
-Upstream ships placeholder Satellite credentials (`https://satellite.example.com`, username
-`REPLACEME`). Domain install creates the templates; **SETUP | Satellite** only succeeds after you
-point credentials at a real server.
+The local Satellite lab is wired automatically. An external Satellite retains the
+upstream setup behavior and requires its own compatible content.
 
 ## Usage
 
@@ -40,6 +39,72 @@ Or install Satellite separately:
 aap-demo enable product-demo-satellite
 ```
 
+## Automatic local-lab integration
+
+For `https://satellite.demo.lab` (or `SATELLITE_LAB_HOST`), enable and full-demo:
+
+1. Discover the unique organization containing published RHEL9/RHEL10 content.
+   `SAT_ORG` selects an organization explicitly when more than one matches.
+2. Install APD resources without launching upstream's hardcoded RHEL7/RHEL8 setup
+   or its legacy tailoring-file import.
+3. Configure **SETUP | Satellite** to promote the existing published versions
+   through DEV → TEST → PROD and create matching activation keys. It does not
+   create legacy repositories, resynchronize content, or publish new versions.
+4. Wire both Satellite credentials from the Vault, update content-view and
+   lifecycle surveys, and adapt **Patch Dev** to RHEL9 / `env_DEV`.
+5. Configure the empty APD machine credential with the Fleet SSH key. An existing
+   custom key is not overwritten; configure that credential explicitly if needed.
+6. Register running RHEL9 Fleet nodes in the selected organization and DEV.
+   **This migrates a direct Red Hat registration to Satellite** after verifying
+   the Satellite CA and downloading its consumer package. A registration in a
+   different Satellite organization is rejected rather than silently moved.
+7. Sync Satellite inventory and preserve the host-gateway IP and forwarded SSH
+   port for each QEMU node, rather than trying to reach its private NAT address.
+
+An optional, deliberate Satellite image-provisioning profile can also create
+three general-purpose VMs. With the local KVM compute resource, the persistent
+2-vCPU, 4096-MiB, 15-GiB domains are visible in Virt-Manager. It requires both
+an explicit count and an existing Satellite image, so it cannot accidentally
+create resources or silently switch to PXE provisioning. See the
+[Satellite lab guide](../../satellite-lab/README.md#general-satellite-provisioned-vms).
+
+The local registration template supports RHEL9/RHEL10 with the lab activation
+keys. The upstream OpenSCAP demo is not certified for these versions; this
+profile does not install RHEL7/RHEL8 tailoring files or claim compliance readiness.
+
+After enable succeeds, `aap-demo wire` reconciles the credentials, playbook
+overlays, Fleet registration, inventory, and workflow targets again. The local
+overlays are reapplied when enabling or wiring; rerun either after a manual SCM
+project sync removes an overlay. Patching, approvals, and reboots are never
+launched by wiring.
+
+### Managed project staging recovery
+
+The local lab keeps its two overlay playbooks in the owned **AAP Demo Satellite
+Overlay** Controller project. On every enable, aap-demo finds that exact project,
+creates it when it is absent, reuses an already-running SCM sync after an
+interrupted run, and otherwise reconciles its repository and branch before
+starting one sync. Re-running the command is therefore safe; it never creates
+duplicate projects or changes Satellite credentials until the overlay is staged.
+
+Controller start-up races are retried automatically up to 12 times with a
+10-second wait. These are deliberately one-run, non-secret overrides for a
+slower Controller; they are not retained configuration:
+
+```bash
+APD_SATELLITE_STAGE_ATTEMPTS=12 \
+APD_SATELLITE_STAGE_RETRY_SECONDS=10 \
+aap-demo enable product-demo-satellite
+```
+
+If Controller rejects the project, repository, or SCM sync, aap-demo stops the
+addon with the sanitized Controller detail rather than repeating a permanent
+error. It leaves the existing Satellite credentials unchanged. Correct the
+reported condition and rerun the same command.
+
+Details and the integration boundaries are also in the
+[add-ons guide](../../docs/guides/addons.md#satellite-subscriptions-in-the-full-demo).
+
 ## Prerequisites
 
 - AAP deployed via `aap-demo deploy`
@@ -55,7 +120,7 @@ manifest programmatically.
 
 ## Updating Satellite credentials
 
-After install, update **both** credentials in the **Ansible Product Demos (APD)** organization.
+For an external Satellite, update **both** credentials in the **Ansible Product Demos (APD)** organization.
 They start with upstream placeholders and must match your environment before setup or demo jobs
 will run.
 
@@ -107,7 +172,7 @@ Repeat for **Satellite Inventory** (same `inputs` shape; type is **Red Hat Satel
 
 ## Re-run Satellite setup
 
-Domain install (`setup_demo.yml` with `demo=satellite`) creates job templates and then launches
+For an external Satellite, domain install (`setup_demo.yml` with `demo=satellite`) creates job templates and then launches
 **SETUP | Satellite** automatically. That job fails until credentials point at a real server —
 the demo templates are still created.
 
@@ -137,8 +202,15 @@ Prefer launching **SETUP | Satellite** directly if demo templates already exist.
 | `SETUP \| Satellite` failed but `SATELLITE \| *` templates exist | Expected without a real Satellite during bulk install | Update credentials and run **SETUP \| Satellite** manually |
 | Inventory sync empty or errors | **Satellite Inventory** credential wrong or Satellite unreachable from job pods | Verify URL, credentials, and network from the cluster to Satellite |
 | Manifest / subscription errors during setup | No manifest on Satellite | Import a subscription manifest in Satellite before running setup |
+| Local setup searches for RHEL7/RHEL8 repositories | Legacy upstream setup template is still configured | Re-enable the addon to apply the local RHEL9/RHEL10 profile |
+| Multiple organizations contain published lab views | Content discovery is ambiguous | Set `SAT_ORG` to the intended organization |
+| Fleet is registered but missing from DEV inventory groups | Registered to RHSM or another lifecycle environment | Check the actual RHSM server, organization and lifecycle; rerun `aap-demo wire` after correcting the selection |
 
 ## Resources
 
 - [Product Demos — Satellite (upstream setup.yml)](https://github.com/ansible/product-demos/blob/main/satellite/setup.yml)
 - [Product Demos Repository](https://github.com/ansible/product-demos)
+
+## Edit history
+
+- `2026-12-08T17:56:25Z` — Requested by: user — Change: make Satellite Demo staging more idempotent — Synopsis: Documented managed Controller project creation, active-sync reuse, bounded transient recovery, and safe failure behavior.
