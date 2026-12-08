@@ -21,6 +21,7 @@ assert.match(dashboardStyles, /\.service-item > span:first-child/);
 assert.match(dashboardStyles, /\.route-row a \{[\s\S]*overflow-wrap: anywhere;[\s\S]*white-space: normal;/);
 assert.match(dashboardStyles, /\.view-menu \{[\s\S]*flex-wrap: wrap;[\s\S]*overflow-x: visible;/);
 assert.match(dashboardStyles, /\.role-switcher \{[\s\S]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/);
+assert.match(dashboardStyles, /\.service-item \.pill \{[\s\S]*white-space: nowrap;/);
 console.log("PASS: dashboard applies local Red Hat/PatternFly-style tokens without external assets");
 
 const elements = new Map();

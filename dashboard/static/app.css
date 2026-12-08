@@ -26,7 +26,7 @@
   min-width: 0;
 }
 
-:where(.panel p, .panel li, .panel dd, .panel code, .service-item span, .route-name, .namespace-name, .fleet-v2-name, .log-source, .log-node) {
+:where(.panel p, .panel li, .panel dd, .panel code, .service-item > span:first-child, .route-name, .namespace-name, .fleet-v2-name, .log-source, .log-node) {
   overflow-wrap: anywhere;
 }
 
@@ -1681,6 +1681,10 @@ h3 {
 .service-item > span:first-child {
   min-width: 0;
   flex: 1 1 auto;
+}
+
+.service-item .pill {
+  white-space: nowrap;
 }
 
 .service-item:hover,
