@@ -176,6 +176,8 @@ context.renderWorkbooks();
 const workbookHtml = elements.get("#workbook-content").innerHTML;
 assert.match(elements.get("#workbook-menu").innerHTML, /1\. Demo system maps.*2\. Start here: verify the learning lab.*7\. RHEL Leapp.*8\. Windows operations.*9\. Windows recovery.*10\. Infrastructure template/s);
 assert.match(workbookHtml, /Line-by-line how to/);
+assert.match(workbookHtml, /Scenario architecture and flow/);
+assert.match(workbookHtml, /Dashboard → redacted local status and integration evidence/);
 assert.match(workbookHtml, /Caveats and notes/);
 assert.match(workbookHtml, /encrypted Vault/);
 assert.match(workbookHtml, /Goal/);
@@ -185,9 +187,18 @@ assert.match(workbookHtml, /If you are blocked/);
 assert.match(workbookHtml, /Safe stop point/);
 assert.match(workbookHtml, /data-workbook-view="readiness"/);
 console.log("PASS: dashboard provides safe How To workbooks with ordered guidance and caveats");
+for (const workbookId of [
+  "product-demos", "lightwell", "event-driven", "satellite", "rhel-leapp",
+  "windows-operations", "windows-winpe", "infrastructure", "pqc-readiness",
+]) {
+  vm.runInContext(`state.activeWorkbook = ${JSON.stringify(workbookId)}; renderWorkbooks();`, context);
+  assert.match(elements.get("#workbook-content").innerHTML, /Scenario architecture and flow/);
+}
+console.log("PASS: every demo scenario workbook includes its controlled architecture flow");
 vm.runInContext('state.activeWorkbook = "rhel-leapp"; renderWorkbooks();', context);
 const leappWorkbookHtml = elements.get("#workbook-content").innerHTML;
 assert.match(leappWorkbookHtml, /protected Leapp report/);
+assert.match(leappWorkbookHtml, /one host \/ one consecutive upgrade hop/);
 assert.match(leappWorkbookHtml, /data-workbook-view="patch-labs"/);
 vm.runInContext('state.activeWorkbook = "demo-maps"; renderWorkbooks();', context);
 const mapHtml = elements.get("#workbook-content").innerHTML;
@@ -208,6 +219,7 @@ const pqcWorkbookHtml = elements.get("#workbook-content").innerHTML;
 assert.match(pqcWorkbookHtml, /PQC readiness/);
 assert.match(pqcWorkbookHtml, /remediation-review/);
 assert.match(pqcWorkbookHtml, /never changes cryptography/);
+assert.match(pqcWorkbookHtml, /read-only PQC discovery/);
 console.log("PASS: dashboard provides a scoped PQC readiness workbook");
 context.selectView("readiness");
 assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, false, true, true, true, true]);
