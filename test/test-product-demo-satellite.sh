@@ -72,7 +72,10 @@ else
   exit 1
 fi
 stage_calls=0
-apd_ensure_satellite_overlay_project() { stage_calls=$((stage_calls + 1)); return 75; }
+apd_ensure_satellite_overlay_project() {
+  stage_calls=$((stage_calls + 1))
+  return 75
+}
 if APD_SATELLITE_STAGE_ATTEMPTS=3 APD_SATELLITE_STAGE_RETRY_SECONDS=0 apd_stage_satellite_lab_playbooks; then
   echo "FAIL: Satellite overlay staging accepted exhausted retries" >&2
   exit 1
@@ -100,9 +103,15 @@ curl() {
   case "$url" in
     *'/projects/?name=AAP%20Demo%20Satellite%20Overlay'*) printf '%s' '{"count":0,"results":[]}' ;;
     *'/projects/73/update/'*) printf '%s' '{"id":73}' ;;
-    *'/projects/'*) overlay_create_calls=$((overlay_create_calls + 1)); printf '%s' '{"id":73}' ;;
+    *'/projects/'*)
+      overlay_create_calls=$((overlay_create_calls + 1))
+      printf '%s' '{"id":73}'
+      ;;
     *'/project_updates/73/'*) printf '%s' '{"status":"successful"}' ;;
-    *) echo "Unexpected overlay project API call: $url" >&2; return 1 ;;
+    *)
+      echo "Unexpected overlay project API call: $url" >&2
+      return 1
+      ;;
   esac
 }
 apd_ensure_satellite_overlay_project >/dev/null
@@ -129,7 +138,10 @@ curl() {
     *'/projects/?name=AAP%20Demo%20Satellite%20Overlay'*) printf '%s' '{"count":1,"results":[{"id":73}]}' ;;
     *'/project_updates/?project=73'*) printf '%s' '{"results":[{"id":88,"status":"running"}]}' ;;
     *'/project_updates/88/'*) printf '%s' '{"status":"successful"}' ;;
-    *) echo "FAIL: retry issued a competing overlay request: $url" >&2; return 1 ;;
+    *)
+      echo "FAIL: retry issued a competing overlay request: $url" >&2
+      return 1
+      ;;
   esac
 }
 apd_ensure_satellite_overlay_project >/dev/null

@@ -34,6 +34,75 @@ flowchart LR
 The dashboard observes local status and opens native services. It does not
 launch a job or read a secret during refresh.
 
+## Current local learning architecture and flow
+
+**Synopsis:** The complete local learning profile joins the retained local
+services with AAP on OpenShift Local. Each connection has a distinct purpose:
+the dashboard observes and starts reviewed local actions, AAP executes approved
+automation, and Satellite or Fleet manages explicitly registered hosts.
+
+```mermaid
+flowchart TB
+  Learner[Learner] --> Dashboard[Local dashboard]
+  Dashboard --> Status[Redacted status, logs, and notifications]
+  Dashboard -->|reviewed action| CLI[aap-demo CLI]
+  Vault[Encrypted local Vault] -. credentials only .-> CLI
+  CLI --> Mailbox[Local Capture Mailbox]
+
+  subgraph Host[Local host: SELinux enforcing and firewalld active]
+    CLI --> CRC[OpenShift Local / CRC]
+    CLI --> Gitea[Retained Gitea VM]
+    CLI --> Grafana[Retained Grafana VM]
+    CLI --> Satellite[Optional Satellite VM]
+    NFS[Local RWX NFS storage] --> CRC
+    Gitea --> NFS
+  end
+
+  subgraph Platform[OpenShift Local]
+    CRC --> AAP[AAP Controller and Private Automation Hub]
+    CRC --> EDA[Event-Driven Ansible]
+    CRC --> AO[Automation Orchestrator]
+    CRC --> Ollama[Local Ollama]
+    Ollama --> Lightspeed[Optional Lightspeed]
+    AO --> MCP[Local MCP service]
+  end
+
+  AAP -->|approved SSH automation| Fleet[Registered Fleet nodes]
+  AAP <-->|managed inventory and templates| Satellite
+  Satellite -->|content and lifecycle| Fleet
+  Gitea -->|reviewed source and CI| AAP
+  EDA -->|matched event| AAP
+  AO -->|approval-gated orchestration| AAP
+  Grafana -->|local observability view| Dashboard
+  Mailbox --> Dashboard
+  CDN[Red Hat CDN] -. entitled content .-> Satellite
+```
+
+### Controlled workflow sequence
+
+```mermaid
+sequenceDiagram
+  participant U as Learner
+  participant D as Dashboard or CLI
+  participant H as Local host services
+  participant O as OpenShift Local and AAP
+  participant S as Satellite and Fleet
+
+  U->>D: Choose a profile or reviewed action
+  D->>H: Verify SELinux, firewalld, storage, and retained service state
+  D->>O: Reconcile AAP, Hub, EDA, AO, and optional AI services
+  O->>S: Register or synchronize only explicitly managed hosts
+  U->>D: Review survey, inventory, credential scope, and approval
+  D->>O: Launch approved AAP template or EDA/AO workflow
+  O->>S: Execute only the approved action on its selected targets
+  H-->>D: Publish redacted status, logs, and local notifications
+  D-->>U: Present results, warnings, failures, and targeted retry guidance
+```
+
+The dashed CDN path requires an entitled subscription. Optional components are
+not evidence of health or authorization: use **Demo readiness**, **Check
+integrations**, and the local notification evidence before relying on a path.
+
 ## Ansible Product Demos
 
 **Synopsis:** Product Demos imports repeatable AAP learning content for Linux,
@@ -200,3 +269,9 @@ flowchart LR
 Provider-specific network and node diagrams are in [Cloud and VMware planning
 profiles](cloud-provider-profiles.md). Preflight does not create, modify, start,
 or delete provider resources.
+
+## Edit history
+
+- `2026-12-09T19:32:11Z` — Requested by: user — Change: create a new diagram to show the latest
+  architecture and flow — Synopsis: Added end-to-end architecture and controlled workflow diagrams
+  for the local learning platform.

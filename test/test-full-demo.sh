@@ -54,6 +54,7 @@ fi
   _aap_demo_feature_consent_has() { [ "${AAP_DEMO_FEATURE_CONSENT:-}" = "$1" ]; }
   aap_demo_addon_safety_gate() { printf 'consent %s\n' "$1" >>"$satellite_calls"; }
   _satellite_build_syntax_preflight() { :; }
+  _aap_demo_require_grafana_observability() { printf 'grafana foundation\n' >>"$satellite_calls"; }
   bash() {
     [ "$1" = "$SCRIPT_DIR/satellite-lab/build-and-configure.sh" ] || return 1
     printf 'build quiet=%s consent=%s\n' "${QUIET:-false}" "${AAP_DEMO_FEATURE_CONSENT:-}" >>"$satellite_calls"
@@ -63,6 +64,7 @@ fi
   grep -Fxq "consent $REPO_ROOT/addons/satellite-manifest/scenario.json" "$satellite_calls"
   grep -Fxq 'vault aap_demo.safety.feature_consents=satellite-manifest' "$satellite_calls"
   grep -Fxq 'build quiet=true consent=satellite-manifest' "$satellite_calls"
+  grep -Fxq 'grafana foundation' "$satellite_calls"
 )
 
 aap_demo_addon_safety_gate_batch() {
@@ -175,6 +177,14 @@ _full_demo_boot_recovery_install() {
   }
 }
 
+_aap_demo_enable_grafana_observability() {
+  if [ "${FAIL_GRAFANA:-false}" = true ]; then
+    _reports_capture_notification "Grafana observability needs attention" "fixture"
+    return 75
+  fi
+  cmd_enable grafana
+}
+
 cmd_dashboard() {
   printf 'dashboard\n' >>"$LOG_FILE"
   [ "${FAIL_DASHBOARD:-false}" != true ]
@@ -285,6 +295,7 @@ cmd_full_demo >/dev/null
 cat >"$LOG_FILE.expected" <<'EOF'
 fleet auth status
 galaxy credentials
+enable grafana provider=unset
 create quiet=true addons=mcp-server,setup-pah,product-demos,ollama,eda,ao,fleet
 deploy skip_ao=true
 enable setup-pah provider=unset
@@ -322,6 +333,7 @@ fleet auth status
 galaxy credentials
 safety batch /home/sgallego/GIT/aap-demo-satellite/addons/satellite-manifest/scenario.json quiet=false
 vault set aap_demo.safety.feature_consents=satellite-manifest
+enable grafana provider=unset
 create quiet=true addons=mcp-server,setup-pah,product-demos,ollama,eda,ao,fleet
 deploy skip_ao=true
 enable setup-pah provider=unset
@@ -541,15 +553,23 @@ fleet auth status
 fleet auth configure
 fleet auth status
 galaxy credentials
+enable grafana provider=unset
 create quiet=true addons=mcp-server,setup-pah,product-demos,ollama,eda,ao,fleet
 EOF
-if ! head -5 "$LOG_FILE" | cmp -s - "$LOG_FILE.auth.expected"; then
+if ! head -6 "$LOG_FILE" | cmp -s - "$LOG_FILE.auth.expected"; then
   echo "FAIL: full demo did not configure missing Fleet credentials first"
-  diff -u "$LOG_FILE.auth.expected" <(head -5 "$LOG_FILE") || true
+  diff -u "$LOG_FILE.auth.expected" <(head -6 "$LOG_FILE") || true
   rm -f "$LOG_FILE.auth.expected" "$prompt_device"
   exit 1
 fi
 rm -f "$LOG_FILE.auth.expected" "$prompt_device"
+
+# Grafana is standard but must not turn an otherwise usable demo into a
+# blocker: the journal, local capture notice, and later phases stay available.
+: >"$LOG_FILE"
+FAIL_GRAFANA=true cmd_full_demo >/dev/null
+grep -Fxq 'notification Grafana observability needs attention' "$LOG_FILE"
+grep -Fxq 'deploy skip_ao=true' "$LOG_FILE"
 
 if QUIET=true "$AAP_DEMO_SH" status --full-demo >/tmp/aap-demo-full-demo-error 2>&1; then
   echo "FAIL: --full-demo was accepted outside create"

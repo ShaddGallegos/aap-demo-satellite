@@ -67,7 +67,7 @@ RED_HAT_SECURITY_URL = "https://access.redhat.com/security/cve/"
 VAULT_HELPER_TIMEOUT_SECONDS = 30
 WORKFLOW_TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 WORKFLOW_WARNING_TYPES = frozenset({
-    "warning", "improvement", "capacity-deferred", "satellite-demo-deferred", "lightwell-deferred",
+    "warning", "improvement", "capacity-deferred", "grafana-deferred", "satellite-demo-deferred", "lightwell-deferred",
 })
 WORKFLOW_DIAGNOSTICS: dict[str, dict[str, str]] = {
     "phase-failed": {
@@ -79,6 +79,11 @@ WORKFLOW_DIAGNOSTICS: dict[str, dict[str, str]] = {
         "severity": "warning",
         "title": "Product Demos deferred",
         "summary": "Product Demos needs more schedulable CPU. The remaining workflow continued; restore capacity before retrying.",
+    },
+    "grafana-deferred": {
+        "severity": "warning",
+        "title": "Grafana observability deferred",
+        "summary": "The retained local Grafana VM did not start after automatic retries. The remaining workflow continued without adding an external telemetry source.",
     },
     "satellite-demo-deferred": {
         "severity": "warning",
@@ -92,6 +97,10 @@ WORKFLOW_DIAGNOSTICS: dict[str, dict[str, str]] = {
     },
 }
 DEFERRED_WORK: dict[str, dict[str, str | bool]] = {
+    "grafana": {
+        "category": "grafana-deferred", "title": "Grafana observability", "addon": "grafana", "action": "enable",
+        "action_label": "Retry Grafana", "remediation": "Review local KVM/libvirt and storage, then reconcile the retained local observability service.",
+    },
     "product-demos": {
         "category": "capacity-deferred", "title": "Product Demos", "addon": "product-demos", "action": "enable",
         "action_label": "Retry Product Demos", "remediation": "Restore schedulable CPU, then retry the optional demo content.",

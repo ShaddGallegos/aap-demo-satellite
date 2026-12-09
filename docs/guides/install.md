@@ -83,6 +83,9 @@ pipx uninstall aap-demo
 
 Your cluster files stay on disk until you delete them with `aap-demo destroy` first, or remove the folders yourself.
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-08T17:39:26Z` — Requested by: user — Change: add Red Hat and project exit codes to the glossary and install readmes — Synopsis: Added installer-facing guidance for successful, deferred, and fatal outcomes with a link to the authoritative exit-status reference.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.

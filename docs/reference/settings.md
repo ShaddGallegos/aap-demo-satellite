@@ -192,6 +192,8 @@ standard `~/.ssh/known_hosts`. Later connections fail if a key changes. After
 independently verifying an intentional VM rebuild or host-key rotation, remove
 only that host's obsolete entry from the applicable file before reconnecting.
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-07T16:47:16Z` — Requested by: user — Change: make the project fully automatic and idempotent — Synopsis: Documented the bounded CRC stop timeout and verified local recovery used during automatic CPU scaling.
@@ -201,3 +203,4 @@ only that host's obsolete entry from the applicable file before reconnecting.
 - `2026-12-07T22:05:20Z` — Requested by: user — Change: retry a failed Satellite upgrade and use the vendor false-positive guidance — Synopsis: Documented bounded, cache-refresh Satellite maintenance retries and the deliberate refusal to bypass package dependency checks automatically.
 - `2026-12-07T22:46:35Z` — Requested by: user — Change: add a retained Grafana node and dashboard
   observability view — Synopsis: Documented the non-persistent Grafana state-path override and zero-reset guard.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.

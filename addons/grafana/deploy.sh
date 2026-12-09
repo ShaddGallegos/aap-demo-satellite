@@ -13,7 +13,7 @@ _grafana_run() {
 }
 
 case "${1:-deploy}" in
-  --delete|delete)
+  --delete | delete)
     python3 "$ADDON_DIR/manage.py" stop
     ;;
   --preflight)

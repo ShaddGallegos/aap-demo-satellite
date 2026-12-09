@@ -94,6 +94,8 @@ source "${SCRIPT_DIR}/includes/operation-lock.sh"
 source "${SCRIPT_DIR}/includes/kubernetes-readiness.sh"
 # shellcheck source=includes/resource-preflight.sh
 source "${SCRIPT_DIR}/includes/resource-preflight.sh"
+# shellcheck source=includes/host-security.sh
+source "${SCRIPT_DIR}/includes/host-security.sh"
 # shellcheck source=includes/ao-llm.sh
 source "${SCRIPT_DIR}/includes/ao-llm.sh"
 # shellcheck source=includes/credential-vault.sh
@@ -567,7 +569,7 @@ if [ "$FULL_DEMO_GITEA" = true ] && ! {
   exit 1
 fi
 if [ "$FULL_DEMO_GRAFANA" = true ] && ! { [ "$COMMAND" = enable ] && [ "${EXTRA_ARGS[0]:-}" = grafana ]; }; then
-  echo "ERROR: --grafana starts the standalone local Grafana VM" >&2
+  echo "ERROR: --grafana reconciles only the standalone local Grafana VM" >&2
   exit 1
 fi
 if [ "$MAINTENANCE_APPLY" = true ] && [ "$COMMAND" != maintenance ] && [ "$COMMAND" != gpu ]; then
@@ -1480,6 +1482,12 @@ cmd_preflight() {
   fi
   echo ""
 
+  echo "Host security:"
+  if ! aap_demo_host_security_preflight; then
+    _preflight_warn "Host security posture needs attention; component rules will not disable SELinux or firewalld."
+  fi
+  echo ""
+
   echo "Cluster:"
   infra_name=$(infra_get_name 2>/dev/null || echo "$INFRA_TYPE")
   cluster_state=$(infra_get_state 2>/dev/null || echo "unknown")
@@ -2124,6 +2132,33 @@ _start_crc_cluster() {
   fi
 }
 
+_aap_demo_enable_grafana_observability() {
+  # Grafana is the retained, local observability foundation for every create
+  # profile. A rerun reconciles the existing VM rather than replacing it.
+  local attempt
+  for attempt in 1 2; do
+    if cmd_enable grafana; then
+      return 0
+    fi
+    if [ "$attempt" -lt 2 ]; then
+      echo "  Grafana did not start (attempt ${attempt}/2); retrying in 5s..." >&2
+      sleep 5
+    fi
+  done
+  _reports_capture_notification "Grafana observability needs attention" \
+    "The required retained local Grafana service could not start after automatic retries. The requested workflow continued so completed components remain available. Review local KVM/libvirt, storage, and the retained Grafana output, then retry: aap-demo enable grafana. No external telemetry source, credentials, or data routing was added automatically." \
+    >/dev/null || echo "WARNING: Could not route the Grafana observability notice to the Local Capture Mailbox" >&2
+  return 75
+}
+
+_aap_demo_require_grafana_observability() {
+  if _aap_demo_enable_grafana_observability; then
+    return 0
+  fi
+  echo "⚠ Grafana observability was deferred after automatic retries; see Project notifications and retry: aap-demo enable grafana" >&2
+  return 0
+}
+
 cmd_create() {
   # Show notice (skip if already shown or quiet mode)
   if [ "$QUIET" != "true" ] && [ "${AAP_DEMO_NOTICE_SHOWN:-}" != "1" ]; then
@@ -2140,6 +2175,9 @@ cmd_create() {
 
   install_ingress_ca_trust
   setup_kubeconfig
+  if [ "${AAP_DEMO_GRAFANA_WORKFLOW_MANAGED:-false}" != true ]; then
+    _aap_demo_require_grafana_observability
+  fi
 }
 
 _full_demo_prepare_satellite_manifest() {
@@ -2198,6 +2236,7 @@ cmd_satellite_only() {
   echo ""
   printf "\033[1maap-demo create --satellite\033[0m - Building and configuring the local Red Hat Satellite lab...\n"
   echo "  This profile does not create or change CRC, AAP, Fleet, Product Demos, or Lightwell."
+  echo "  It also reconciles the retained local Grafana observability service."
   echo ""
 
   vaulted_feature_consents=$(aap_demo_vault_get 'aap_demo.safety.feature_consents' 2>/dev/null || true)
@@ -2215,6 +2254,8 @@ cmd_satellite_only() {
     }
   fi
   export AAP_DEMO_FEATURE_CONSENT
+
+  _aap_demo_require_grafana_observability
 
   # The builder creates/downloads the manifest when needed, provisions the VM,
   # and configures Satellite. QUIET applies only to its nested manifest action;
@@ -2423,11 +2464,13 @@ _full_demo_install_satellite_demo() {
   local attempt rc
   case "$attempts" in '' | *[!0-9]* | 0 | [1-9][0-9][0-9]*)
     _err "AAP_DEMO_SATELLITE_DEMO_RETRY_ATTEMPTS must be a whole number from 1 to 99."
-    return 1 ;;
+    return 1
+    ;;
   esac
   case "$delay" in '' | *[!0-9]*)
     _err "AAP_DEMO_SATELLITE_DEMO_RETRY_SECONDS must be a whole number of seconds."
-    return 1 ;;
+    return 1
+    ;;
   esac
 
   FULL_DEMO_SATELLITE_DEMO_DEFERRED=false
@@ -2544,11 +2587,13 @@ _full_demo_lightwell_enable() {
   local attempt rc
   case "$attempts" in '' | *[!0-9]* | 0 | [1-9][0-9][0-9]*)
     _err "AAP_DEMO_LIGHTWELL_RETRY_ATTEMPTS must be a whole number from 1 to 99."
-    return 1 ;;
+    return 1
+    ;;
   esac
   case "$delay" in '' | *[!0-9]*)
     _err "AAP_DEMO_LIGHTWELL_RETRY_SECONDS must be a whole number of seconds."
-    return 1 ;;
+    return 1
+    ;;
   esac
 
   FULL_DEMO_LIGHTWELL_DEFERRED=false
@@ -2690,8 +2735,9 @@ cmd_full_demo() {
   echo ""
   echo "Workflow:"
   echo "  1. Configure Red Hat Portal, CDN, Automation Hub, and registry credentials"
+  echo "  1a. Reconcile the retained local Grafana observability service"
   if [ "$FULL_DEMO_GITEA" = true ]; then
-    echo "  1a. Start the retained local Gitea service"
+    echo "  1b. Start the retained local Gitea service"
   fi
   echo "  2. Create OpenShift Local cluster"
   echo "  3. Deploy AAP 2.7"
@@ -2872,17 +2918,17 @@ cmd_full_demo() {
   # denominator without retaining command arguments or secrets.
   local fleet_nodes missing_nodes
   fleet_nodes=$(fleet_count 2>/dev/null || echo 0)
-  local -a workflow_plan=(deploy setup-pah credential-keepalive product-demos ollama eda orchestrator)
+  local -a workflow_plan=(grafana deploy setup-pah credential-keepalive product-demos ollama eda orchestrator)
   if [ "${FULL_DEMO_GITEA:-false}" = true ]; then
-    workflow_plan=(gitea "${workflow_plan[@]}")
+    workflow_plan=(grafana gitea "${workflow_plan[@]:1}")
   fi
   case "$cluster_state" in
     running) ;;
     *)
       if aap_demo_service_managed; then
-        workflow_plan=(cluster-start "${workflow_plan[@]}")
+        workflow_plan=(grafana cluster-start "${workflow_plan[@]:1}")
       else
-        workflow_plan=(cluster-create "${workflow_plan[@]}")
+        workflow_plan=(grafana cluster-create "${workflow_plan[@]:1}")
       fi
       ;;
   esac
@@ -2918,7 +2964,7 @@ cmd_full_demo() {
       "${profile}; cluster=${CRC_PRESET:-auto}" "${satellite_resume_prerequisites[@]}") || return 1
     if [ -n "$resume_journal" ] && [ -s "$resume_manifest" ]; then
       resume_from_satellite=true
-      workflow_plan=(satellite wiring)
+      workflow_plan=(grafana satellite wiring)
       [ "${FULL_DEMO_LIGHTWELL:-false}" = true ] && workflow_plan+=(lightwell)
       workflow_plan+=(satellite-demo system-info boot-recovery dashboard)
       echo "✓ Verified completed full-demo phases in ${resume_journal##*/}; cluster is running and the prepared Satellite manifest is present."
@@ -2935,6 +2981,10 @@ cmd_full_demo() {
   local QUIET=true
   export QUIET ADDONS
 
+  workflow_phase_defer_on_rc grafana 75 grafana-deferred \
+    "Grafana observability was deferred after automatic local VM retries. The remaining workflow continued; review Project notifications and local KVM/libvirt or storage, then retry aap-demo enable grafana." \
+    _aap_demo_enable_grafana_observability || return 1
+
   if [ "$resume_from_satellite" = false ]; then
     if [ "${FULL_DEMO_GITEA:-false}" = true ]; then
       workflow_phase gitea cmd_enable gitea || return 1
@@ -2942,81 +2992,82 @@ cmd_full_demo() {
     if [ "$cluster_state" = running ]; then
       echo "✓ OpenShift Local cluster is already running; reusing it"
     elif aap_demo_service_managed; then
-    echo "Resuming the existing managed demo without recreating CRC..."
-    workflow_phase cluster-start cmd_start || return 1
-  else
-    workflow_phase cluster-create cmd_create || return 1
-  fi
-  AAP_DEMO_SKIP_STANDARD_AO=true workflow_phase deploy cmd_deploy || return 1
-  workflow_phase setup-pah cmd_enable setup-pah || return 1
-  workflow_phase credential-keepalive cmd_credentials keepalive enable || return 1
-
-  # The base APD install is an AAP execution job. On a single-node lab, the
-  # optional AI services can consume enough requested CPU that its 250m job
-  # pod remains Pending. It only needs AAP and Private Automation Hub, so
-  # install it before those optional workloads.
-  case "$AAP_DEMO_AUTO_SCALE_APD_CPU" in true | false) ;; *)
-    _err "AAP_DEMO_AUTO_SCALE_APD_CPU must be true or false; set it in ${AAP_DEMO_CONFIG} or as a one-run environment override."
-    return 1 ;;
-  esac
-  if _full_demo_apd_capacity_preflight; then
-    PRODUCT_DEMOS_DOMAINS="${PRODUCT_DEMOS_DOMAINS:-linux windows network cloud}" \
-      workflow_phase product-demos cmd_enable product-demos || return 1
-  elif [ "${APD_EXECUTION_CAPACITY_INSUFFICIENT:-false}" = true ] \
-    && [ "$AAP_DEMO_AUTO_SCALE_APD_CPU" = true ] \
-    && _full_demo_auto_scale_apd_cpu \
-    && _full_demo_apd_capacity_preflight; then
-    PRODUCT_DEMOS_DOMAINS="${PRODUCT_DEMOS_DOMAINS:-linux windows network cloud}" \
-      workflow_phase product-demos cmd_enable product-demos || return 1
-  elif [ "${APD_EXECUTION_CAPACITY_INSUFFICIENT:-false}" = true ]; then
-    _full_demo_defer_product_demos_for_capacity || return 1
-  else
-    _err "Product Demos capacity preflight could not complete safely."
-    return 1
-  fi
-
-  workflow_phase ollama cmd_enable ollama || return 1
-  workflow_phase eda cmd_enable eda || return 1
-  AO_LLM_PROVIDER=ollama workflow_phase orchestrator cmd_enable ao || return 1
-  if [ "${FULL_DEMO_LIGHTSPEED:-false}" = true ]; then
-    workflow_phase lightspeed cmd_enable lightspeed || return 1
-  fi
-
-  # enable fleet creates the managed nodes itself (upstream). Point it at the
-  # downloadable rhel9 image and the target count so quiet mode does not
-  # prompt. When the fleet already has the nodes, it is already enabled too —
-  # re-enabling would create duplicate nodes, so skip straight to start.
-  if [ "$fleet_nodes" -lt 3 ]; then
-    FLEET_IMAGE=rhel9 FLEET_NODE_COUNT=3 workflow_phase fleet-enable cmd_enable fleet || return 1
-    fleet_nodes=$(fleet_count 2>/dev/null || echo 0)
-    if [ "$fleet_nodes" -lt 3 ]; then
-      missing_nodes=$((3 - fleet_nodes))
-      workflow_phase fleet-add cmd_fleet add "$missing_nodes" --image rhel9 || return 1
+      echo "Resuming the existing managed demo without recreating CRC..."
+      workflow_phase cluster-start cmd_start || return 1
     else
-      workflow_remove_planned_phase fleet-add || return 1
+      AAP_DEMO_GRAFANA_WORKFLOW_MANAGED=true workflow_phase cluster-create cmd_create || return 1
     fi
-  else
-    echo "✓ Fleet already has ${fleet_nodes} node(s); reusing them"
-  fi
-  workflow_phase fleet-start cmd_fleet start || return 1
-  workflow_phase fleet-register cmd_fleet register || return 1
+    AAP_DEMO_SKIP_STANDARD_AO=true workflow_phase deploy cmd_deploy || return 1
+    workflow_phase setup-pah cmd_enable setup-pah || return 1
+    workflow_phase credential-keepalive cmd_credentials keepalive enable || return 1
 
-  # The builder distinguishes installed Satellite from a VM awaiting installation.
-  if [ "$FULL_DEMO_SATELLITE" = true ]; then
-    local satellite_manifest=""
-    echo ""
-    echo "▸ Creating or refreshing the required Satellite subscription manifest..."
-    satellite_manifest=$(workflow_phase satellite-manifest _full_demo_prepare_satellite_manifest) || {
-      echo "ERROR: Satellite manifest preparation failed; the Satellite VM was not changed." >&2
+    # The base APD install is an AAP execution job. On a single-node lab, the
+    # optional AI services can consume enough requested CPU that its 250m job
+    # pod remains Pending. It only needs AAP and Private Automation Hub, so
+    # install it before those optional workloads.
+    case "$AAP_DEMO_AUTO_SCALE_APD_CPU" in true | false) ;; *)
+      _err "AAP_DEMO_AUTO_SCALE_APD_CPU must be true or false; set it in ${AAP_DEMO_CONFIG} or as a one-run environment override."
       return 1
-    }
-    echo ""
-    echo "▸ Reconciling Satellite installation and importing the prepared subscription manifest..."
-    workflow_phase satellite _full_demo_satellite_build "$satellite_manifest" || {
-      echo "ERROR: Satellite Build and Configure failed" >&2
+      ;;
+    esac
+    if _full_demo_apd_capacity_preflight; then
+      PRODUCT_DEMOS_DOMAINS="${PRODUCT_DEMOS_DOMAINS:-linux windows network cloud}" \
+        workflow_phase product-demos cmd_enable product-demos || return 1
+    elif [ "${APD_EXECUTION_CAPACITY_INSUFFICIENT:-false}" = true ] \
+      && [ "$AAP_DEMO_AUTO_SCALE_APD_CPU" = true ] \
+      && _full_demo_auto_scale_apd_cpu \
+      && _full_demo_apd_capacity_preflight; then
+      PRODUCT_DEMOS_DOMAINS="${PRODUCT_DEMOS_DOMAINS:-linux windows network cloud}" \
+        workflow_phase product-demos cmd_enable product-demos || return 1
+    elif [ "${APD_EXECUTION_CAPACITY_INSUFFICIENT:-false}" = true ]; then
+      _full_demo_defer_product_demos_for_capacity || return 1
+    else
+      _err "Product Demos capacity preflight could not complete safely."
       return 1
-    }
-  fi
+    fi
+
+    workflow_phase ollama cmd_enable ollama || return 1
+    workflow_phase eda cmd_enable eda || return 1
+    AO_LLM_PROVIDER=ollama workflow_phase orchestrator cmd_enable ao || return 1
+    if [ "${FULL_DEMO_LIGHTSPEED:-false}" = true ]; then
+      workflow_phase lightspeed cmd_enable lightspeed || return 1
+    fi
+
+    # enable fleet creates the managed nodes itself (upstream). Point it at the
+    # downloadable rhel9 image and the target count so quiet mode does not
+    # prompt. When the fleet already has the nodes, it is already enabled too —
+    # re-enabling would create duplicate nodes, so skip straight to start.
+    if [ "$fleet_nodes" -lt 3 ]; then
+      FLEET_IMAGE=rhel9 FLEET_NODE_COUNT=3 workflow_phase fleet-enable cmd_enable fleet || return 1
+      fleet_nodes=$(fleet_count 2>/dev/null || echo 0)
+      if [ "$fleet_nodes" -lt 3 ]; then
+        missing_nodes=$((3 - fleet_nodes))
+        workflow_phase fleet-add cmd_fleet add "$missing_nodes" --image rhel9 || return 1
+      else
+        workflow_remove_planned_phase fleet-add || return 1
+      fi
+    else
+      echo "✓ Fleet already has ${fleet_nodes} node(s); reusing them"
+    fi
+    workflow_phase fleet-start cmd_fleet start || return 1
+    workflow_phase fleet-register cmd_fleet register || return 1
+
+    # The builder distinguishes installed Satellite from a VM awaiting installation.
+    if [ "$FULL_DEMO_SATELLITE" = true ]; then
+      local satellite_manifest=""
+      echo ""
+      echo "▸ Creating or refreshing the required Satellite subscription manifest..."
+      satellite_manifest=$(workflow_phase satellite-manifest _full_demo_prepare_satellite_manifest) || {
+        echo "ERROR: Satellite manifest preparation failed; the Satellite VM was not changed." >&2
+        return 1
+      }
+      echo ""
+      echo "▸ Reconciling Satellite installation and importing the prepared subscription manifest..."
+      workflow_phase satellite _full_demo_satellite_build "$satellite_manifest" || {
+        echo "ERROR: Satellite Build and Configure failed" >&2
+        return 1
+      }
+    fi
   else
     echo ""
     echo "▸ Resuming Satellite from verified prior workflow evidence..."
@@ -4508,7 +4559,7 @@ if { aap_demo_command_requires_lock "$COMMAND" \
 fi
 
 case "$COMMAND" in
-  help | --help | -h | config | update | version | v2 | "" | destroy | status | readiness | storage | system-info | dashboard | console | service | credentials | cloud | environment | patch-lab | gpu)
+  help | --help | -h | config | update | version | v2 | "" | destroy | status | readiness | storage | system-info | dashboard | console | service | credentials | cloud | environment | patch-lab | gpu | capabilities)
     # These commands don't need cluster access
     ;;
   enable)

@@ -569,6 +569,7 @@ cmd_fleet() {
 _full_demo_lightwell_enable
 """
         )
+        os.environ["AAP_DEMO_LIGHTWELL_RETRY_SECONDS"] = "0"
         for state in ("owned", "unowned", "absent"):
             self.module.save({**self.config, "app_index": 4})
             node = self.root / "fleet/node-4"

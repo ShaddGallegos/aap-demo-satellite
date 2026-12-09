@@ -42,7 +42,8 @@ The [project home page](../README.md) is the short start. These pages are the re
 - [ServiceNow-approved AI remediation demo](guides/servicenow-ai-remediation-demo.md) - A bounded Fleet
   HTTP-service proof of concept with EDA, AO, Gitea, and ServiceNow approval.
 - [Operations steward](operations-steward.md) - Local, redacted, read-only issue tracking and safe future-agent boundaries.
-- [Project notifications and local mail](weekly-reports.md) - Local-only inbox for captured reports and project notices, without an SMTP relay.
+- [Project notifications and local mail](weekly-reports.md) - Local-only inbox for captured reports and
+  project notices, without an SMTP relay.
 - [Collection authentication](collection-authentication.md) - Keep the separate
   Automation Hub token in the encrypted Vault and diagnose Pulp sync failures.
 - [Credential Vault](credential-vault.md) - Managed secret locations, ownership,
@@ -97,6 +98,8 @@ The [project home page](../README.md) is the short start. These pages are the re
 - [First cluster](examples/first-cluster.md) - From an empty machine to a page you can open.
 - [AAP 2.6](examples/aap-2-6.md) - One deploy that asks for the 2.6 channel.
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-04T16:01:07Z` — Requested by: user — Change: route all project notifications and email to the Local Capture Mailbox with a unified name — Synopsis: Updated the guide index label and description for the unified local inbox.
@@ -108,3 +111,4 @@ The [project home page](../README.md) is the short start. These pages are the re
 - `2026-12-08T15:31:57Z` — Requested by: user — Change: add Dashboard guidance for Grafana, PQC,
   Gitea, Lightwell, and ServiceNow and provide one install command — Synopsis: Indexed the complete
   local learning and observability lab guide.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Wrapped the index entry and preserved the complete audit trail without weakening content linting.

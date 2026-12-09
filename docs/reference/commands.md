@@ -72,6 +72,9 @@ with the list of implemented addons. `enable` with no name prints that list.
 
 Use the older command for portal, Automation Orchestrator, and the image cache.
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-07T18:35:34Z` — Requested by: user — Change: make `aap-demo create --satellite` create and configure only Red Hat Satellite — Synopsis: Documented the focused Satellite-only command and the explicit full-demo alternative.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.

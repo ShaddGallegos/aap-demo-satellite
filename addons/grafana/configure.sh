@@ -6,7 +6,10 @@ umask 077
 
 ip="$1"
 password_file="$2"
-test -r "$password_file" || { echo 'ERROR: Grafana password file is unavailable' >&2; exit 1; }
+test -r "$password_file" || {
+  echo 'ERROR: Grafana password file is unavailable' >&2
+  exit 1
+}
 
 install -d -m 0755 /etc/yum.repos.d /etc/grafana/provisioning/dashboards /var/lib/grafana/dashboards
 rpm --import https://rpm.grafana.com/gpg.key
@@ -49,7 +52,10 @@ chown -R root:grafana /etc/grafana/aap-demo-ca
 
 if ! test -f /etc/grafana/.aap-demo-initialized; then
   password="$(<"$password_file")"
-  test -n "$password" || { echo 'ERROR: Grafana password is empty' >&2; exit 1; }
+  test -n "$password" || {
+    echo 'ERROR: Grafana password is empty' >&2
+    exit 1
+  }
   cat >/etc/grafana/grafana.ini <<EOF
 [server]
 protocol = https

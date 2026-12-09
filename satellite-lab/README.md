@@ -549,6 +549,8 @@ sudo virsh -c qemu:///system net-undefine satlab
 sudo rm -f /etc/sysctl.d/99-satlab-forward.conf
 ```
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-07T18:35:34Z` — Requested by: user — Change: make `aap-demo create --satellite` create and configure only Red Hat Satellite — Synopsis: Made the focused Satellite-only workflow the documented automatic path and preserved the explicit full-demo integration command.
@@ -556,3 +558,4 @@ sudo rm -f /etc/sysctl.d/99-satlab-forward.conf
 - `2026-12-08T16:38:49Z` — Requested by: user — Change: make Satellite updates idempotent and notify on upgrade or update failure — Synopsis: Documented the supported all-package check/update path, release-gated version upgrades, deferred maintenance triage, and local-only notifications.
 - `2026-12-08T17:03:39Z` — Requested by: user — Change: continue the idempotent Satellite reconciliation after an unchanged manifest import — Synopsis: Documented the explicit Foreman `MANIFEST_SAME` no-change outcome and preserved fatal handling for all other import failures.
 - `2026-12-08T17:39:26Z` — Requested by: user — Change: add Red Hat and project exit codes to the glossary and install readmes — Synopsis: Linked Satellite installation guidance to the shared exit-status reference and distinguished deferred from fatal results.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.

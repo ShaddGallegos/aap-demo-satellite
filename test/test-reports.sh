@@ -35,12 +35,16 @@ grep -Fq 'AAP Demo weekly health report' "$report_dir/weekly-health-report.html"
 grep -Fq 'API unavailable' "$report_dir/weekly-health-report.html"
 grep -Fq 'mcp-server' "$report_dir/weekly-health-report.html"
 
+cmd_reports generate >"$TEST_DIR/generate-output"
+grep -Fq "file://$report_dir/weekly-health-report.html" "$TEST_DIR/generate-output"
+
 _reports_send >"$TEST_DIR/send-output"
 eml=$(sed -n 's/^✓ Report routed to Local Capture Mailbox: //p' "$TEST_DIR/send-output")
 [ -f "$eml" ]
 [ "$(stat -c '%a' "$eml")" = 600 ]
 grep -Fq 'Content-Type: text/html' "$eml"
 grep -Fq 'API unavailable' "$eml"
+grep -Fq 'file://' "$TEST_DIR/send-output"
 
 notification=$(_reports_capture_notification 'AAP Demo credential renewal required' 'Customer Portal token was rejected.')
 [ -f "$notification" ]

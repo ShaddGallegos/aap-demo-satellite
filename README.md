@@ -193,8 +193,9 @@ aap-demo update              # Pull latest code and reinstall
 aap-demo help                # Full command reference
 ```
 
-For the ordered local learning bundle that adds Grafana, PQC readiness, and
-the local-only ServiceNow demonstration assets after the Lightwell foundation,
+Every `aap-demo create` profile reconciles the retained local Grafana
+observability VM. For the ordered local learning bundle that adds PQC readiness
+and the local-only ServiceNow demonstration assets after the Lightwell foundation,
 see [Complete local learning and observability lab](docs/guides/complete-local-learning-lab.md).
 
 `aap-demo create --full-demo` is a fail-fast demo bootstrap.
@@ -349,6 +350,8 @@ for retention, security, recovery and disabling instructions.
 - [Design decisions](docs/adr/README.md)
 - [Contributing](CONTRIBUTING.md)
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-07T18:35:34Z` — Requested by: user — Change: make `aap-demo create --satellite` create and configure only Red Hat Satellite — Synopsis: Distinguished the focused Satellite-only command from the explicit AAP-plus-Satellite demo profile.
@@ -363,3 +366,7 @@ for retention, security, recovery and disabling instructions.
   Gitea, Lightwell, and ServiceNow and provide one install command — Synopsis: Linked the friendly
   quick start to the ordered complete local learning-lab guide.
 - `2026-12-08T17:39:26Z` — Requested by: user — Change: add Red Hat and project exit codes to the glossary and install readmes — Synopsis: Linked the quick start to the exit-status and deferred-work reference.
+- `2026-12-09T16:00:17Z` — Requested by: user — Change: make Grafana a standard part of every
+  create scenario — Synopsis: Clarified that each create profile reconciles the retained local
+  observability VM before continuing.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.

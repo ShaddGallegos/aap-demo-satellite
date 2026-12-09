@@ -83,6 +83,9 @@ the per-job approval in the RHEL Leapp, Windows, Lightwell, and ServiceNow
 demonstrations, and the explicit `PRODUCT_DEMOS_ENABLE_EDA=true` opt-in for
 the EDA content package.
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-04T19:25:24Z` — Requested by: user — Change: collect full-demo consent once at the prompt stage and automate approved actions — Synopsis: Documented the consolidated pre-quiet review, exact-scope persistence, and workflow-variable forwarding.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
