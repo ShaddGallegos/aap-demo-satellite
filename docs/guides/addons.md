@@ -377,6 +377,8 @@ aap-demo-v1 enable portal
 Each of those extras will move to the new command on its own. Until a page says otherwise, the older command
 is the way to install them. Nothing you already run with the older command is being removed in this release candidate.
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-07T22:21:04Z` — Requested by: user — Change: add a Red Hat PQC proof of concept
@@ -392,3 +394,4 @@ is the way to install them. Nothing you already run with the older command is be
 - `2026-12-09T16:00:17Z` — Requested by: user — Change: make Grafana a standard part of every
   create scenario — Synopsis: Clarified automatic idempotent Grafana reconciliation and the
   separate retry command.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.

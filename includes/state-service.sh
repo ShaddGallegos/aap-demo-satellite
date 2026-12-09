@@ -26,12 +26,17 @@ aap_demo_dashboard_autostart_remove() {
 }
 
 aap_demo_service_managed() {
+  local account_home
   if [ "$(uname -s)" = Darwin ]; then
     [ "${AAP_DEMO_SERVICE_INTERNAL:-0}" != 1 ] \
       && [ -f "$HOME/Library/Application Support/aap-demo/enabled" ]
     return
   fi
+  account_home=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f6)
   [ "${AAP_DEMO_SERVICE_INTERNAL:-0}" != 1 ] \
+    && [ -n "$account_home" ] \
+    && [ "$HOME" = "$account_home" ] \
+    && [ -d "${AAP_DEMO_DIR:-$HOME/.aap-demo}" ] \
     && [ -r /etc/aap-demo/owner ] \
     && [ "$(cat /etc/aap-demo/owner)" = "$(id -un)" ] \
     && systemctl is-enabled --quiet aap-demo.service

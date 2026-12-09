@@ -168,7 +168,7 @@ if output=$(QUIET=true "$AAP_DEMO_SH" preflight --json 2>&1); then
   echo "FAIL: preflight accepted unsupported --json output"
   exit 1
 fi
-if ! grep -q -- "--json is supported only by status, system-info, readiness, check-integrations, and version" <<<"$output"; then
+if ! grep -q -- "--json is supported only by status, system-info, readiness, capabilities, check-integrations, and version" <<<"$output"; then
   echo "FAIL: invalid --json usage did not produce an actionable error"
   echo "$output"
   exit 1

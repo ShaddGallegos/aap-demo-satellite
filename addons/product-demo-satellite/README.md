@@ -211,6 +211,9 @@ Prefer launching **SETUP | Satellite** directly if demo templates already exist.
 - [Product Demos — Satellite (upstream setup.yml)](https://github.com/ansible/product-demos/blob/main/satellite/setup.yml)
 - [Product Demos Repository](https://github.com/ansible/product-demos)
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-08T17:56:25Z` — Requested by: user — Change: make Satellite Demo staging more idempotent — Synopsis: Documented managed Controller project creation, active-sync reuse, bounded transient recovery, and safe failure behavior.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.

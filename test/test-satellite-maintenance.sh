@@ -424,7 +424,10 @@ done
   mock_ssh() {
     case "$1" in
       'cat /proc/sys/kernel/random/boot_id') printf 'test-boot\n' ;;
-      'bash -s') cat >/dev/null; return 75 ;;
+      'bash -s')
+        cat >/dev/null
+        return 75
+        ;;
       *) return 1 ;;
     esac
   }

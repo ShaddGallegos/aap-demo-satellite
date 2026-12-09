@@ -99,7 +99,10 @@ Ansible Lightspeed and Satellite MCP must not become the unattended control
 plane merely because they can summarize data. Follow the product support and
 Technology Preview boundaries documented in the [AI integration guide](guides/ai-integrations.md).
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-08T16:00:48Z` — Requested by: user — Change: add project best-practice and security-practice notifications with guided fixes — Synopsis: Documented the repository guardrail scan, local-only best-practice alerts, copyable read-only next steps, and the non-autonomous enforcement boundary.
 - `2026-12-08T16:45:12Z` — Requested by: user — Change: continue on recoverable errors and route fatal errors to local notifications for all components possible — Synopsis: Documented the shared deferred-versus-fatal workflow boundary and sanitized local triage notices.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.

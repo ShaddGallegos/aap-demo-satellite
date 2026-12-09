@@ -22,6 +22,7 @@ MODULES=(
   aap-demo-version aap-demo-paths config-load host-prerequisites addon-state preset cmd-dashboard cmd-status workflow-journal
   integration-check addon-contract steward reports support-bundle cloud-profile help
   cmd-fleet operation-lock kubernetes-readiness resource-preflight ao-llm
+  host-security
   credential-vault github-auth addon-restore kubeconfig-guard json-utils
   persistent-crio-store aap-readiness storage-capacity system-inventory
   system-info-document maintenance demo-start crc-storage state-service

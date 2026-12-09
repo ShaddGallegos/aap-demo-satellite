@@ -122,9 +122,9 @@ apd_wait_for_project_update() {
   for attempt in $(seq 1 120); do
     response=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
       "${AAP_API}/project_updates/${update_id}/") || {
-        echo "WARNING: Controller was temporarily unavailable while checking Satellite overlay sync ${update_id}." >&2
-        return 75
-      }
+      echo "WARNING: Controller was temporarily unavailable while checking Satellite overlay sync ${update_id}." >&2
+      return 75
+    }
     status=$(jq -er '.status // empty' <<<"$response") || {
       echo "ERROR: Controller returned an invalid status for Satellite overlay sync ${update_id}." >&2
       return 1
@@ -181,13 +181,13 @@ apd_ensure_satellite_overlay_project() {
   encoded_name=$(jq -rn --arg name "$managed_project_name" '$name | @uri') || return 1
   response=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
     "${AAP_API}/projects/?name=${encoded_name}&organization=${org_id}") || {
-      echo "WARNING: Controller was temporarily unavailable while locating the managed Satellite overlay project." >&2
-      return 75
-    }
+    echo "WARNING: Controller was temporarily unavailable while locating the managed Satellite overlay project." >&2
+    return 75
+  }
   project_id=$(jq -er 'if .count == 1 then .results[0].id elif .count == 0 then "" else error("duplicate Satellite overlay projects") end' <<<"$response") || {
-      echo "ERROR: Controller returned an invalid managed Satellite overlay project response." >&2
-      return 1
-    }
+    echo "ERROR: Controller returned an invalid managed Satellite overlay project response." >&2
+    return 1
+  }
   payload=$(jq -cn --arg name "$managed_project_name" --arg repo "$repository" \
     --arg ref "$ref" --argjson organization "$org_id" '{name:$name, organization:$organization, scm_type:"git", scm_url:$repo, scm_branch:$ref, scm_clean:true, scm_update_on_launch:true, scm_delete_on_update:true}') || return 1
 
@@ -210,18 +210,18 @@ apd_ensure_satellite_overlay_project() {
   if [ -z "$project_id" ]; then
     create_response=$(curl -sSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
       -H 'Content-Type: application/json' -d "$payload" "${AAP_API}/projects/") || {
-        echo "WARNING: Controller was temporarily unavailable while creating the managed Satellite overlay project." >&2
-        return 75
-      }
+      echo "WARNING: Controller was temporarily unavailable while creating the managed Satellite overlay project." >&2
+      return 75
+    }
     project_id=$(jq -r '.id // empty' <<<"$create_response" 2>/dev/null || true)
     if [ -z "$project_id" ]; then
       # A competing retained run can win the create race. Re-read the exact
       # owned project once so a repeat invocation converges instead of failing.
       response=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
         "${AAP_API}/projects/?name=${encoded_name}&organization=${org_id}") || {
-          echo "WARNING: Controller was temporarily unavailable while reconciling the managed Satellite overlay project." >&2
-          return 75
-        }
+        echo "WARNING: Controller was temporarily unavailable while reconciling the managed Satellite overlay project." >&2
+        return 75
+      }
       project_id=$(jq -er 'if .count == 1 then .results[0].id elif .count == 0 then "" else error("duplicate Satellite overlay projects") end' <<<"$response") || {
         echo "ERROR: Controller returned an invalid managed Satellite overlay project response." >&2
         return 1
@@ -239,9 +239,9 @@ apd_ensure_satellite_overlay_project() {
   else
     response=$(curl -sSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X PATCH \
       -H 'Content-Type: application/json' -d "$payload" "${AAP_API}/projects/${project_id}/") || {
-        echo "WARNING: Controller was temporarily unavailable while reconciling the managed Satellite overlay project." >&2
-        return 75
-      }
+      echo "WARNING: Controller was temporarily unavailable while reconciling the managed Satellite overlay project." >&2
+      return 75
+    }
     if ! jq -e '.id' >/dev/null <<<"$response"; then
       detail=$(apd_satellite_controller_detail <<<"$response")
       echo "ERROR: Controller rejected the managed Satellite overlay project update." >&2
@@ -253,9 +253,9 @@ apd_ensure_satellite_overlay_project() {
 
   response=$(curl -sSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
     "${AAP_API}/projects/${project_id}/update/") || {
-      echo "WARNING: Controller was temporarily unavailable while starting Satellite overlay sync." >&2
-      return 75
-    }
+    echo "WARNING: Controller was temporarily unavailable while starting Satellite overlay sync." >&2
+    return 75
+  }
   update_id=$(jq -r '.id // empty' <<<"$response" 2>/dev/null || true)
   if [ -z "$update_id" ]; then
     # Controller returns a validation response when an update was launched by

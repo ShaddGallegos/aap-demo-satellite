@@ -392,6 +392,8 @@ original deferred phase remains in the local journal as the historical record.
 We are not turning the older command off, and we are not listing features as deprecated. When a feature
 moves, its own page will say the new way to run it.
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-07T16:47:16Z` — Requested by: user — Change: make the project fully automatic and idempotent — Synopsis: Explained bounded and verified recovery when CRC cannot stop its local VM gracefully for an automatic CPU resize.
@@ -408,3 +410,4 @@ moves, its own page will say the new way to run it.
   Gitea, Lightwell, and ServiceNow and provide one install command — Synopsis: Documented the ordered
   local learning and observability bundle and its explicit safety boundaries.
 - `2026-12-08T17:56:25Z` — Requested by: user — Change: make Satellite Demo staging more idempotent — Synopsis: Documented first-run overlay-project creation, active-sync reuse, and the longer bounded transient staging recovery.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.

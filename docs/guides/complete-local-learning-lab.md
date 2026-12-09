@@ -55,9 +55,12 @@ an external service, data source, approval, or target host is ready.
 For a narrower install, use the feature-specific commands and guides linked
 from the [documentation index](../index.md).
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-08T15:31:57Z` — Requested by: user — Change: add Dashboard guidance for Grafana, PQC, Gitea, Lightwell, and ServiceNow and provide one install command — Synopsis: Added the safe ordered local-lab shell chain, Dashboard destinations, and operational boundaries.
 - `2026-12-09T16:00:17Z` — Requested by: user — Change: make Grafana a standard part of every
   create scenario — Synopsis: Removed the redundant Grafana step because the create workflow
   now reconciles the retained observability node itself.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.

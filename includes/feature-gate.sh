@@ -131,7 +131,10 @@ aap_demo_addon_safety_gate_batch() {
     printf '  %s\n' "${pending_notices[$index]}"
   done
   echo "  These actions are not a substitute for change approval, least-privilege access, or a tested rollback plan."
-  required=$(IFS=,; echo "${pending_names[*]}")
+  required=$(
+    IFS=,
+    echo "${pending_names[*]}"
+  )
 
   if [ "${QUIET:-false}" = true ] || [ ! -t 0 ] || [ ! -r "${AAP_DEMO_SECRET_PROMPT_DEVICE:-/dev/tty}" ]; then
     _err "Explicit operator consent is required for: ${required}"

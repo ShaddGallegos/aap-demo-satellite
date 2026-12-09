@@ -350,6 +350,8 @@ for retention, security, recovery and disabling instructions.
 - [Design decisions](docs/adr/README.md)
 - [Contributing](CONTRIBUTING.md)
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-07T18:35:34Z` — Requested by: user — Change: make `aap-demo create --satellite` create and configure only Red Hat Satellite — Synopsis: Distinguished the focused Satellite-only command from the explicit AAP-plus-Satellite demo profile.
@@ -367,3 +369,4 @@ for retention, security, recovery and disabling instructions.
 - `2026-12-09T16:00:17Z` — Requested by: user — Change: make Grafana a standard part of every
   create scenario — Synopsis: Clarified that each create profile reconciles the retained local
   observability VM before continuing.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
