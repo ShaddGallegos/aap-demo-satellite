@@ -567,7 +567,7 @@ if [ "$FULL_DEMO_GITEA" = true ] && ! {
   exit 1
 fi
 if [ "$FULL_DEMO_GRAFANA" = true ] && ! { [ "$COMMAND" = enable ] && [ "${EXTRA_ARGS[0]:-}" = grafana ]; }; then
-  echo "ERROR: --grafana starts the standalone local Grafana VM" >&2
+  echo "ERROR: --grafana reconciles only the standalone local Grafana VM" >&2
   exit 1
 fi
 if [ "$MAINTENANCE_APPLY" = true ] && [ "$COMMAND" != maintenance ] && [ "$COMMAND" != gpu ]; then
@@ -2124,6 +2124,33 @@ _start_crc_cluster() {
   fi
 }
 
+_aap_demo_enable_grafana_observability() {
+  # Grafana is the retained, local observability foundation for every create
+  # profile. A rerun reconciles the existing VM rather than replacing it.
+  local attempt
+  for attempt in 1 2; do
+    if cmd_enable grafana; then
+      return 0
+    fi
+    if [ "$attempt" -lt 2 ]; then
+      echo "  Grafana did not start (attempt ${attempt}/2); retrying in 5s..." >&2
+      sleep 5
+    fi
+  done
+  _reports_capture_notification "Grafana observability needs attention" \
+    "The required retained local Grafana service could not start after automatic retries. The requested workflow continued so completed components remain available. Review local KVM/libvirt, storage, and the retained Grafana output, then retry: aap-demo enable grafana. No external telemetry source, credentials, or data routing was added automatically." \
+    >/dev/null || echo "WARNING: Could not route the Grafana observability notice to the Local Capture Mailbox" >&2
+  return 75
+}
+
+_aap_demo_require_grafana_observability() {
+  if _aap_demo_enable_grafana_observability; then
+    return 0
+  fi
+  echo "⚠ Grafana observability was deferred after automatic retries; see Project notifications and retry: aap-demo enable grafana" >&2
+  return 0
+}
+
 cmd_create() {
   # Show notice (skip if already shown or quiet mode)
   if [ "$QUIET" != "true" ] && [ "${AAP_DEMO_NOTICE_SHOWN:-}" != "1" ]; then
@@ -2140,6 +2167,9 @@ cmd_create() {
 
   install_ingress_ca_trust
   setup_kubeconfig
+  if [ "${AAP_DEMO_GRAFANA_WORKFLOW_MANAGED:-false}" != true ]; then
+    _aap_demo_require_grafana_observability
+  fi
 }
 
 _full_demo_prepare_satellite_manifest() {
@@ -2198,6 +2228,7 @@ cmd_satellite_only() {
   echo ""
   printf "\033[1maap-demo create --satellite\033[0m - Building and configuring the local Red Hat Satellite lab...\n"
   echo "  This profile does not create or change CRC, AAP, Fleet, Product Demos, or Lightwell."
+  echo "  It also reconciles the retained local Grafana observability service."
   echo ""
 
   vaulted_feature_consents=$(aap_demo_vault_get 'aap_demo.safety.feature_consents' 2>/dev/null || true)
@@ -2215,6 +2246,8 @@ cmd_satellite_only() {
     }
   fi
   export AAP_DEMO_FEATURE_CONSENT
+
+  _aap_demo_require_grafana_observability
 
   # The builder creates/downloads the manifest when needed, provisions the VM,
   # and configures Satellite. QUIET applies only to its nested manifest action;
@@ -2690,8 +2723,9 @@ cmd_full_demo() {
   echo ""
   echo "Workflow:"
   echo "  1. Configure Red Hat Portal, CDN, Automation Hub, and registry credentials"
+  echo "  1a. Reconcile the retained local Grafana observability service"
   if [ "$FULL_DEMO_GITEA" = true ]; then
-    echo "  1a. Start the retained local Gitea service"
+    echo "  1b. Start the retained local Gitea service"
   fi
   echo "  2. Create OpenShift Local cluster"
   echo "  3. Deploy AAP 2.7"
@@ -2872,17 +2906,17 @@ cmd_full_demo() {
   # denominator without retaining command arguments or secrets.
   local fleet_nodes missing_nodes
   fleet_nodes=$(fleet_count 2>/dev/null || echo 0)
-  local -a workflow_plan=(deploy setup-pah credential-keepalive product-demos ollama eda orchestrator)
+  local -a workflow_plan=(grafana deploy setup-pah credential-keepalive product-demos ollama eda orchestrator)
   if [ "${FULL_DEMO_GITEA:-false}" = true ]; then
-    workflow_plan=(gitea "${workflow_plan[@]}")
+    workflow_plan=(grafana gitea "${workflow_plan[@]:1}")
   fi
   case "$cluster_state" in
     running) ;;
     *)
       if aap_demo_service_managed; then
-        workflow_plan=(cluster-start "${workflow_plan[@]}")
+        workflow_plan=(grafana cluster-start "${workflow_plan[@]:1}")
       else
-        workflow_plan=(cluster-create "${workflow_plan[@]}")
+        workflow_plan=(grafana cluster-create "${workflow_plan[@]:1}")
       fi
       ;;
   esac
@@ -2918,7 +2952,7 @@ cmd_full_demo() {
       "${profile}; cluster=${CRC_PRESET:-auto}" "${satellite_resume_prerequisites[@]}") || return 1
     if [ -n "$resume_journal" ] && [ -s "$resume_manifest" ]; then
       resume_from_satellite=true
-      workflow_plan=(satellite wiring)
+      workflow_plan=(grafana satellite wiring)
       [ "${FULL_DEMO_LIGHTWELL:-false}" = true ] && workflow_plan+=(lightwell)
       workflow_plan+=(satellite-demo system-info boot-recovery dashboard)
       echo "✓ Verified completed full-demo phases in ${resume_journal##*/}; cluster is running and the prepared Satellite manifest is present."
@@ -2935,6 +2969,10 @@ cmd_full_demo() {
   local QUIET=true
   export QUIET ADDONS
 
+  workflow_phase_defer_on_rc grafana 75 grafana-deferred \
+    "Grafana observability was deferred after automatic local VM retries. The remaining workflow continued; review Project notifications and local KVM/libvirt or storage, then retry aap-demo enable grafana." \
+    _aap_demo_enable_grafana_observability || return 1
+
   if [ "$resume_from_satellite" = false ]; then
     if [ "${FULL_DEMO_GITEA:-false}" = true ]; then
       workflow_phase gitea cmd_enable gitea || return 1
@@ -2945,7 +2983,7 @@ cmd_full_demo() {
     echo "Resuming the existing managed demo without recreating CRC..."
     workflow_phase cluster-start cmd_start || return 1
   else
-    workflow_phase cluster-create cmd_create || return 1
+    AAP_DEMO_GRAFANA_WORKFLOW_MANAGED=true workflow_phase cluster-create cmd_create || return 1
   fi
   AAP_DEMO_SKIP_STANDARD_AO=true workflow_phase deploy cmd_deploy || return 1
   workflow_phase setup-pah cmd_enable setup-pah || return 1

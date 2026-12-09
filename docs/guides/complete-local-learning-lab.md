@@ -16,15 +16,14 @@ demonstration assets:
 
 ```bash
 aap-demo create --lightwell --sno \
-  && aap-demo enable grafana \
   && aap-demo enable pqc-readiness \
   && SERVICENOW_AI_DEMO_PREPARE=true aap-demo enable servicenow-ai-remediation
 ```
 
 The first command includes AAP, Satellite, local-model Lightspeed, retained
-Gitea, and the Lightwell learning lab. It asks for the scoped feature review
-once before its automatic workflow begins. The remaining commands run only if
-the preceding command succeeds.
+Gitea, the Lightwell learning lab, and the retained local Grafana service. It
+asks for the scoped feature review once before its automatic workflow begins.
+The remaining commands run only if the preceding command succeeds.
 
 ## What this prepares
 
@@ -59,3 +58,6 @@ from the [documentation index](../index.md).
 ## Edit history
 
 - `2026-12-08T15:31:57Z` — Requested by: user — Change: add Dashboard guidance for Grafana, PQC, Gitea, Lightwell, and ServiceNow and provide one install command — Synopsis: Added the safe ordered local-lab shell chain, Dashboard destinations, and operational boundaries.
+- `2026-12-09T16:00:17Z` — Requested by: user — Change: make Grafana a standard part of every
+  create scenario — Synopsis: Removed the redundant Grafana step because the create workflow
+  now reconciles the retained observability node itself.

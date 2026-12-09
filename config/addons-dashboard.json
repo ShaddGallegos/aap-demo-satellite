@@ -14,7 +14,7 @@
    "id": "grafana",
    "name": "Local Grafana VM",
    "category": "Observability",
-   "description": "Install/start an independent Fedora 45 Grafana OSS VM outside CRC. It starts with a local HTTPS landing dashboard but no telemetry data source; disable stops the VM and retains Grafana data.",
+   "description": "Every create profile reconciles this independent Fedora 45 Grafana OSS VM outside CRC. It starts with a local HTTPS landing dashboard but no telemetry data source; disable stops the VM and retains Grafana data.",
    "dependencies": [],
    "availability": "Linux x86_64, KVM/system libvirt required; 2 CPUs, 4 GiB RAM",
    "health": {"type": "configured"}

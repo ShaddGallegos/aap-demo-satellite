@@ -716,16 +716,19 @@ class DashboardUnitTests(unittest.TestCase):
                 "workflow": "full-demo", "status": "succeeded", "started": "2026-12-07T14:00:00Z",
                 "finished": "2026-12-07T14:10:00Z",
                 "phases": [
+                    {"name": "grafana", "status": "deferred"},
                     {"name": "product-demos", "status": "deferred"},
                     {"name": "satellite-demo", "status": "deferred"},
                     {"name": "lightwell", "status": "deferred"},
                 ],
                 "warnings": [
+                    {"type": "grafana-deferred", "message": "private host detail"},
                     {"type": "capacity-deferred", "message": "token=must-not-be-exposed"},
                     {"type": "satellite-demo-deferred", "message": "private controller detail"},
                     {"type": "lightwell-deferred", "message": "private inventory detail"},
                 ],
                 "diagnostics": [
+                    {"phase": "grafana", "severity": "warning", "category": "grafana-deferred"},
                     {"phase": "product-demos", "severity": "warning", "category": "capacity-deferred"},
                     {"phase": "satellite-demo", "severity": "warning", "category": "satellite-demo-deferred"},
                     {"phase": "lightwell", "severity": "warning", "category": "lightwell-deferred"},
@@ -737,15 +740,17 @@ class DashboardUnitTests(unittest.TestCase):
             logs = app.logs_payload()
 
         self.assertEqual([item["phase"] for item in result["deferred_work"]],
-                         ["product-demos", "satellite-demo", "lightwell"])
-        self.assertEqual(result["deferred_work"][2]["action"], "prepare")
-        self.assertTrue(result["deferred_work"][2]["requires_confirmation"])
-        self.assertEqual(result["diagnostics"][0]["category"], "capacity-deferred")
+                         ["grafana", "product-demos", "satellite-demo", "lightwell"])
+        self.assertEqual(result["deferred_work"][0]["action"], "enable")
+        self.assertEqual(result["deferred_work"][3]["action"], "prepare")
+        self.assertTrue(result["deferred_work"][3]["requires_confirmation"])
+        self.assertEqual(result["diagnostics"][0]["category"], "grafana-deferred")
         rendered = json.dumps({"workflow": result, "logs": logs})
+        self.assertIn("Grafana observability is deferred", rendered)
         self.assertIn("Product Demos is deferred", rendered)
         self.assertIn("Satellite Demo is deferred", rendered)
         self.assertIn("Lightwell is deferred", rendered)
-        for private_value in ("must-not-be-exposed", "private controller detail", "private inventory detail"):
+        for private_value in ("private host detail", "must-not-be-exposed", "private controller detail", "private inventory detail"):
             self.assertNotIn(private_value, rendered)
 
     def test_workflow_summary_hides_deferred_work_after_targeted_recovery(self) -> None:

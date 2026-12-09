@@ -344,7 +344,8 @@ does not treat host entitlement certificates as a Cloud Connector identity.
 
 ## Local Grafana observability
 
-The older command can run a retained local Grafana OSS VM outside CRC:
+Every `aap-demo create` profile reconciles the retained local Grafana OSS VM
+outside CRC. Use this command only to retry or reconcile it separately:
 
 ```bash
 aap-demo enable grafana
@@ -388,3 +389,6 @@ is the way to install them. Nothing you already run with the older command is be
   to the ordered complete local learning and observability workflow.
 - `2026-12-08T16:38:49Z` — Requested by: user — Change: make Satellite updates idempotent and notify on upgrade or update failure — Synopsis: Clarified release-gated package maintenance, deferred-update behavior, checkpoint retention, and Local Capture Mailbox triage.
 - `2026-12-08T16:50:16Z` — Requested by: user — Change: resume from a failed Satellite phase without replaying verified completed work — Synopsis: Documented evidence-gated full-demo resume behavior and its conservative fallback.
+- `2026-12-09T16:00:17Z` — Requested by: user — Change: make Grafana a standard part of every
+  create scenario — Synopsis: Clarified automatic idempotent Grafana reconciliation and the
+  separate retry command.

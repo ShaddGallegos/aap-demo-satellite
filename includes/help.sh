@@ -22,7 +22,7 @@ _help_addon_summary() {
       printf '%s\n' "Retained local Gitea VM with host-backed NFS repositories"
       ;;
     grafana)
-      printf '%s\n' "Retained local Grafana OSS VM for optional observability"
+      printf '%s\n' "Retained local Grafana OSS VM; reconciled automatically by every create profile"
       ;;
     mcp-server)
       printf '%s\n' "MCP server for AI assistants (required by ao)"
@@ -213,7 +213,7 @@ Options
                       --satellite, --lightspeed, and --gitea)
   --gitea, --gittea   Install/start a Fedora 45 Gitea VM outside CRC, using host NFS
                       Standalone or with create --full-demo; disable retains data
-  --grafana           Install/start a Fedora 45 Grafana OSS VM outside CRC; disable retains data
+  --grafana           Reconcile only the Fedora 45 Grafana OSS VM outside CRC; every create profile does this automatically
   --sno               With create: use Single Node OpenShift (full control plane +
                       web console); skips the tier prompt, fails if SNO minimums unmet
   --microshift        With create: use MicroShift (minimal edge runtime); skips the
@@ -317,8 +317,8 @@ Notes
   create --ansible --satellite
                       Build the AAP full demo plus Satellite Demo content
   create --lightwell  Adds Satellite, Satellite Demo content, Lightspeed, retained Gitea, and Lightwell
-  Grafana: aap-demo --grafana
-                      Start the retained local Grafana observability VM
+  Grafana: installed and reconciled by every create profile
+                      Retry the retained local Grafana observability VM: aap-demo --grafana
   PQC readiness: aap-demo enable pqc-readiness
                       Prepare read-only PQC discovery and remediation-review assets
   fleet               add, list, remove, destroy
@@ -378,7 +378,7 @@ Examples
     aap-demo create --lightwell --microshift
                                          # Ansible, Satellite, Lightspeed, Gitea, and Lightwell
     aap-demo --gitea                      # Start only the retained local Gitea VM
-    aap-demo --grafana                    # Start only the retained local Grafana VM
+    aap-demo --grafana                    # Retry only the retained local Grafana VM
     Satellite requires Red Hat subscriptions and a Linux KVM/libvirt host.
     Reruns reuse Satellite, but maintenance can stop services and reboot its VM.
     Maintenance uses one managed libvirt checkpoint, retained only on failure.

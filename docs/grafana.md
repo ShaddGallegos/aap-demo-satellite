@@ -10,13 +10,11 @@ resource: https://grafana.com/docs/grafana/latest/
 
 # Local Grafana observability
 
-## Edit history
-
-- `2026-12-07T22:46:35Z` — Requested by: user — Change: add a retained Grafana node and dashboard
-  observability view — Synopsis: Documented the explicit local service lifecycle, bounded dashboard
-  visualization, and zero-reset data cleanup.
-
-Grafana is an optional Fedora 45 VM outside CRC. Start it with either command:
+Grafana is a required retained Fedora 45 VM outside CRC for every `aap-demo
+create` profile, including focused Satellite, full-demo, Lightwell, and the
+base AAP workflow. Each create run reconciles the existing local service before
+it proceeds; it does not replace the retained node. You can explicitly retry it
+with either command:
 
 ```bash
 aap-demo enable grafana
@@ -24,9 +22,12 @@ aap-demo enable grafana
 aap-demo --grafana
 ```
 
-The command creates a local HTTPS service, an encrypted administrator password,
-and a Grafana landing dashboard. The aap-demo Dashboard includes a **Grafana
-observability** panel and a direct, validated link once the service is ready.
+The reconciliation creates a local HTTPS service, an encrypted administrator
+password, and a Grafana landing dashboard. The aap-demo Dashboard includes a
+**Grafana observability** panel and a direct, validated link once the service
+is ready. If the VM cannot start after the bounded automatic retry, the create
+workflow continues and records a warning in the Dashboard and Local Capture
+Mailbox with the safe retry command.
 The panel uses the dashboard's live redacted inventory for its counts; it does
 not claim that Grafana has telemetry simply because the VM is reachable.
 
@@ -62,3 +63,12 @@ Plan for two vCPUs, 4 GiB RAM, and a thin-provisioned 40 GiB host disk. The
 disk estimate is a planning value rather than a guarantee: any approved
 telemetry cache, dashboards, plugins, and database growth need additional
 host capacity.
+
+## Edit history
+
+- `2026-12-07T22:46:35Z` — Requested by: user — Change: add a retained Grafana node and dashboard
+  observability view — Synopsis: Documented the explicit local service lifecycle, bounded dashboard
+  visualization, and zero-reset data cleanup.
+- `2026-12-09T16:00:17Z` — Requested by: user — Change: make Grafana a standard part of every
+  create scenario — Synopsis: Documented automatic idempotent reconciliation, deferred-work
+  visibility, and the safe local retry path.
