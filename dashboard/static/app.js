@@ -25,6 +25,7 @@ const state = {
   mail: {messages: []},
   mailFilter: "all",
   selectedMail: null,
+  aiTriageBusy: false,
   blueprintDraft: null,
   draggingBlueprintAddon: null,
 };
@@ -49,6 +50,18 @@ const elements = {
   observabilitySummaryGrid: document.querySelector("#observability-summary-grid"),
   observabilityTopology: document.querySelector("#observability-topology"),
   observabilityWorkspaceSummary: document.querySelector("#observability-workspace-summary"),
+  aiTriageClear: document.querySelector("#ai-triage-clear"),
+  aiTriageConsent: document.querySelector("#ai-triage-consent"),
+  aiTriageCopy: document.querySelector("#ai-triage-copy"),
+  aiTriageEndpoint: document.querySelector("#ai-triage-endpoint"),
+  aiTriageEndpointField: document.querySelector("#ai-triage-endpoint-field"),
+  aiTriageForm: document.querySelector("#ai-triage-form"),
+  aiTriageModel: document.querySelector("#ai-triage-model"),
+  aiTriagePrompt: document.querySelector("#ai-triage-prompt"),
+  aiTriageProvider: document.querySelector("#ai-triage-provider"),
+  aiTriageResponse: document.querySelector("#ai-triage-response"),
+  aiTriageStatus: document.querySelector("#ai-triage-status"),
+  aiTriageSubmit: document.querySelector("#ai-triage-submit"),
   blueprintBuilder: document.querySelector("#blueprint-builder"),
   openBlueprintBuilder: document.querySelector("#open-blueprint-builder"),
   workflowGrid: document.querySelector("#workflow-grid"),
@@ -2156,6 +2169,96 @@ async function restartDashboard() {
   }
 }
 
+function renderAITriageResponse(result) {
+  const notice = result.input_redacted
+    ? '<p class="ai-triage-redaction">Credential-like text was redacted before the model request.</p>'
+    : "";
+  elements.aiTriageResponse.innerHTML = `
+    <div class="ai-triage-response-heading"><strong>${escapeHtml(result.provider)}</strong><span class="pill disabled">Advisory only · ${escapeHtml(result.model)}</span></div>
+    ${notice}<pre>${escapeHtml(result.response)}</pre>
+    <p class="muted">Review every recommendation before acting. The assistant did not run commands or verify this environment.</p>`;
+  elements.aiTriageCopy.classList.remove("hidden");
+}
+
+function setAITriageBusy(busy, message = "") {
+  state.aiTriageBusy = busy;
+  elements.aiTriageSubmit.disabled = busy;
+  elements.aiTriageClear.disabled = busy;
+  elements.aiTriageProvider.disabled = busy;
+  elements.aiTriageModel.disabled = busy;
+  elements.aiTriageEndpoint.disabled = busy;
+  elements.aiTriageConsent.disabled = busy;
+  elements.aiTriageStatus.className = `pill ${busy ? "degraded" : "disabled"}`;
+  elements.aiTriageStatus.textContent = busy ? "Generating advisory" : "Opt-in required";
+  if (message) {
+    elements.aiTriageResponse.innerHTML = `<p class="empty-state">${escapeHtml(message)}</p>`;
+  }
+}
+
+function updateAITriageProvider() {
+  const custom = elements.aiTriageProvider.value === "local-url";
+  elements.aiTriageEndpointField.hidden = !custom;
+  elements.aiTriageEndpoint.required = custom;
+}
+
+async function submitAITriage(event) {
+  event.preventDefault();
+  if (state.aiTriageBusy) return;
+  const prompt = elements.aiTriagePrompt.value.trim();
+  if (!elements.aiTriageConsent.checked) {
+    showAlert("Explicit opt-in is required before evidence is sent to a local model.");
+    elements.aiTriageConsent.focus();
+    return;
+  }
+  if (!prompt) {
+    showAlert("Paste redacted evidence or a troubleshooting question before requesting triage.");
+    elements.aiTriagePrompt.focus();
+    return;
+  }
+  clearAlert();
+  setAITriageBusy(true, "Sending only the pasted text to the selected local model…");
+  try {
+    const result = await api("/api/ai-triage", {
+      method: "POST",
+      body: JSON.stringify({
+        consent: true,
+        prompt,
+        provider: elements.aiTriageProvider.value,
+        model: elements.aiTriageModel.value.trim(),
+        endpoint: elements.aiTriageEndpoint.value.trim(),
+      }),
+    });
+    renderAITriageResponse(result);
+  } catch (error) {
+    elements.aiTriageResponse.innerHTML = `<p class="empty-state">No suggestion was generated: ${escapeHtml(error.message)}</p>`;
+  } finally {
+    setAITriageBusy(false);
+  }
+}
+
+async function copyAITriageSuggestion() {
+  const response = elements.aiTriageResponse.querySelector("pre")?.textContent || "";
+  if (!response) return;
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable");
+    await navigator.clipboard.writeText(response);
+    showAlert("Copied the advisory suggestion. Review it before running any command.");
+  } catch (_) {
+    showAlert("Clipboard access is unavailable. Copy the advisory directly from the console.");
+  }
+}
+
+function clearAITriageConsole() {
+  if (state.aiTriageBusy) return;
+  elements.aiTriagePrompt.value = "";
+  elements.aiTriageConsent.checked = false;
+  elements.aiTriageResponse.innerHTML = '<p class="empty-state">No model request has been sent. Opt in, paste redacted evidence, and request advisory triage.</p>';
+  elements.aiTriageCopy.classList.add("hidden");
+  elements.aiTriageStatus.className = "pill disabled";
+  elements.aiTriageStatus.textContent = "Opt-in required";
+  elements.aiTriagePrompt.focus();
+}
+
 elements.viewMenu.querySelectorAll("button[data-view]").forEach((button) => {
   button.addEventListener("click", () => selectView(button.dataset.view));
 });
@@ -2232,6 +2335,10 @@ elements.logsRefresh.addEventListener("click", () => refreshLogs(true));
 elements.observabilityRefresh.addEventListener("click", () => refresh(true));
 elements.logsClear.addEventListener("click", clearDashboardLog);
 elements.workflowLogs.addEventListener("click", () => selectView("logs"));
+elements.aiTriageProvider.addEventListener("change", updateAITriageProvider);
+elements.aiTriageForm.addEventListener("submit", submitAITriage);
+elements.aiTriageClear.addEventListener("click", clearAITriageConsole);
+elements.aiTriageCopy.addEventListener("click", copyAITriageSuggestion);
 elements.operationDismiss.addEventListener("click", () => {
   const operation = state.payload?.operation;
   if (operation) {
@@ -2245,4 +2352,5 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 window.addEventListener("focus", refresh);
+updateAITriageProvider();
 initialize();

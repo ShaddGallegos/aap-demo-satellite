@@ -1973,6 +1973,131 @@ button.topology-node.active {
   background: var(--aap-color-surface, #fff);
 }
 
+.ai-triage-panel {
+  margin: 0 var(--aap-space-md, 1.5rem) var(--aap-space-md, 1.5rem);
+  padding: var(--aap-space-md, 1.5rem);
+  border: 1px solid var(--aap-color-border, #c7c7c7);
+  border-top: 3px solid var(--aap-color-link, #0066cc);
+  background: var(--aap-color-surface, #fff);
+}
+
+.ai-triage-synopsis {
+  max-width: 72rem;
+  margin: var(--aap-space-xs, 0.5rem) 0 0;
+  line-height: 1.5;
+}
+
+.ai-triage-warning {
+  margin: var(--aap-space-md, 1.5rem) 0;
+  padding: var(--aap-space-sm, 1rem);
+  border: 1px solid #c9190b;
+  border-left: 4px solid #c9190b;
+  color: #a30000;
+  background: #fce8e6;
+  line-height: 1.5;
+}
+
+.ai-triage-provider {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--aap-space-sm, 1rem);
+}
+
+.ai-triage-provider label,
+.ai-triage-form > label:first-child {
+  display: grid;
+  gap: 6px;
+  color: var(--aap-color-text, #151515);
+  font-weight: 700;
+}
+
+.ai-triage-provider select,
+.ai-triage-provider input,
+.ai-triage-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--aap-color-border, #8a8d90);
+  border-radius: 0;
+  color: var(--aap-color-text, #151515);
+  background: #fff;
+  font: inherit;
+}
+
+.ai-triage-form textarea {
+  resize: vertical;
+  min-height: 10rem;
+  line-height: 1.45;
+}
+
+.ai-triage-provider-note {
+  max-width: 80rem;
+  margin: var(--aap-space-sm, 1rem) 0;
+  line-height: 1.5;
+}
+
+.ai-triage-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: var(--aap-space-sm, 1rem) 0;
+  line-height: 1.45;
+}
+
+.ai-triage-consent input {
+  flex: 0 0 auto;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 2px;
+}
+
+.ai-triage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--aap-space-sm, 1rem);
+}
+
+.ai-triage-response {
+  min-height: 8rem;
+  margin-top: var(--aap-space-md, 1.5rem);
+  padding: var(--aap-space-md, 1.5rem);
+  border: 1px solid var(--aap-color-border, #c7c7c7);
+  background: #f8f8f8;
+}
+
+.ai-triage-response-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--aap-space-sm, 1rem);
+}
+
+.ai-triage-response pre {
+  max-width: 100%;
+  margin: var(--aap-space-sm, 1rem) 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.ai-triage-redaction {
+  margin: var(--aap-space-sm, 1rem) 0;
+  color: #795600;
+  font-weight: 700;
+}
+
+@media (width <= 800px) {
+  .ai-triage-panel {
+    margin: 0 var(--aap-space-sm, 1rem) var(--aap-space-sm, 1rem);
+    padding: var(--aap-space-sm, 1rem);
+  }
+
+  .ai-triage-provider {
+    grid-template-columns: 1fr;
+  }
+}
+
 .feature-guidance {
   margin: 20px 0;
   padding: 16px;

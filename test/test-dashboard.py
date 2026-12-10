@@ -1018,9 +1018,9 @@ class DashboardUnitTests(unittest.TestCase):
     def test_dashboard_capacity_markup_and_rendering(self) -> None:
         markup = (REPO_ROOT / "dashboard/static/index.html").read_text(encoding="utf-8")
         script = (REPO_ROOT / "dashboard/static/app.js").read_text(encoding="utf-8")
-        self.assertIn('<p class="brand-product">AAP Demo</p>', markup)
-        self.assertIn("<h1>Local management console</h1>", markup)
-        self.assertIn("Red Hat Ansible Automation Platform learning environment", markup)
+        self.assertIn('<p class="brand-product">Red Hat OpenDemo</p>', markup)
+        self.assertIn("<h1>Red Hat Community of Practice Console</h1>", markup)
+        self.assertIn("Red Hat CoP Platform learning environment", markup)
         self.assertIn("<h2>Environment Overview</h2>", markup)
         self.assertIn('id="capacity-panel"', markup)
         self.assertIn('role="status"', markup)
@@ -1049,6 +1049,10 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertIn("data-blueprint-import", script)
         self.assertIn('type=\"checkbox\"', script)
         self.assertIn("importedBlueprintDraft", script)
+        self.assertIn('id="ai-triage-form"', markup)
+        self.assertIn("Security warning:", markup)
+        self.assertIn("Red Hat OpenDemo local assistant", markup)
+        self.assertIn('"/api/ai-triage"', script)
 
     def test_host_os_falls_back_for_non_linux_inventory(self) -> None:
         app = dashboard.DashboardApp(REPO_ROOT, 0)
@@ -1105,6 +1109,40 @@ class DashboardUnitTests(unittest.TestCase):
             self.assertEqual(snapshot["output"].splitlines(), ["enable", "lightwell", "--prepare"])
         with self.assertRaisesRegex(ValueError, "explicit acknowledgement"):
             app.start_operation("lightwell", "prepare")
+
+    def test_ai_triage_requires_consent_redacts_input_and_uses_staged_project_model(self) -> None:
+        app = dashboard.DashboardApp(REPO_ROOT, 0)
+        with patch.object(
+            dashboard.subprocess,
+            "run",
+            side_effect=[
+                subprocess.CompletedProcess([], 0, stdout="model details", stderr=""),
+                subprocess.CompletedProcess([], 0, stdout="## Summary\nReview the retained log.", stderr=""),
+            ],
+        ) as command:
+            result = app.ai_triage({
+                "consent": True,
+                "provider": "project",
+                "model": "qwen2.5:3b",
+                "prompt": "failure recorded\npassword=fixture-secret",
+            })
+        self.assertEqual(result["provider"], "Red Hat OpenDemo local assistant")
+        self.assertTrue(result["input_redacted"])
+        self.assertNotIn("fixture-secret", command.call_args_list[1].kwargs["input"])
+        self.assertIn("password=******", command.call_args_list[1].kwargs["input"])
+        self.assertIn("-i", command.call_args_list[1].args[0])
+        with self.assertRaisesRegex(ValueError, "Explicit consent"):
+            app.ai_triage({"prompt": "failure"})
+
+    def test_ai_triage_rejects_remote_or_secret_bearing_model_urls(self) -> None:
+        for endpoint in (
+            "https://models.example.test",
+            "http://192.168.122.10:11434",
+            "http://" + "user" + ":" + "fixture" + "@127.0.0.1:11434",
+            "http://127.0.0.1:11434/other",
+        ):
+            with self.assertRaisesRegex(ValueError, "loopback"):
+                dashboard.DashboardApp._local_model_endpoint(endpoint)
 
 
 @unittest.skipIf(
@@ -1192,6 +1230,19 @@ class DashboardHttpTests(unittest.TestCase):
         self.assertTrue(payload["records"])
         self.assertTrue({"timestamp", "source", "severity", "message"} <= payload["records"][0].keys())
         self.assertEqual(payload["live_refresh_seconds"], 5)
+
+    def test_ai_triage_requires_same_origin_session_and_forwards_only_validated_body(self) -> None:
+        body = {"consent": True, "prompt": "failure recorded", "provider": "project", "model": "qwen2.5:3b", "endpoint": ""}
+        status, _ = self.request("/api/ai-triage", method="POST", body=body)
+        self.assertEqual(status, 403)
+        with patch.object(self.app, "ai_triage", return_value={"response": "advisory"}) as triage:
+            status, payload = self.request(
+                "/api/ai-triage", method="POST", body=body,
+                token=self.app.session_token, origin=self.app.origin,
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(payload, {"response": "advisory"})
+        triage.assert_called_once_with(body)
 
     def test_clear_dashboard_log_requires_same_origin_session(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
