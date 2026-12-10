@@ -1,30 +1,30 @@
 ---
 type: Guide
-title: Enterprise solution delivery control plane
-description: A reference use case for assembling, delivering, and operating customer-specific Red Hat solution bundles with aap-demo.
+title: Enterprise solution-delivery reference model
+description: A non-production reference model for discussing how Red Hat solution bundles could be assembled and observed.
 tags: [aap, satellite, automation, delivery, reference-architecture]
 status: draft
 stale_after: 2027-06-10
 ---
 
-# Enterprise solution delivery control plane
+# Enterprise solution-delivery reference model
 
-This is a reference use case for a central platform team that delivers
+This is a non-production reference model for a central platform team discussing
 customer-specific Red Hat solution bundles. It extends the same controlled
-pattern used by the [Lightwell CI/CD simulation](../addons/lightwell/README.md):
+learning pattern used by the [Lightwell CI/CD simulation](../addons/lightwell/README.md):
 versioned source, repeatable automation, an explicit approval before a change,
 and evidence after the change.
 
-The project is the **delivery control plane**, not a replacement for a
-customer's production change process, identity provider, software
-subscriptions, network design, or support agreement. Each customer engagement
-must use its own approved inventory, credentials, entitlement, network path,
-and change approval.
+The project illustrates a possible **delivery control plane**; it is not one.
+It must never be used to deploy or operate a production customer environment.
+It is not a replacement for a customer's change process, identity provider,
+software subscriptions, network design, support agreement, or supported
+delivery tooling.
 
 ## The use case
 
-A platform engineering team offers a small catalog of repeatable solution
-bundles, for example:
+A platform engineering team can use a small catalog of repeatable solution
+bundles as discussion and demonstration material, for example:
 
 - RHEL foundation with a Satellite lifecycle environment and content view.
 - AAP automation starter with curated collections and execution environments.
@@ -34,11 +34,11 @@ bundles, for example:
 - A Lightwell-style application delivery simulation that demonstrates a
   reviewed pull request, CI evidence, and human promotion.
 
-The team selects a blueprint, validates prerequisites, and prepares the
-bundle. AAP performs only the reviewed jobs against a named customer scope.
-Automation Orchestrator coordinates approvals and status, while Satellite,
-Grafana, and the local notification system supply lifecycle, observability,
-and operational evidence.
+The team selects a blueprint, validates lab prerequisites, and prepares a
+disposable demonstration bundle. AAP runs only reviewed jobs against a named
+lab scope. Automation Orchestrator coordinates approvals and status, while
+Satellite, Grafana, and the local notification system supply lifecycle,
+observability, and learning evidence.
 
 ## Reference architecture
 
@@ -69,14 +69,14 @@ flowchart LR
   ao --> notice
   grafana --> notice
 
-  aap -->|approved job only| target[Customer-approved environment\nRHEL hosts, clusters, or application services]
+  aap -->|approved lab job only| target[Owned disposable lab environment\nRHEL hosts, clusters, or application services]
   satellite -->|entitled content and lifecycle| target
   target -->|redacted health and outcome evidence| grafana
 ```
 
-Arrows into a customer environment are deliberately controlled paths. They do
-not grant access: a customer-owned credential, inventory, connectivity path,
-and change approval remain prerequisites.
+The diagram is a discussion model. It does not grant access or authorize a
+customer deployment. Any real delivery requires separate supported tooling,
+customer-owned credentials, inventories, connectivity, and change approval.
 
 ## Delivery lifecycle
 
@@ -88,7 +88,7 @@ flowchart TD
   plan --> approval{Named approver accepts\nthis customer, scope, and change?}
   approval -- No --> revise[Revise, defer, or stop]
   revise --> plan
-  approval -- Yes --> deliver[5. Deliver\nAAP runs the reviewed template]
+  approval -- Yes --> deliver[5. Demonstrate\nAAP runs the reviewed lab template]
   deliver --> observe[6. Observe\nSatellite lifecycle, Grafana, logs, and notifications]
   observe --> accept{Acceptance evidence\nmeets the bundle criteria?}
   accept -- No --> triage[Triage with redacted evidence\nand a proposed bounded fix]
@@ -98,14 +98,14 @@ flowchart TD
 
 ## What a team does
 
-1. Start with the local platform and its observability foundation:
+1. Start with the local, disposable platform and its observability foundation:
 
    ```bash
    aap-demo create --lightwell --sno
    ```
 
-   This establishes a lab control plane. It does not create customer systems
-   or establish customer connectivity.
+   This establishes a learning lab. It does not create customer systems,
+   establish customer connectivity, or authorize a production deployment.
 
 2. Create or import a reviewable environment blueprint. Record the product
    bundle, owner, target platform, network boundary, identity reference,
@@ -115,20 +115,20 @@ flowchart TD
    select curated collections and execution environments through Private
    Automation Hub; pin the version used by the delivery template.
 
-4. In Satellite, use the customer's approved entitlement, content view,
-   lifecycle environment, activation key, and registered systems. In AAP,
-   attach a least-privilege, customer-scoped credential from the encrypted
-   Vault and a scoped inventory. Never reuse a lab credential for a customer.
+4. In Satellite, use only lab-owned or otherwise authorized demonstration
+   content, lifecycle data, and disposable managed systems. In AAP, attach a
+   least-privilege lab credential from the encrypted Vault and a scoped lab
+   inventory. Never reuse a lab credential for a customer.
 
 5. Use an AAP survey for non-secret deployment options such as the chosen
-   bundle version, maintenance window reference, and named target group. Keep
+   bundle version, exercise window reference, and named target group. Keep
    secret inputs in credentials, not surveys. Let Automation Orchestrator hold
-   the named approval between planning and the changing job.
+   the named approval between planning and the changing lab job.
 
 6. After the run, review AAP job evidence, Satellite content or host state,
    Grafana health signals, and Dashboard notifications. Route a failure to a
-   redacted notification with a suggested bounded next action; do not copy
-   credentials, private keys, or customer URLs into the report.
+   redacted learning notification with a suggested bounded next action; do not
+   copy credentials, private keys, or customer URLs into the report.
 
 ## Bundle contract
 
@@ -146,22 +146,22 @@ Every offered bundle should publish this small contract before anyone runs it.
 
 ## Guardrails
 
-- This repository must not silently create customer cloud resources, external
-  accounts, DNS records, subscriptions, or remote remediations.
-- Customer secrets stay in the encrypted local Ansible Vault at
+- This repository must not create production customer cloud resources,
+  external accounts, DNS records, subscriptions, remote remediations, or
+  production schedules.
+- Lab secrets stay in the encrypted local Ansible Vault at
   `~/.ansible/conf/env.yml`; the dashboard, blueprints, logs, and notifications
   show only redacted references and outcomes.
-- AAP and AO approvals are not interchangeable with a customer's formal
-  change-management authority. Integrate that authority explicitly for a live
-  engagement.
+- AAP and AO approvals are learning boundaries, not a customer's formal
+  change-management authority.
 - AI and MCP output is advisory. A reviewed, source-controlled playbook and a
   human approval are still required before a changing job.
-- Treat the local lab as a repeatable reference environment. Promote only
-  tested, supportable product configurations into a customer delivery.
+- Treat the local lab as a repeatable reference environment. Use separately
+  supported tools and customer processes for any real delivery.
 
 ## Dashboard walkthrough
 
-Open **How To → Enterprise solution delivery control plane**. The workbook
+Open **How To → Enterprise solution-delivery reference**. The workbook
 mirrors this guide with the prepare, approve, deliver, observe, and stop
 sequence. It provides no one-click customer deployment; native AAP, AO,
 Satellite, and customer controls remain the deliberate execution points.
@@ -171,3 +171,4 @@ Satellite, and customer controls remain the deliberate execution points.
 ## Edit history
 
 - `2026-12-10T14:20:15Z` — Requested by: user — Change: create a use case with documentation diagrams similar to the Lightwell setup for centralized enterprise software delivery — Synopsis: Added the customer-scoped enterprise solution-delivery reference architecture, lifecycle diagrams, operating workflow, bundle contract, and guardrails.
+- `2026-12-10T14:44:11Z` — Requested by: user — Change: define Community of Practice scenarios and state that the project is not for production deployment — Synopsis: Reframed this architecture as a disposable-lab reference model and removed any implication of production customer delivery.
