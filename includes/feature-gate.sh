@@ -26,11 +26,17 @@ _aap_demo_feature_consent_list_has() {
 # only the exact feature IDs that were saved through this gate; environment
 # values remain one-run overrides and are deliberately never written back.
 aap_demo_feature_consent_restore() {
-  local saved item
+  local saved item rc
   [ "${_AAP_DEMO_FEATURE_CONSENT_RESTORED:-false}" = true ] && return 0
   _AAP_DEMO_FEATURE_CONSENT_RESTORED=true
   declare -F aap_demo_vault_get >/dev/null 2>&1 || return 0
-  saved=$(aap_demo_vault_get 'aap_demo.safety.feature_consents' 2>/dev/null || true)
+  if saved=$(aap_demo_vault_get 'aap_demo.safety.feature_consents' 2>/dev/null); then
+    :
+  else
+    rc=$?
+    [ "$rc" -eq 1 ] || return "$rc"
+    saved=""
+  fi
   [ -n "$saved" ] || return 0
   IFS=',' read -r -a _aap_demo_saved_feature_consents <<<"$saved"
   for item in "${_aap_demo_saved_feature_consents[@]}"; do
@@ -46,13 +52,19 @@ aap_demo_feature_consent_restore() {
 }
 
 aap_demo_feature_consent_remember() {
-  local saved item feature changed=false
+  local saved item feature changed=false rc
   if ! declare -F aap_demo_vault_get >/dev/null 2>&1 \
     || ! declare -F aap_demo_vault_set >/dev/null 2>&1; then
     _err "Encrypted Vault helpers are required to retain an approved feature consent"
     return 1
   fi
-  saved=$(aap_demo_vault_get 'aap_demo.safety.feature_consents' 2>/dev/null || true)
+  if saved=$(aap_demo_vault_get 'aap_demo.safety.feature_consents' 2>/dev/null); then
+    :
+  else
+    rc=$?
+    [ "$rc" -eq 1 ] || return "$rc"
+    saved=""
+  fi
   if [ -n "$saved" ]; then
     IFS=',' read -r -a _aap_demo_saved_feature_consents <<<"$saved"
     for item in "${_aap_demo_saved_feature_consents[@]}"; do

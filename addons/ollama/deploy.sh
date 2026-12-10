@@ -22,6 +22,25 @@ OLLAMA_GPU="${OLLAMA_GPU:-auto}"
 _ollama_storage_size_explicit="${OLLAMA_STORAGE_SIZE+yes}"
 OLLAMA_STORAGE_SIZE="${OLLAMA_STORAGE_SIZE:-10Gi}"
 
+# shellcheck source=../../includes/credential-vault.sh
+source "${SCRIPT_DIR}/../../includes/credential-vault.sh"
+
+# Restore the one-time installation choice before considering an interactive
+# addon prompt.  An explicit environment value remains a one-run override.
+if [ -z "$_ollama_storage_size_explicit" ]; then
+  if _ollama_saved_storage_size=$(aap_demo_install_setting_get ollama_storage_size 2>/dev/null); then
+    :
+  else
+    _ollama_setting_rc=$?
+    [ "$_ollama_setting_rc" -eq 1 ] || {
+      echo "ERROR: Could not read the encrypted Ollama storage preference." >&2
+      exit "$_ollama_setting_rc"
+    }
+    _ollama_saved_storage_size=""
+  fi
+  [ -z "$_ollama_saved_storage_size" ] || OLLAMA_STORAGE_SIZE="$_ollama_saved_storage_size"
+fi
+
 # shellcheck source=../../includes/infra-crc.sh
 source "${SCRIPT_DIR}/../../includes/infra-crc.sh" 2>/dev/null || true
 
@@ -167,6 +186,10 @@ fi
 if ! OLLAMA_STORAGE_SIZE="$(_ollama_normalize_storage_size "$OLLAMA_STORAGE_SIZE")"; then
   exit 1
 fi
+aap_demo_install_setting_set ollama_storage_size "$OLLAMA_STORAGE_SIZE" || {
+  echo "ERROR: Could not save Ollama storage size in the encrypted Ansible Vault." >&2
+  exit 1
+}
 echo "  PVC size:     ${OLLAMA_STORAGE_SIZE}"
 
 # Detect cluster apps domain from existing AAP route, fall back to nip.io default

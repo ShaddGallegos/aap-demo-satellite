@@ -71,3 +71,23 @@ def test_full_demo_collects_safety_review_before_credential_prompts() -> None:
     assert full_demo.index("_full_demo_collect_feature_consents || return 1") < full_demo.index(
         "if ! cmd_fleet auth status; then"
     )
+
+
+def test_full_demo_collects_install_preferences_before_credential_prompts() -> None:
+    script = (ROOT / "aap-demo.sh").read_text(encoding="utf-8")
+    full_demo = script[
+        script.index("cmd_full_demo() {") : script.index("cmd_credentials() {", script.index("cmd_full_demo() {"))
+    ]
+
+    assert full_demo.index("_full_demo_collect_install_preferences \"$cluster_state\" || return 1") < full_demo.index(
+        "if ! cmd_fleet auth status; then"
+    )
+
+
+def test_automatic_capacity_recovery_never_waits_for_crc_confirmation() -> None:
+    script = (ROOT / "aap-demo.sh").read_text(encoding="utf-8")
+    recovery = script[
+        script.index("_aap_demo_stop_crc_for_resize() {") : script.index("_full_demo_auto_scale_apd_cpu() {")
+    ]
+
+    assert 'crc stop --force' in recovery

@@ -37,12 +37,19 @@ entry is not an error until its feature is enabled.
 | Automation Orchestrator | `aap_demo.ao.initial_admin_password` |
 | Optional GitHub integration | `aap_demo.github.token` |
 | Safety acknowledgement metadata | `aap_demo.safety.feature_consents` (non-secret, saved only after an interactive scoped acknowledgement and reused by profile or standalone retries) |
+| One-time installer choices | `aap_demo.install.crc_cpus`, `aap_demo.install.crc_memory_mb`, `aap_demo.install.crc_disk`, `aap_demo.install.crc_pv_size`, `aap_demo.install.temp_swap_enabled`, `aap_demo.install.temp_swap_size_gb`, `aap_demo.install.ollama_storage_size` |
 | Future cloud adapters | Reserved `aap_demo.cloud.<provider>.*` namespace; no cloud secret is collected by the current planning command |
 
 `aap_demo.cluster.*`, `aap_demo.project.name`, and
 `aap_demo.safety.feature_consents` are retained metadata, not credentials. The
 Vault may also contain entries belonging to another tool; the cleanup workflow
 removes only `aap-demo`-managed keys.
+
+The `aap_demo.install.*` values are validated resource or storage preferences,
+not secrets. They are retained in the same encrypted file so a full-profile
+retry can reuse one-time choices without stopping behind a later add-on prompt.
+Use the owning interactive command and its documented environment override to
+change a preference; do not decrypt or hand-edit the Vault.
 
 ## Safe setup and review
 
@@ -122,3 +129,5 @@ identity fail closed; they do not qualify a customer integration.
   observability view — Synopsis: Documented the Grafana administrator password's encrypted Vault ownership.
 <!-- markdownlint-disable-next-line MD013 -->
 - `2026-12-10T14:10:28Z` — Requested by: user — Change: make install prompts one-time and reuse their stored values — Synopsis: Documented the encrypted Vault ownership and reuse boundary for scoped safety acknowledgement metadata.
+<!-- markdownlint-disable-next-line MD013 -->
+- `2026-12-10T14:22:48Z` — Requested by: user — Change: collect prompts at the beginning of installation and retain their values — Synopsis: Documented the encrypted Vault namespace for validated one-time installer choices.

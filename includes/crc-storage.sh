@@ -58,9 +58,23 @@ aap_demo_config_value() {
 }
 
 aap_demo_resolve_crc_storage() {
-  local saved_disk saved_pv default_disk default_pv
-  saved_disk="$(aap_demo_config_value CRC_DISK)"
-  saved_pv="$(aap_demo_config_value CRC_PV_SIZE)"
+  local saved_disk saved_pv default_disk default_pv rc
+  if saved_disk="$(aap_demo_install_setting_get crc_disk 2>/dev/null)"; then
+    :
+  else
+    rc=$?
+    [ "$rc" -eq 1 ] || return "$rc"
+    saved_disk=""
+  fi
+  if saved_pv="$(aap_demo_install_setting_get crc_pv_size 2>/dev/null)"; then
+    :
+  else
+    rc=$?
+    [ "$rc" -eq 1 ] || return "$rc"
+    saved_pv=""
+  fi
+  [ -n "$saved_disk" ] || saved_disk="$(aap_demo_config_value CRC_DISK)"
+  [ -n "$saved_pv" ] || saved_pv="$(aap_demo_config_value CRC_PV_SIZE)"
   [[ "$saved_disk" =~ ^[0-9]+$ ]] || saved_disk=""
   [[ "$saved_pv" =~ ^[0-9]+$ ]] || saved_pv=""
   default_disk="$(aap_demo_crc_disk_default)"
@@ -132,7 +146,18 @@ aap_demo_save_config_value() {
 aap_demo_save_crc_storage() {
   aap_demo_save_config_value CRC_DISK "$CRC_DISK"
   aap_demo_save_config_value CRC_PV_SIZE "$CRC_PV_SIZE"
+  aap_demo_install_setting_set crc_disk "$CRC_DISK" || return 1
+  aap_demo_install_setting_set crc_pv_size "$CRC_PV_SIZE" || return 1
   export CRC_DISK CRC_PV_SIZE
+}
+
+aap_demo_save_crc_resources() {
+  aap_demo_save_crc_storage || return 1
+  aap_demo_install_setting_set crc_cpus "$CRC_CPUS" || return 1
+  aap_demo_install_setting_set crc_memory_mb "$CRC_MEMORY" || return 1
+  aap_demo_save_config_value CRC_CPUS "$CRC_CPUS"
+  aap_demo_save_config_value CRC_MEMORY "$CRC_MEMORY"
+  export CRC_CPUS CRC_MEMORY
 }
 
 aap_demo_print_crc_storage() {

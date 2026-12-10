@@ -69,6 +69,9 @@ The [project home page](../README.md) is the short start. These pages are the re
   learning scenarios.
 - [Lightwell CI/CD simulation](../addons/lightwell/README.md) -
   Prepared-service integration, human approvals, and dashboard links.
+- [Enterprise solution delivery control plane](enterprise-solution-delivery.md) -
+  Reference architecture for assembling, approving, delivering, and operating
+  customer-scoped Red Hat solution bundles.
 - [Local Gitea VM](../addons/gitea/README.md) -
   Fedora 45 outside CRC, host-backed NFS, trusted Git access and dashboard controls.
 - [Local Grafana observability](grafana.md) - Retained Fedora 45 Grafana OSS VM,
@@ -112,3 +115,4 @@ The [project home page](../README.md) is the short start. These pages are the re
   Gitea, Lightwell, and ServiceNow and provide one install command — Synopsis: Indexed the complete
   local learning and observability lab guide.
 - `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Wrapped the index entry and preserved the complete audit trail without weakening content linting.
+- `2026-12-10T14:20:15Z` — Requested by: user — Change: create a use case with documentation diagrams similar to the Lightwell setup for centralized enterprise software delivery — Synopsis: Indexed the enterprise solution-delivery reference guide.

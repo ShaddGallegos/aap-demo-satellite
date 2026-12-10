@@ -2284,8 +2284,10 @@ _aap_demo_crc_vm_stopped() {
 
 # CRC can report a graceful-stop failure while its libvirt guest remains on.
 # A CPU resize is not valid until that guest is down. Bound the graceful path,
-# then use the driver-supported forced power-off only for this recovery and
-# verify the result before changing any CRC configuration.
+# then use the CRC-supported non-interactive forced stop only for this
+# already-approved recovery and verify the result before changing any CRC
+# configuration.  `crc stop` can otherwise ask a late confirmation question
+# after the full installer has entered quiet mode.
 _aap_demo_stop_crc_for_resize() {
   local timeout_seconds="${AAP_DEMO_CRC_STOP_TIMEOUT:-180}" rc attempt
   if ! [[ "$timeout_seconds" =~ ^[1-9][0-9]*$ ]] \
@@ -2298,7 +2300,7 @@ _aap_demo_stop_crc_for_resize() {
     return 1
   }
 
-  timeout "${timeout_seconds}s" crc stop
+  timeout "${timeout_seconds}s" crc stop --force
   rc=$?
   if _aap_demo_crc_vm_stopped; then
     return 0
@@ -2703,6 +2705,98 @@ _full_demo_collect_feature_consents() {
   export AAP_DEMO_FEATURE_CONSENT
 }
 
+_full_demo_collect_install_preferences() {
+  local cluster_state="$1" saved_cpus saved_memory default_cpus default_memory_mb
+  local input_cpus input_memory_gb saved_ollama input_ollama preference_rc
+
+  # A retained or running cluster cannot be resized safely by this workflow.
+  # For a new cluster, collect every remaining resource decision before any
+  # deployment phase switches the workflow to QUIET=true.
+  if [ "$cluster_state" != running ]; then
+    if saved_cpus="$(aap_demo_install_setting_get crc_cpus 2>/dev/null)"; then
+      :
+    else
+      preference_rc=$?
+      [ "$preference_rc" -eq 1 ] || return "$preference_rc"
+      saved_cpus="$(aap_demo_config_value CRC_CPUS)"
+    fi
+    if saved_memory="$(aap_demo_install_setting_get crc_memory_mb 2>/dev/null)"; then
+      :
+    else
+      preference_rc=$?
+      [ "$preference_rc" -eq 1 ] || return "$preference_rc"
+      saved_memory="$(aap_demo_config_value CRC_MEMORY)"
+    fi
+    [[ "$saved_cpus" =~ ^[1-9][0-9]*$ ]] || saved_cpus=""
+    [[ "$saved_memory" =~ ^[1-9][0-9]*$ ]] || saved_memory=""
+    if [ -z "${CRC_CPUS:-}" ] && [ -n "$saved_cpus" ]; then
+      CRC_CPUS="$saved_cpus"
+    fi
+    if [ -z "${CRC_MEMORY:-}" ] && [ -n "$saved_memory" ]; then
+      CRC_MEMORY="$saved_memory"
+    fi
+    default_cpus="${CRC_CPUS:-${saved_cpus:-8}}"
+    default_memory_mb="${CRC_MEMORY:-${saved_memory:-32768}}"
+    aap_demo_resolve_crc_storage || return 1
+
+    if ! { [[ "${CRC_CPUS:-}" =~ ^[1-9][0-9]*$ ]] \
+      && [[ "${CRC_MEMORY:-}" =~ ^[1-9][0-9]*$ ]] \
+      && [[ "${CRC_DISK:-}" =~ ^[1-9][0-9]*$ ]] \
+      && [[ "${CRC_PV_SIZE:-}" =~ ^[1-9][0-9]*$ ]]; }; then
+      if [ "${QUIET:-false}" = true ] || ! aap_demo_resource_prompt_enabled; then
+        echo "ERROR: New full-demo installation needs resource choices. Run once in a terminal or set CRC_CPUS, CRC_MEMORY, CRC_DISK, and CRC_PV_SIZE." >&2
+        return 1
+      fi
+      echo ""
+      echo "One-time install preferences (saved in the encrypted Ansible Vault):"
+      printf '  CPUs [%s]: ' "$default_cpus"
+      IFS= read -r input_cpus <"${AAP_DEMO_SECRET_PROMPT_DEVICE:-/dev/tty}" || return 1
+      input_cpus="${input_cpus:-$default_cpus}"
+      printf '  Memory in GB [%s]: ' "$((default_memory_mb / 1024))"
+      IFS= read -r input_memory_gb <"${AAP_DEMO_SECRET_PROMPT_DEVICE:-/dev/tty}" || return 1
+      input_memory_gb="${input_memory_gb:-$((default_memory_mb / 1024))}"
+      if ! [[ "$input_cpus" =~ ^[1-9][0-9]*$ ]] || ! [[ "$input_memory_gb" =~ ^[1-9][0-9]*$ ]]; then
+        echo "ERROR: CPUs and memory must be positive whole numbers." >&2
+        return 1
+      fi
+      CRC_CPUS="$input_cpus"
+      CRC_MEMORY=$((input_memory_gb * 1024))
+      aap_demo_prompt_crc_storage || return 1
+    fi
+    aap_demo_validate_crc_storage "$CRC_DISK" "$CRC_PV_SIZE" || return 1
+    aap_demo_save_crc_resources || return 1
+
+    if [ "$(uname -s)" = Linux ]; then
+      # shellcheck source=includes/temp-swap.sh
+      source "${SCRIPT_DIR}/includes/temp-swap.sh"
+      aap_demo_prompt_temp_swap || return 1
+    fi
+  fi
+
+  # Ollama normally runs later in the quiet workflow. Choose its PVC size now
+  # and let the add-on validate the Kubernetes quantity again before applying.
+  if saved_ollama="$(aap_demo_install_setting_get ollama_storage_size 2>/dev/null)"; then
+    :
+  else
+    preference_rc=$?
+    [ "$preference_rc" -eq 1 ] || return "$preference_rc"
+    saved_ollama=""
+  fi
+  if [ -z "${OLLAMA_STORAGE_SIZE:-}" ] && [ -z "$saved_ollama" ]; then
+    if [ "${QUIET:-false}" = true ] || ! aap_demo_resource_prompt_enabled; then
+      echo "ERROR: Full-demo needs OLLAMA_STORAGE_SIZE for the local model PVC. Run once in a terminal or set OLLAMA_STORAGE_SIZE." >&2
+      return 1
+    fi
+    printf '  Ollama PVC size [10Gi]: '
+    IFS= read -r input_ollama <"${AAP_DEMO_SECRET_PROMPT_DEVICE:-/dev/tty}" || return 1
+    OLLAMA_STORAGE_SIZE="${input_ollama:-10Gi}"
+    aap_demo_install_setting_set ollama_storage_size "$OLLAMA_STORAGE_SIZE" || return 1
+  elif [ -z "${OLLAMA_STORAGE_SIZE:-}" ]; then
+    OLLAMA_STORAGE_SIZE="$saved_ollama"
+  fi
+  export CRC_CPUS CRC_MEMORY CRC_DISK CRC_PV_SIZE OLLAMA_STORAGE_SIZE
+}
+
 cmd_full_demo() {
   local caller_quiet="${QUIET:-false}" profile='aap-demo create --ansible'
   local ADDONS="mcp-server,setup-pah,product-demos,ollama,eda,ao,fleet"
@@ -2763,6 +2857,7 @@ cmd_full_demo() {
   echo ""
 
   _full_demo_collect_feature_consents || return 1
+  _full_demo_collect_install_preferences "$cluster_state" || return 1
 
   if ! cmd_fleet auth status; then
     echo ""

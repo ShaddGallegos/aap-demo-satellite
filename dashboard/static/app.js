@@ -800,6 +800,14 @@ const workbooks = [
     lookFor: ["Verified TLS endpoints and a repository-scoped, unprivileged runner.", "A human approval boundary before a production-like promotion."],
   },
   {
+    id: "enterprise-delivery", title: "4a. Enterprise solution delivery control plane",
+    synopsis: "Use the lab as a governed control plane for customer-scoped Red Hat solution bundles: assemble, approve, deliver, observe, and improve.",
+    diagram: "Customer request → reviewed delivery blueprint → named approval\nOwned Gitea + Private Automation Hub → AAP template / execution environment\nSatellite ↔ AAP → approved customer-scoped target\nAutomation Orchestrator → approval and workflow evidence\nTarget + AAP + Satellite → Grafana and Local Capture Mailbox → acceptance review",
+    caveats: ["This is a reference architecture, not a one-click customer deployment or a replacement for customer change management.", "Customer inventories, entitlement, network paths, credentials, and approvals remain separate, customer-scoped prerequisites."],
+    steps: ["Open Platform Plans and create or import a reviewable blueprint for one owned solution bundle.", "Record the customer scope, owner, supported target, identity reference, maintenance window, rollback owner, and acceptance evidence; never add secrets to the blueprint.", "Keep the template, playbook, collection version, and execution environment in the owned Gitea and Private Automation Hub supply path.", "In Satellite and AAP, select only the customer-approved lifecycle environment, inventory, and least-privilege credential.", "Use the native AAP survey for non-secret options and Automation Orchestrator for a named approval before the changing job.", "Review redacted AAP results, Satellite state, Grafana evidence, and Local Capture Mailbox notifications before accepting the delivery."],
+    lookFor: ["A traceable link from blueprint to source version, AAP template, approval, job result, and acceptance evidence.", "No secrets in plans, surveys, logs, dashboard cards, or notifications; Vault-backed credentials remain local."],
+  },
+  {
     id: "event-driven", title: "5. Event-Driven Ansible and AI-assisted remediation",
     synopsis: "Learn the pattern: observe an event, enrich it, request approval, automate a bounded remediation, and report the result.",
     diagram: "Operator-supplied event source ⇢ EDA rulebook activation → rulebook match\nRulebook match → approved AAP job template → explicit non-production target\nLocal model / MCP ⇢ advisory only → reviewed source control\nAAP → event, job, approval, and result audit trail",
@@ -891,6 +899,16 @@ const workbookGuidance = {
     blocked: "If the repository, runner, or application host differs from the expected owned lab resource, stop. Use the read-only integration check and correct the prepared service rather than reviewing an unexpected PR.",
     stop: "Reject or leave an unreviewed PR open; do not merge it to continue the exercise.",
     next: {view: "demos", label: "Open demo controls"},
+  },
+  "enterprise-delivery": {
+    goal: "Deliver one customer-scoped solution bundle through a repeatable, evidence-led control plane.",
+    time: "Plan time varies; schedule the changing job in the approved maintenance window",
+    scope: "Blueprint and evidence review are local; a changing job and approval remain deliberate native AAP and AO actions.",
+    ready: "The bundle has an owner, supported target, approved entitlement and network path, a scoped inventory, a least-privilege Vault-backed credential, and a rollback owner.",
+    checkpoints: ["The blueprint identifies a source version, customer boundary, approval, rollback, and acceptance evidence.", "The AAP template uses only the selected inventory and approved credential.", "Grafana, Satellite where applicable, and the Local Capture Mailbox contain redacted delivery evidence."],
+    blocked: "If entitlement, connectivity, ownership, rollback, or approval is unclear, stop. Do not broaden a credential, substitute a target, or create external customer resources to continue the exercise.",
+    stop: "Stop after any failed acceptance check and triage with redacted evidence; create a new reviewed plan before retrying a changing action.",
+    next: {view: "platform-plans", label: "Open Platform Plans"},
   },
   "event-driven": {
     goal: "Trace one harmless, approved event to a defined non-production action and its audit trail.",
