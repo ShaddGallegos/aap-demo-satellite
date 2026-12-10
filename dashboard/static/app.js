@@ -100,6 +100,7 @@ const elements = {
   logsSourceFilter: document.querySelector("#logs-source-filter"),
   logsSort: document.querySelector("#logs-sort"),
   logsSummary: document.querySelector("#logs-summary"),
+  notificationLogs: document.querySelector("#notification-logs"),
   mailContent: document.querySelector("#mail-content"),
   mailActions: document.querySelector("#mail-actions"),
   mailFilter: document.querySelector("#mail-filter"),
@@ -221,6 +222,15 @@ function openNotifications(filter = "all") {
   elements.mailFilter?.querySelector("button[aria-pressed='true']")?.focus();
 }
 
+function openNotificationLogs() {
+  selectView("mail");
+  renderLogs(state.logs);
+  window.requestAnimationFrame(() => {
+    elements.notificationLogs?.scrollIntoView({behavior: "smooth", block: "start"});
+    elements.notificationLogs?.focus({preventScroll: true});
+  });
+}
+
 function observabilityNotificationCard(label, value, tone, filter, description) {
   return `<button class="summary-card observability-notification-card ${escapeHtml(tone)}" type="button"
     data-observability-notifications="${escapeHtml(filter)}" aria-label="${escapeHtml(description || `Open ${notificationFilterLabel(filter).toLowerCase()}`)}">
@@ -269,7 +279,7 @@ const roleFocus = {
   operator: {
     title: "Operator workspace",
     message: "Review current workflow state, deferred work, and redacted diagnostics before taking an explicitly approved action.",
-    actions: [["logs", "Review diagnostics"], ["access", "Open service catalog"], ["mail", "Review notifications"]],
+    actions: [["mail-logs", "Review diagnostics"], ["access", "Open service catalog"], ["mail", "Review notifications"]],
   },
   learner: {
     title: "Learning workspace",
@@ -279,7 +289,7 @@ const roleFocus = {
   observer: {
     title: "Observability workspace",
     message: "Compare the live local inventory with normalized event evidence. Grafana is linked when installed, but no telemetry source is assumed.",
-    actions: [["observability", "Open observability"], ["logs", "Review events"], ["overview", "View environment summary"]],
+    actions: [["observability", "Open observability"], ["mail-logs", "Review events"], ["overview", "View environment summary"]],
   },
 };
 
@@ -291,7 +301,10 @@ function renderRoleFocus() {
     `<button class="button secondary" type="button" data-role-view="${escapeHtml(view)}">${escapeHtml(label)}</button>`,
   ).join("");
   elements.roleFocusActions.querySelectorAll("button[data-role-view]").forEach((button) => {
-    button.addEventListener("click", () => selectView(button.dataset.roleView));
+    button.addEventListener("click", () => {
+      if (button.dataset.roleView === "mail-logs") openNotificationLogs();
+      else selectView(button.dataset.roleView);
+    });
   });
   document.querySelectorAll("button[data-role]").forEach((button) => {
     const active = button.dataset.role === state.activeRole;
@@ -311,8 +324,7 @@ function selectService(serviceId) {
 function openServiceLogs(service) {
   state.logSource = service.source;
   state.logSeverity = "all";
-  selectView("logs");
-  renderLogs(state.logs);
+  openNotificationLogs();
 }
 
 function servicePillClass(service) {
@@ -527,12 +539,19 @@ function renderBlueprints(blueprints) {
     "Select a saved blueprint to validate it and deploy its local foundation and chosen add-ons. Deployment requires a separate confirmation and uses only already-configured Vault references.";
 }
 
+function securityComponentVersion(value, fallback = "Version unavailable") {
+  const version = String(value || "").trim();
+  return version ? `Version ${version.replace(/^v(?=\d)/, "")}` : fallback;
+}
+
 function securityComponentCoverage(payload, status) {
   const inventory = payload?.inventory || {};
   const addons = Array.isArray(payload?.addons) ? payload.addons.filter((addon) => addon.enabled) : [];
+  const openDemoVersion = String(inventory.tool?.version || "").match(/\d+(?:\.\d+)+/)?.[0] || "";
   return [
     {
-      name: `Ansible Automation Platform ${status.version || ""}`.trim(),
+      name: "Ansible Automation Platform",
+      version: securityComponentVersion(status.version),
       category: "Platform",
       state: ["clear", "review"].includes(status.state) ? status.state : "not_checked",
       detail: ["clear", "review"].includes(status.state)
@@ -540,6 +559,9 @@ function securityComponentCoverage(payload, status) {
     },
     {
       name: "OpenShift local cluster",
+      version: securityComponentVersion(
+        inventory.cluster?.vm?.openshift_version || inventory.cluster?.kubernetes_version,
+      ),
       category: "Platform",
       state: inventory.cluster?.state === "running" ? "native_review" : "unavailable",
       detail: inventory.cluster?.state === "running"
@@ -547,6 +569,12 @@ function securityComponentCoverage(payload, status) {
     },
     ...addons.map((addon) => ({
       name: addon.name,
+      // Add-on contracts do not claim a runtime product version. Show the
+      // local OpenDemo revision separately rather than inventing one.
+      version: securityComponentVersion(
+        addon.version,
+        openDemoVersion ? `OpenDemo configuration ${openDemoVersion}` : "Version unavailable",
+      ),
       category: "Configured product",
       state: addon.state === "healthy" ? "native_review" : "attention",
       detail: addon.state === "healthy"
@@ -601,7 +629,7 @@ function renderSecurityStatus(securityStatus, payload = state.payload) {
   ].join("");
   elements.securityStatusComponents.innerHTML = components.map((component) => `
     <article class="security-status-component">
-      <div><strong>${escapeHtml(component.name)}</strong><span>${escapeHtml(component.category)} · ${escapeHtml(component.detail)}</span></div>
+      <div><strong>${escapeHtml(component.name)} <span class="security-component-version">${escapeHtml(component.version)}</span></strong><span>${escapeHtml(component.category)} · ${escapeHtml(component.detail)}</span></div>
       <span class="pill ${securityComponentTone(component)}">${escapeHtml(securityComponentLabel(component))}</span>
     </article>`).join("");
   const updated = status.last_updated ? ` Source last updated ${status.last_updated}.` : "";
@@ -971,7 +999,7 @@ function renderCategories(addons) {
 }
 
 function selectView(view) {
-  if (!["overview", "platform-plans", "demos", "howto", "patch-labs", "readiness", "logs", "observability", "addons", "capabilities", "access", "mail"].includes(view)) {
+  if (!["overview", "platform-plans", "demos", "howto", "patch-labs", "readiness", "observability", "addons", "capabilities", "access", "mail"].includes(view)) {
     return;
   }
   state.activeView = view;
@@ -983,7 +1011,7 @@ function selectView(view) {
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   });
-  if (view === "logs") refreshLogs();
+  if (view === "mail") refreshLogs();
 }
 
 const workbooks = [
@@ -2378,7 +2406,7 @@ async function initialize() {
       }
     }, 45000);
     window.setInterval(() => {
-      if (state.activeView === "logs") {
+      if (state.activeView === "mail") {
         refreshLogs();
       }
     }, 5000);
@@ -2392,7 +2420,7 @@ elements.restartButton.addEventListener("click", restartDashboard);
 elements.logsRefresh.addEventListener("click", () => refreshLogs(true));
 elements.observabilityRefresh.addEventListener("click", () => refresh(true));
 elements.logsClear.addEventListener("click", clearDashboardLog);
-elements.workflowLogs.addEventListener("click", () => selectView("logs"));
+elements.workflowLogs.addEventListener("click", openNotificationLogs);
 elements.aiTriageProvider.addEventListener("change", updateAITriageProvider);
 elements.aiTriageForm.addEventListener("submit", submitAITriage);
 elements.aiTriageClear.addEventListener("click", clearAITriageConsole);

@@ -45,8 +45,6 @@
             aria-controls="patch-labs-view" aria-pressed="false">Patch Labs</button>
           <button class="filter-button" type="button" data-view="readiness"
             aria-controls="readiness-view" aria-pressed="false">Demo readiness</button>
-          <button class="filter-button" type="button" data-view="logs"
-            aria-controls="logs-view" aria-pressed="false">Logs</button>
           <button class="filter-button" type="button" data-view="observability"
             aria-controls="observability-view" aria-pressed="false">Observability</button>
           <button class="filter-button" type="button" data-view="addons"
@@ -227,68 +225,6 @@
           <div id="readiness-list" class="namespace-list" aria-live="polite"></div>
         </section>
 
-        <section id="logs-view" data-view-panel="logs" class="logs-panel panel" hidden aria-labelledby="logs-heading">
-          <div class="panel-heading">
-            <div>
-              <p class="eyebrow">Live local diagnostics</p>
-              <h2 id="logs-heading">Logs</h2>
-              <p id="logs-scope" class="muted">Loading redacted local diagnostic evidence…</p>
-            </div>
-            <div class="logs-actions">
-              <span id="logs-live-status" class="logs-live-status" role="status">Live updates every 5 seconds</span>
-              <button id="logs-refresh" class="button secondary" type="button">Refresh now</button>
-              <button id="logs-clear" class="button danger" type="button">Clear dashboard log</button>
-            </div>
-          </div>
-          <div class="logs-toolbar" aria-label="Log filters">
-            <label>Source<select id="logs-source-filter"><option value="all">All sources</option></select></label>
-            <label>Severity<select id="logs-severity-filter"><option value="all">All severities</option><option value="warning">Warning</option><option value="error">Error</option><option value="failure">Failure</option><option value="info">Info</option></select></label>
-            <label>Sort<select id="logs-sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="severity">Severity: failure first</option><option value="source">Source: A to Z</option></select></label>
-          </div>
-          <p id="logs-summary" class="logs-summary" role="status">No log evidence loaded.</p>
-          <div id="logs-list" class="logs-list" aria-live="polite"></div>
-          <section id="ai-triage-panel" class="ai-triage-panel" aria-labelledby="ai-triage-heading">
-            <div class="panel-heading">
-              <div>
-                <p class="eyebrow">ADVISORY-ONLY, local model request</p>
-                <h3 id="ai-triage-heading">AI Triage Chat</h3>
-                <p class="ai-triage-synopsis">Paste redacted error evidence or a troubleshooting question to receive an advisory summary, likely cause, safe next checks, and a copy/paste suggestion. The console cannot run commands, launch jobs, or change systems.</p>
-              </div>
-              <span id="ai-triage-status" class="pill disabled">Opt-in required</span>
-            </div>
-            <p class="ai-triage-warning" role="alert"><strong>Security warning:</strong> Running an unvetted model or endpoint can expose pasted information, return unsafe instructions, or introduce supply-chain risk. Use only a reviewed model in a disposable lab, remove passwords, tokens, private keys, customer data, and internal URLs, and validate every suggestion before acting.</p>
-            <div class="ai-triage-provider">
-              <label for="ai-triage-provider">Model source
-                <select id="ai-triage-provider">
-                  <option value="project">Red Hat OpenDemo local assistant (recommended)</option>
-                  <option value="local-url">My locally hosted Ollama-compatible model</option>
-                </select>
-              </label>
-              <label for="ai-triage-model">Model name
-                <input id="ai-triage-model" type="text" value="qwen2.5:3b" maxlength="128" autocomplete="off">
-              </label>
-              <label id="ai-triage-endpoint-field" for="ai-triage-endpoint" hidden>Local model URL
-                <input id="ai-triage-endpoint" type="url" inputmode="url" placeholder="http://127.0.0.1:11434" maxlength="240" autocomplete="off">
-              </label>
-            </div>
-            <p class="muted ai-triage-provider-note">The default uses the project-managed local model path used by the optional Ansible Lightspeed integration; it is not a hosted Red Hat service. To use your own model, stage it in a local Ollama-compatible runtime and register only its loopback URL. This dashboard does not download model files, accept API keys, or connect to remote model URLs.</p>
-            <form id="ai-triage-form" class="ai-triage-form">
-              <label for="ai-triage-prompt">Redacted evidence or question
-                <textarea id="ai-triage-prompt" rows="8" maxlength="12000" placeholder="Paste a redacted warning, failure, error, or question. Do not include secrets or customer data."></textarea>
-              </label>
-              <label class="ai-triage-consent"><input id="ai-triage-consent" type="checkbox"> I understand that this sends only the text I paste to the selected locally running model for one advisory response.</label>
-              <div class="ai-triage-actions">
-                <button id="ai-triage-submit" class="button primary" type="submit">Get triage suggestion</button>
-                <button id="ai-triage-clear" class="button secondary" type="button">Clear console</button>
-                <button id="ai-triage-copy" class="button secondary hidden" type="button">Copy suggestion</button>
-              </div>
-            </form>
-            <section id="ai-triage-response" class="ai-triage-response" aria-live="polite" aria-label="AI triage response">
-              <p class="empty-state">No model request has been sent. Opt in, paste redacted evidence, and request advisory triage.</p>
-            </section>
-          </section>
-        </section>
-
         <section id="observability-view" data-view-panel="observability" class="observability-workspace panel" hidden aria-labelledby="observability-workspace-heading">
           <div class="panel-heading">
             <div>
@@ -407,6 +343,67 @@
             <div id="mail-list" class="mail-list" aria-label="Captured messages"></div>
             <article class="mail-message"><h3 id="mail-subject">Select a notification</h3><pre id="mail-content"></pre><div id="mail-actions" class="mail-actions" aria-live="polite"></div></article>
           </div>
+          <section id="notification-logs" class="notification-logs" tabindex="-1" aria-labelledby="logs-heading">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Live local diagnostics</p>
+                <h3 id="logs-heading">Logs</h3>
+                <p id="logs-scope" class="muted">Loading redacted local diagnostic evidence…</p>
+              </div>
+              <div class="logs-actions">
+                <span id="logs-live-status" class="logs-live-status" role="status">Live updates every 5 seconds</span>
+                <button id="logs-refresh" class="button secondary" type="button">Refresh now</button>
+                <button id="logs-clear" class="button danger" type="button">Clear dashboard log</button>
+              </div>
+            </div>
+            <div class="logs-toolbar" aria-label="Log filters">
+              <label>Source<select id="logs-source-filter"><option value="all">All sources</option></select></label>
+              <label>Severity<select id="logs-severity-filter"><option value="all">All severities</option><option value="warning">Warning</option><option value="error">Error</option><option value="failure">Failure</option><option value="info">Info</option></select></label>
+              <label>Sort<select id="logs-sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="severity">Severity: failure first</option><option value="source">Source: A to Z</option></select></label>
+            </div>
+            <p id="logs-summary" class="logs-summary" role="status">No log evidence loaded.</p>
+            <div id="logs-list" class="logs-list" aria-live="polite"></div>
+            <section id="ai-triage-panel" class="ai-triage-panel" aria-labelledby="ai-triage-heading">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">ADVISORY-ONLY, local model request</p>
+                  <h3 id="ai-triage-heading">AI Triage Chat</h3>
+                  <p class="ai-triage-synopsis">Paste redacted error evidence or a troubleshooting question to receive an advisory summary, likely cause, safe next checks, and a copy/paste suggestion. The console cannot run commands, launch jobs, or change systems.</p>
+                </div>
+                <span id="ai-triage-status" class="pill disabled">Opt-in required</span>
+              </div>
+              <p class="ai-triage-warning" role="alert"><strong>Security warning:</strong> Running an unvetted model or endpoint can expose pasted information, return unsafe instructions, or introduce supply-chain risk. Use only a reviewed model in a disposable lab, remove passwords, tokens, private keys, customer data, and internal URLs, and validate every suggestion before acting.</p>
+              <div class="ai-triage-provider">
+                <label for="ai-triage-provider">Model source
+                  <select id="ai-triage-provider">
+                    <option value="project">Red Hat OpenDemo local assistant (recommended)</option>
+                    <option value="local-url">My locally hosted Ollama-compatible model</option>
+                  </select>
+                </label>
+                <label for="ai-triage-model">Model name
+                  <input id="ai-triage-model" type="text" value="qwen2.5:3b" maxlength="128" autocomplete="off">
+                </label>
+                <label id="ai-triage-endpoint-field" for="ai-triage-endpoint" hidden>Local model URL
+                  <input id="ai-triage-endpoint" type="url" inputmode="url" placeholder="http://127.0.0.1:11434" maxlength="240" autocomplete="off">
+                </label>
+              </div>
+              <p class="muted ai-triage-provider-note">The default uses the project-managed local model path used by the optional Ansible Lightspeed integration; it is not a hosted Red Hat service. To use your own model, stage it in a local Ollama-compatible runtime and register only its loopback URL. This dashboard does not download model files, accept API keys, or connect to remote model URLs.</p>
+              <form id="ai-triage-form" class="ai-triage-form">
+                <label for="ai-triage-prompt">Redacted evidence or question
+                  <textarea id="ai-triage-prompt" rows="8" maxlength="12000" placeholder="Paste a redacted warning, failure, error, or question. Do not include secrets or customer data."></textarea>
+                </label>
+                <label class="ai-triage-consent"><input id="ai-triage-consent" type="checkbox"> I understand that this sends only the text I paste to the selected locally running model for one advisory response.</label>
+                <div class="ai-triage-actions">
+                  <button id="ai-triage-submit" class="button primary" type="submit">Get triage suggestion</button>
+                  <button id="ai-triage-clear" class="button secondary" type="button">Clear console</button>
+                  <button id="ai-triage-copy" class="button secondary hidden" type="button">Copy suggestion</button>
+                </div>
+              </form>
+              <section id="ai-triage-response" class="ai-triage-response" aria-live="polite" aria-label="AI triage response">
+                <p class="empty-state">No model request has been sent. Opt in, paste redacted evidence, and request advisory triage.</p>
+              </section>
+            </section>
+          </section>
           <p class="muted">Weekly reports and supported project notices are routed here. Best-practice notices may include a copyable, read-only next command; they never run a repair from the dashboard. Create a report with <code>aap-demo reports send</code>; report-capture preferences apply only to reports and reset with <code>aap-demo reports --reconfigure</code>.</p>
         </section>
       </main>

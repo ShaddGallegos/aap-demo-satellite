@@ -1477,6 +1477,40 @@ h3 {
   margin-top: 32px;
 }
 
+.notification-logs {
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 3px solid #8c8c8c;
+  scroll-margin-top: 24px;
+}
+
+.notification-logs:focus-visible {
+  outline: 3px solid #0066cc;
+  outline-offset: 4px;
+}
+
+.notification-logs .logs-toolbar {
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.notification-logs .logs-summary {
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.notification-logs .ai-triage-panel {
+  margin-right: 0;
+  margin-left: 0;
+}
+
+.security-component-version {
+  color: #4d4d4d;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 .logs-actions {
   display: flex;
   flex-wrap: wrap;
