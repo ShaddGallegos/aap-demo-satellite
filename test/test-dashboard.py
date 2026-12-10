@@ -1053,6 +1053,10 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertIn("Security warning:", markup)
         self.assertIn("Red Hat OpenDemo local assistant", markup)
         self.assertIn('"/api/ai-triage"', script)
+        self.assertIn("ADVISORY-ONLY, local model request", markup)
+        self.assertIn("AI Triage Chat", markup)
+        self.assertLess(markup.index('id="logs-list"'), markup.index('id="ai-triage-panel"'))
+        self.assertLess(markup.index('id="ai-triage-panel"'), markup.index('id="observability-view"'))
 
     def test_host_os_falls_back_for_non_linux_inventory(self) -> None:
         app = dashboard.DashboardApp(REPO_ROOT, 0)

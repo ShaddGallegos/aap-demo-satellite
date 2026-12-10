@@ -246,6 +246,46 @@
           </div>
           <p id="logs-summary" class="logs-summary" role="status">No log evidence loaded.</p>
           <div id="logs-list" class="logs-list" aria-live="polite"></div>
+          <section id="ai-triage-panel" class="ai-triage-panel" aria-labelledby="ai-triage-heading">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">ADVISORY-ONLY, local model request</p>
+                <h3 id="ai-triage-heading">AI Triage Chat</h3>
+                <p class="ai-triage-synopsis">Paste redacted error evidence or a troubleshooting question to receive an advisory summary, likely cause, safe next checks, and a copy/paste suggestion. The console cannot run commands, launch jobs, or change systems.</p>
+              </div>
+              <span id="ai-triage-status" class="pill disabled">Opt-in required</span>
+            </div>
+            <p class="ai-triage-warning" role="alert"><strong>Security warning:</strong> Running an unvetted model or endpoint can expose pasted information, return unsafe instructions, or introduce supply-chain risk. Use only a reviewed model in a disposable lab, remove passwords, tokens, private keys, customer data, and internal URLs, and validate every suggestion before acting.</p>
+            <div class="ai-triage-provider">
+              <label for="ai-triage-provider">Model source
+                <select id="ai-triage-provider">
+                  <option value="project">Red Hat OpenDemo local assistant (recommended)</option>
+                  <option value="local-url">My locally hosted Ollama-compatible model</option>
+                </select>
+              </label>
+              <label for="ai-triage-model">Model name
+                <input id="ai-triage-model" type="text" value="qwen2.5:3b" maxlength="128" autocomplete="off">
+              </label>
+              <label id="ai-triage-endpoint-field" for="ai-triage-endpoint" hidden>Local model URL
+                <input id="ai-triage-endpoint" type="url" inputmode="url" placeholder="http://127.0.0.1:11434" maxlength="240" autocomplete="off">
+              </label>
+            </div>
+            <p class="muted ai-triage-provider-note">The default uses the project-managed local model path used by the optional Ansible Lightspeed integration; it is not a hosted Red Hat service. To use your own model, stage it in a local Ollama-compatible runtime and register only its loopback URL. This dashboard does not download model files, accept API keys, or connect to remote model URLs.</p>
+            <form id="ai-triage-form" class="ai-triage-form">
+              <label for="ai-triage-prompt">Redacted evidence or question
+                <textarea id="ai-triage-prompt" rows="8" maxlength="12000" placeholder="Paste a redacted warning, failure, error, or question. Do not include secrets or customer data."></textarea>
+              </label>
+              <label class="ai-triage-consent"><input id="ai-triage-consent" type="checkbox"> I understand that this sends only the text I paste to the selected locally running model for one advisory response.</label>
+              <div class="ai-triage-actions">
+                <button id="ai-triage-submit" class="button primary" type="submit">Get triage suggestion</button>
+                <button id="ai-triage-clear" class="button secondary" type="button">Clear console</button>
+                <button id="ai-triage-copy" class="button secondary hidden" type="button">Copy suggestion</button>
+              </div>
+            </form>
+            <section id="ai-triage-response" class="ai-triage-response" aria-live="polite" aria-label="AI triage response">
+              <p class="empty-state">No model request has been sent. Opt in, paste redacted evidence, and request advisory triage.</p>
+            </section>
+          </section>
         </section>
 
         <section id="observability-view" data-view-panel="observability" class="observability-workspace panel" hidden aria-labelledby="observability-workspace-heading">
@@ -284,46 +324,6 @@
           </section>
           <section id="observability-service-detail" class="observability-service-detail" aria-live="polite">
             <p class="empty-state">Choose a service to inspect its operational context.</p>
-          </section>
-          <section id="ai-triage-panel" class="ai-triage-panel" aria-labelledby="ai-triage-heading">
-            <div class="panel-heading">
-              <div>
-                <p class="eyebrow">Advisory-only, local model request</p>
-                <h3 id="ai-triage-heading">AI triage chat</h3>
-                <p class="ai-triage-synopsis">Paste redacted error evidence or a troubleshooting question to receive an advisory summary, likely cause, safe next checks, and a copy/paste suggestion. The console cannot run commands, launch jobs, or change systems.</p>
-              </div>
-              <span id="ai-triage-status" class="pill disabled">Opt-in required</span>
-            </div>
-            <p class="ai-triage-warning" role="alert"><strong>Security warning:</strong> Running an unvetted model or endpoint can expose pasted information, return unsafe instructions, or introduce supply-chain risk. Use only a reviewed model in a disposable lab, remove passwords, tokens, private keys, customer data, and internal URLs, and validate every suggestion before acting.</p>
-            <div class="ai-triage-provider">
-              <label for="ai-triage-provider">Model source
-                <select id="ai-triage-provider">
-                  <option value="project">Red Hat OpenDemo local assistant (recommended)</option>
-                  <option value="local-url">My locally hosted Ollama-compatible model</option>
-                </select>
-              </label>
-              <label for="ai-triage-model">Model name
-                <input id="ai-triage-model" type="text" value="qwen2.5:3b" maxlength="128" autocomplete="off">
-              </label>
-              <label id="ai-triage-endpoint-field" for="ai-triage-endpoint" hidden>Local model URL
-                <input id="ai-triage-endpoint" type="url" inputmode="url" placeholder="http://127.0.0.1:11434" maxlength="240" autocomplete="off">
-              </label>
-            </div>
-            <p class="muted ai-triage-provider-note">The default uses the project-managed local model path used by the optional Ansible Lightspeed integration; it is not a hosted Red Hat service. To use your own model, stage it in a local Ollama-compatible runtime and register only its loopback URL. This dashboard does not download model files, accept API keys, or connect to remote model URLs.</p>
-            <form id="ai-triage-form" class="ai-triage-form">
-              <label for="ai-triage-prompt">Redacted evidence or question
-                <textarea id="ai-triage-prompt" rows="8" maxlength="12000" placeholder="Paste a redacted warning, failure, error, or question. Do not include secrets or customer data."></textarea>
-              </label>
-              <label class="ai-triage-consent"><input id="ai-triage-consent" type="checkbox"> I understand that this sends only the text I paste to the selected locally running model for one advisory response.</label>
-              <div class="ai-triage-actions">
-                <button id="ai-triage-submit" class="button primary" type="submit">Get triage suggestion</button>
-                <button id="ai-triage-clear" class="button secondary" type="button">Clear console</button>
-                <button id="ai-triage-copy" class="button secondary hidden" type="button">Copy suggestion</button>
-              </div>
-            </form>
-            <section id="ai-triage-response" class="ai-triage-response" aria-live="polite" aria-label="AI triage response">
-              <p class="empty-state">No model request has been sent. Opt in, paste redacted evidence, and request advisory triage.</p>
-            </section>
           </section>
         </section>
 
