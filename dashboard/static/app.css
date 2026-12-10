@@ -2086,3 +2086,129 @@ footer {
     padding: 16px;
   }
 }
+
+/* Zoom-safe layout: each region can shrink and reflow without clipping text. */
+:where(.topbar, .topbar-actions, .panel-heading, .section-heading, .operation-heading, .logs-actions, .deferred-work-item, .service-detail-heading) {
+  flex-wrap: wrap;
+}
+
+:where(.topbar-identity, .topbar-actions, .panel-heading > *, .section-heading > *, .logs-actions, .deferred-work-item > *, .log-entry header > *) {
+  min-width: 0;
+}
+
+.topbar-identity {
+  flex: 1 1 280px;
+}
+
+.topbar-actions {
+  flex: 1 1 320px;
+  justify-content: flex-end;
+}
+
+.view-menu {
+  row-gap: 0;
+}
+
+.filter-button,
+.button,
+.role-button,
+.pill {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.summary-grid,
+.capacity-grid,
+.addon-grid,
+.capabilities-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+
+.blueprint-profile-grid,
+.blueprint-options,
+.glossary-grid,
+.demo-map-grid,
+.patch-lab-grid,
+.observability-services-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+
+.observability-topology {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+
+.logs-toolbar select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.log-entry header {
+  flex-wrap: wrap;
+}
+
+.log-source,
+.log-node {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+@media (max-width: 900px) {
+  .shell {
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+
+  .topbar,
+  .view-menu {
+    margin-right: -20px;
+    margin-left: -20px;
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+
+  .topbar-actions {
+    justify-content: flex-start;
+  }
+
+  .panel-heading,
+  .section-heading {
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .logs-actions,
+  .role-focus-actions,
+  .service-detail-actions {
+    justify-content: flex-start;
+  }
+
+  .blueprint-fields,
+  .mail-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .observability-flow,
+  .observability-service-browser,
+  .observability-service-detail {
+    margin-right: 16px;
+    margin-left: 16px;
+    padding: 16px;
+  }
+}
+
+@media (max-width: 680px) {
+  .topbar {
+    min-height: auto;
+  }
+
+  .topbar-actions {
+    flex: 0 1 auto;
+    width: 100%;
+  }
+
+  .topbar-identity {
+    flex-basis: auto;
+  }
+}
