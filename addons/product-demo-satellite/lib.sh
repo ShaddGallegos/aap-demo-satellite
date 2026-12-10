@@ -32,8 +32,19 @@ apd_discover_satellite_lab() {
         and (.repository_ids | length > 0) and .version_count > 0)
         | select($org == "" or .organization.name == $org)]
     | group_by(.organization_id)
-    | if length != 1 then error("Expected one organization with published RHEL9/10 content; set SAT_ORG")
-      else .[0] end
+    | map(select(any(.[]; .name == "RHEL9")))
+    # The local lab content reconciler owns Default Organization. Older lab
+    # iterations may leave an additional published view behind, so prefer the
+    # owned local profile rather than forcing an unattended full-demo to stop.
+    # SAT_ORG remains an exact explicit override for a deliberately different
+    # organization; two non-default candidates remain ambiguous and are never
+    # chosen arbitrarily.
+    | (map(select(.[0].organization.name == "Default Organization"))) as $local_lab
+    | if length == 1 then .[0]
+      elif $org == "" and ($local_lab | length) == 1 then $local_lab[0]
+      else error("Expected one published RHEL9 content organization; set SAT_ORG to one of: "
+        + (map(.[0].organization.name) | unique | join(", ")))
+      end
     | if any(.[]; .name == "RHEL9") | not then error("Published RHEL9 content is required for Fleet") else . end
     | {organization: .[0].organization,
        content_views: map({name, latest_version}),

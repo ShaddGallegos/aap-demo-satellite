@@ -285,8 +285,15 @@ jq -e '.organization.name == "Demo Org" and .environments == ["DEV","TEST","PROD
 PROFILE_RESPONSE=$(jq '.results += [.results[0] | .organization_id = 3
   | .organization = {id:3,name:"Default Organization",label:"Default_Organization"}]
   | .subtotal = 3' <<<"$PROFILE_RESPONSE")
+apd_discover_satellite_lab
+jq -e '.organization.name == "Default Organization"' <<<"$APD_SATELLITE_LAB" >/dev/null
+echo "PASS: local Satellite discovery prefers the owned Default Organization when stale published views remain"
+PROFILE_RESPONSE=$(jq '.results |= map(select(.organization.name != "Default Organization"))
+  | .results += [.results[0] | .organization_id = 4
+  | .organization = {id:4,name:"Other Org",label:"Other_Org"}]
+  | .subtotal = (.results | length)' <<<"$PROFILE_RESPONSE")
 if apd_discover_satellite_lab >/dev/null 2>&1; then
-  echo "FAIL: ambiguous content organizations accepted" >&2
+  echo "FAIL: multiple non-owned content organizations were accepted" >&2
   exit 1
 fi
 SAT_ORG="Demo Org" apd_discover_satellite_lab

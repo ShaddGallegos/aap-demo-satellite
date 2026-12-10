@@ -43,8 +43,10 @@ aap-demo enable product-demo-satellite
 
 For `https://satellite.demo.lab` (or `SATELLITE_LAB_HOST`), enable and full-demo:
 
-1. Discover the unique organization containing published RHEL9/RHEL10 content.
-   `SAT_ORG` selects an organization explicitly when more than one matches.
+1. Discover the organization containing published RHEL9/RHEL10 content. The
+   local lab's **Default Organization** is selected automatically when stale
+   published views from an older run also exist. `SAT_ORG` selects an
+   organization explicitly when multiple non-default profiles match.
 2. Install APD resources without launching upstream's hardcoded RHEL7/RHEL8 setup
    or its legacy tailoring-file import.
 3. Configure **SETUP | Satellite** to promote the existing published versions
@@ -203,7 +205,7 @@ Prefer launching **SETUP | Satellite** directly if demo templates already exist.
 | Inventory sync empty or errors | **Satellite Inventory** credential wrong or Satellite unreachable from job pods | Verify URL, credentials, and network from the cluster to Satellite |
 | Manifest / subscription errors during setup | No manifest on Satellite | Import a subscription manifest in Satellite before running setup |
 | Local setup searches for RHEL7/RHEL8 repositories | Legacy upstream setup template is still configured | Re-enable the addon to apply the local RHEL9/RHEL10 profile |
-| Multiple organizations contain published lab views | Content discovery is ambiguous | Set `SAT_ORG` to the intended organization |
+| Multiple non-default organizations contain published lab views | Content discovery is ambiguous | Set `SAT_ORG` to the intended organization |
 | Fleet is registered but missing from DEV inventory groups | Registered to RHSM or another lifecycle environment | Check the actual RHSM server, organization and lifecycle; rerun `aap-demo wire` after correcting the selection |
 
 ## Resources
@@ -217,3 +219,4 @@ Prefer launching **SETUP | Satellite** directly if demo templates already exist.
 
 - `2026-12-08T17:56:25Z` — Requested by: user — Change: make Satellite Demo staging more idempotent — Synopsis: Documented managed Controller project creation, active-sync reuse, bounded transient recovery, and safe failure behavior.
 - `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
+- `2026-12-10T19:04:39Z` — Requested by: user — Change: fix automatic Satellite Demo setup failure — Synopsis: Documented deterministic selection of the local lab content organization while preserving `SAT_ORG` for custom multi-organization environments.

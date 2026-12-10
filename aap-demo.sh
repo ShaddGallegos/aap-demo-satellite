@@ -2116,12 +2116,24 @@ _aap_demo_wait_crc_ssh() {
 }
 
 _start_crc_cluster() {
+  local crc_start_rc=0
   # crc start on an already-running VM restarts the CRC daemon, which can drop
   # the vsock SSH forward (port 2222) and leave the VM unreachable. When the VM
   # is already running and SSH answers, reuse it instead of restarting.
   if [ "$(crc status 2>/dev/null | awk -F': *' '/^CRC VM:/ {print $2}')" = "Running" ] \
     && _aap_demo_wait_crc_ssh; then
     echo "✓ CRC VM is already running and reachable; skipping crc start"
+  elif [ "${AAP_DEMO_SERVICE_INTERNAL:-}" = 1 ]; then
+    # CRC prints administrator credentials as part of a successful startup
+    # banner. The boot-recovery runner writes stdout/stderr to the persistent
+    # system journal, so do not copy that banner (or an error that might include
+    # it) into a privileged log. The normal interactive path remains verbose.
+    crc start >/dev/null 2>&1 || crc_start_rc=$?
+    if [ "$crc_start_rc" -ne 0 ]; then
+      _err "CRC start failed during managed boot recovery; run 'aap-demo status' after login, then retry 'aap-demo service install'."
+      return "$crc_start_rc"
+    fi
+    echo "✓ CRC start requested by managed boot recovery"
   elif ! crc start; then
     _err "Failed to start the CRC cluster"
     return 1

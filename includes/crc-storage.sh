@@ -249,11 +249,16 @@ aap_demo_apply_crc_storage_config() {
 # --- Runtime CRC disk growth (aap-demo start) ---
 
 _aap_demo_crc_filesystem_size() {
-  local values total used available attempt
+  local values total used available attempt attempts=15
   # crc start returns once MicroShift is up, but the daemon's vsock SSH forward
-  # (port 2222) can lag several seconds behind. Retry the SSH probe before
-  # giving up so boot recovery does not fail on the transient gap.
-  for attempt in $(seq 1 15); do
+  # (port 2222) can lag several seconds behind. A systemd boot recovery has no
+  # interactive retry, so give that path a bounded three-minute grace period.
+  # An ordinary interactive start keeps its shorter 30-second probe window and
+  # still fails normally if guest storage cannot actually be read.
+  if [ "${AAP_DEMO_SERVICE_INTERNAL:-}" = 1 ]; then
+    attempts=90
+  fi
+  for attempt in $(seq 1 "$attempts"); do
     if values=$(infra_exec_cmd df -Pk /var 2>/dev/null); then
       break
     fi

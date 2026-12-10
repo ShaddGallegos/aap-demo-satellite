@@ -125,6 +125,24 @@ grep -q 'crc config set disk-size 264' "$LOG"
 test ! -e "$AAP_DEMO_DIR/storage-growth.pending"
 echo "PASS: interrupted growth retries the same target instead of growing another 20%"
 
+# The root-owned recovery unit does not offer a person an immediate retry. It
+# gets a bounded three-minute SSH-forward grace period after CRC reports ready,
+# while ordinary `aap-demo start` retains the shorter interactive wait.
+reset_fixture
+USED=10000000
+service_probe_file="$TEST_DIR/service-probes"
+: >"$service_probe_file"
+infra_exec_cmd() {
+  printf x >>"$service_probe_file"
+  [ "$(wc -c <"$service_probe_file")" -ge 20 ] || return 1
+  printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
+  printf '/dev/root %s %s %s 90%% /var\n' "$TOTAL" "$USED" "$((TOTAL - USED))"
+}
+sleep() { :; }
+AAP_DEMO_SERVICE_INTERNAL=1 aap_demo_start_storage >"$TEST_DIR/output" 2>&1
+test "$(wc -c <"$service_probe_file")" -eq 20
+echo "PASS: managed boot recovery waits for a settling CRC SSH forward before checking storage"
+
 reset_fixture
 printf 'garbage\n' >"$AAP_DEMO_DIR/storage-growth.pending"
 if aap_demo_start_storage >"$TEST_DIR/output" 2>&1; then
