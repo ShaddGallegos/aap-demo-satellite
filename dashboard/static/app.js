@@ -23,6 +23,7 @@ const state = {
   logSeverity: "all",
   logSort: "newest",
   mail: {messages: []},
+  mailFilter: "all",
   selectedMail: null,
   blueprintDraft: null,
   draggingBlueprintAddon: null,
@@ -87,6 +88,8 @@ const elements = {
   logsSummary: document.querySelector("#logs-summary"),
   mailContent: document.querySelector("#mail-content"),
   mailActions: document.querySelector("#mail-actions"),
+  mailFilter: document.querySelector("#mail-filter"),
+  mailFilterSummary: document.querySelector("#mail-filter-summary"),
   mailList: document.querySelector("#mail-list"),
   mailSubject: document.querySelector("#mail-subject"),
   namespaceList: document.querySelector("#namespace-list"),
@@ -164,6 +167,51 @@ function clearAlert() {
 
 function summaryCard(label, value, tone = "") {
   return `<article class="summary-card ${escapeHtml(tone)}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`;
+}
+
+const MAIL_FILTER_LABELS = {
+  all: "All notifications",
+  attention: "Needs attention",
+  warning: "Warnings",
+  error: "Errors",
+  failure: "Failures",
+  security: "Security",
+};
+
+function notificationFilterForWorkflow(status) {
+  const normalized = String(status || "").toLowerCase();
+  if (/(fail|fatal)/.test(normalized)) return "failure";
+  if (/error/.test(normalized)) return "error";
+  if (/(warn|defer|interrupt|running)/.test(normalized)) return "warning";
+  return "attention";
+}
+
+function notificationFilterForService(service) {
+  const normalized = `${service?.state || ""} ${service?.detail || ""}`.toLowerCase();
+  if (/(fail|fatal)/.test(normalized)) return "failure";
+  if (/error/.test(normalized)) return "error";
+  if (/(warn|degrad|attention)/.test(normalized)) return "warning";
+  return "all";
+}
+
+function notificationFilterLabel(filter) {
+  return MAIL_FILTER_LABELS[filter] || MAIL_FILTER_LABELS.all;
+}
+
+function openNotifications(filter = "all") {
+  state.mailFilter = Object.hasOwn(MAIL_FILTER_LABELS, filter) ? filter : "all";
+  state.selectedMail = null;
+  selectView("mail");
+  renderMail(state.mail);
+  if (state.selectedMail) void loadMailMessage(state.selectedMail);
+  elements.mailFilter?.querySelector("button[aria-pressed='true']")?.focus();
+}
+
+function observabilityNotificationCard(label, value, tone, filter, description) {
+  return `<button class="summary-card observability-notification-card ${escapeHtml(tone)}" type="button"
+    data-observability-notifications="${escapeHtml(filter)}" aria-label="${escapeHtml(description || `Open ${notificationFilterLabel(filter).toLowerCase()}`)}">
+    <span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>Open ${escapeHtml(notificationFilterLabel(filter).toLowerCase())}</small>
+  </button>`;
 }
 
 function renderSummary(inventory) {
@@ -287,14 +335,16 @@ function serviceDetailMarkup(service, observability = false) {
     ${featureGuidanceMarkup(service.id)}
     <div class="service-detail-actions">
       <button class="button secondary" type="button" data-service-logs>View related local events</button>
-      <button class="button secondary" type="button" data-service-notifications>Open notifications</button>
+      <button class="button secondary" type="button" data-service-notifications data-service-notification-filter="${escapeHtml(notificationFilterForService(service))}">Open ${escapeHtml(notificationFilterLabel(notificationFilterForService(service)).toLowerCase())}</button>
       ${service.url ? `<a class="button secondary" href="${escapeHtml(service.url)}" target="_blank" rel="noopener noreferrer">Open native console</a>` : ""}
     </div>`;
 }
 
 function bindServiceDetail(container, service) {
   container.querySelector("button[data-service-logs]")?.addEventListener("click", () => openServiceLogs(service));
-  container.querySelector("button[data-service-notifications]")?.addEventListener("click", () => selectView("mail"));
+  container.querySelector("button[data-service-notifications]")?.addEventListener("click", (event) => {
+    openNotifications(event.currentTarget.dataset.serviceNotificationFilter || "all");
+  });
   bindFeatureGuidance(container);
 }
 
@@ -388,13 +438,17 @@ function renderObservabilityWorkspace(inventory, services, grafanaServices) {
   const workflowStatus = workflow?.status || "No workflow";
   elements.observabilityWorkspaceSummary.textContent = `${ready}/${items.length} observed services healthy · ${attention} need attention · ${serviceWorkflowText()}`;
   elements.observabilityLiveStatus.textContent = `Last dashboard refresh ${new Date().toLocaleTimeString()}`;
+  const workflowFilter = notificationFilterForWorkflow(workflowStatus);
   elements.observabilitySummaryGrid.innerHTML = [
-    summaryCard("Services healthy", `${ready}/${items.length}`, attention ? "warning" : ""),
-    summaryCard("Needs attention", attention || "0", attention ? "critical" : ""),
-    summaryCard("Pods ready", `${readyPods}/${(inventory.pods || []).length}`),
-    summaryCard("Workflow", workflowStatus, workflowStatus === "failed" ? "critical" : workflowStatus === "running" ? "warning" : ""),
-    summaryCard("Grafana", grafana ? "Linked" : "Not installed", grafana ? "" : "warning"),
+    observabilityNotificationCard("Services healthy", `${ready}/${items.length}`, attention ? "warning" : "", attention ? "attention" : "all", "Open notifications for observed services"),
+    observabilityNotificationCard("Needs attention", attention || "0", attention ? "critical" : "", "attention", "Open warning, error, failure, and security notifications"),
+    observabilityNotificationCard("Pods ready", `${readyPods}/${(inventory.pods || []).length}`, readyPods === (inventory.pods || []).length ? "" : "warning", readyPods === (inventory.pods || []).length ? "all" : "attention", "Open notifications related to pod readiness"),
+    observabilityNotificationCard("Workflow", workflowStatus, workflowStatus === "failed" ? "critical" : workflowStatus === "running" ? "warning" : "", workflowFilter, "Open notifications related to the current workflow"),
+    observabilityNotificationCard("Grafana", grafana ? "Linked" : "Not installed", grafana ? "" : "warning", grafana ? "all" : "warning", "Open Grafana and observability notifications"),
   ].join("");
+  elements.observabilitySummaryGrid.querySelectorAll("button[data-observability-notifications]").forEach((button) => {
+    button.addEventListener("click", () => openNotifications(button.dataset.observabilityNotifications));
+  });
   elements.observabilityGrafana.classList.toggle("hidden", !grafana);
   if (grafana) elements.observabilityGrafana.href = grafana.url;
 
@@ -402,19 +456,28 @@ function renderObservabilityWorkspace(inventory, services, grafanaServices) {
     <section class="topology-stage" role="listitem">
       <div class="topology-stage-heading"><span>${escapeHtml(group.label)}</span>${index < 3 ? '<span class="topology-arrow" aria-hidden="true">→</span>' : ""}</div>
       <div class="topology-nodes">${group.items.map((service) => service.id === "workflow-evidence" ? `
-        <div class="topology-node ${service.state === "healthy" ? "healthy" : "warning"}"><strong>${escapeHtml(service.name)}</strong><small>${escapeHtml(service.category)}</small></div>` : `
+        <button class="topology-node ${service.state === "healthy" ? "healthy" : "warning"}" type="button" data-observability-notifications="${escapeHtml(workflowFilter)}"><strong>${escapeHtml(service.name)}</strong><small>${escapeHtml(service.category)} · Open ${escapeHtml(notificationFilterLabel(workflowFilter).toLowerCase())}</small></button>` : `
         <button class="topology-node ${escapeHtml(service.state)} ${service.id === state.selectedService ? "active" : ""}" type="button" data-observability-service="${escapeHtml(service.id)}"><strong>${escapeHtml(service.name)}</strong><small>${escapeHtml(service.node)}</small></button>`).join("")}</div>
     </section>`).join("") || '<p class="empty-state">No service relationships are available from the latest local inventory.</p>';
   elements.observabilityTopology.querySelectorAll("button[data-observability-service]").forEach((button) => {
     button.addEventListener("click", () => selectService(button.dataset.observabilityService));
   });
+  elements.observabilityTopology.querySelectorAll("button[data-observability-notifications]").forEach((button) => {
+    button.addEventListener("click", () => openNotifications(button.dataset.observabilityNotifications));
+  });
 
   elements.observabilityServicesList.innerHTML = items.length ? items.map((service) => `
-    <button class="observability-service-card ${service.id === state.selectedService ? "active" : ""}" type="button" data-observability-service="${escapeHtml(service.id)}">
-      <span class="service-state-mark ${servicePillClass(service)}" aria-hidden="true"></span><span><strong>${escapeHtml(service.name)}</strong><small>${escapeHtml(service.category)} · ${escapeHtml(service.node)}</small></span><span class="pill ${servicePillClass(service)}">${escapeHtml(service.state)}</span>
-    </button>`).join("") : '<p class="empty-state">No observed services are available from the latest local inventory.</p>';
+    <article class="observability-service-card ${service.id === state.selectedService ? "active" : ""}">
+      <button class="observability-service-open" type="button" data-observability-service="${escapeHtml(service.id)}" aria-label="Inspect ${escapeHtml(service.name)}">
+        <span class="service-state-mark ${servicePillClass(service)}" aria-hidden="true"></span><span><strong>${escapeHtml(service.name)}</strong><small>${escapeHtml(service.category)} · ${escapeHtml(service.node)}</small></span>
+      </button>
+      <button class="pill ${servicePillClass(service)} observability-notification-link" type="button" data-observability-notifications="${escapeHtml(notificationFilterForService(service))}" aria-label="Open ${escapeHtml(notificationFilterLabel(notificationFilterForService(service)).toLowerCase())} for ${escapeHtml(service.name)}">${escapeHtml(service.state)}</button>
+    </article>`).join("") : '<p class="empty-state">No observed services are available from the latest local inventory.</p>';
   elements.observabilityServicesList.querySelectorAll("button[data-observability-service]").forEach((button) => {
     button.addEventListener("click", () => selectService(button.dataset.observabilityService));
+  });
+  elements.observabilityServicesList.querySelectorAll("button[data-observability-notifications]").forEach((button) => {
+    button.addEventListener("click", () => openNotifications(button.dataset.observabilityNotifications));
   });
   const selected = items.find((service) => service.id === state.selectedService);
   if (!selected) {
@@ -1344,8 +1407,42 @@ async function copyRecommendedMailCommand(command) {
   }
 }
 
+async function loadMailMessage(messageId) {
+  state.selectedMail = messageId;
+  try {
+    const message = await api(`/api/mail/${encodeURIComponent(messageId)}`);
+    state.mail.messages = state.mail.messages.map((item) => item.id === message.id ? {...item, ...message} : item);
+    renderMail(state.mail);
+  } catch (error) {
+    showAlert(error.message);
+  }
+}
+
 function renderMail(mail) {
   const messages = Array.isArray(mail?.messages) ? mail.messages : [];
+  const visibleMessages = messages.filter((message) => {
+    const category = message.category || "notification";
+    return state.mailFilter === "all" || (state.mailFilter === "attention" ? category !== "notification" : category === state.mailFilter);
+  });
+  const counts = messages.reduce((result, message) => {
+    const category = message.category || "notification";
+    result[category] = (result[category] || 0) + 1;
+    return result;
+  }, {});
+  elements.mailFilter.innerHTML = Object.entries(MAIL_FILTER_LABELS).map(([filter, label]) => {
+    const count = filter === "all" ? messages.length : filter === "attention"
+      ? messages.length - (counts.notification || 0) : (counts[filter] || 0);
+    return `<button class="filter-button ${state.mailFilter === filter ? "active" : ""}" type="button" data-mail-filter="${filter}" aria-pressed="${state.mailFilter === filter}">${escapeHtml(label)} <span>${count}</span></button>`;
+  }).join("");
+  elements.mailFilter.querySelectorAll("button[data-mail-filter]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.mailFilter = button.dataset.mailFilter;
+      state.selectedMail = null;
+      renderMail(state.mail);
+      if (state.selectedMail) void loadMailMessage(state.selectedMail);
+    });
+  });
+  elements.mailFilterSummary.textContent = `${visibleMessages.length} of ${messages.length} local notification${messages.length === 1 ? "" : "s"} shown: ${notificationFilterLabel(state.mailFilter)}.`;
   if (!messages.length) {
     elements.mailList.innerHTML = '<p class="empty-state">No project notifications have been captured locally yet.</p>';
     elements.mailSubject.textContent = "No notification selected";
@@ -1353,22 +1450,24 @@ function renderMail(mail) {
     elements.mailActions.innerHTML = "";
     return;
   }
-  if (!messages.some((message) => message.id === state.selectedMail)) {
-    state.selectedMail = messages[0].id;
+  if (!visibleMessages.length) {
+    elements.mailList.innerHTML = `<p class="empty-state">No ${escapeHtml(notificationFilterLabel(state.mailFilter).toLowerCase())} are captured locally.</p>`;
+    elements.mailSubject.textContent = notificationFilterLabel(state.mailFilter);
+    elements.mailContent.textContent = "Choose another filter to review all locally captured project notifications.";
+    elements.mailActions.innerHTML = "";
+    return;
   }
-  const selected = messages.find((message) => message.id === state.selectedMail);
-  elements.mailList.innerHTML = messages.map((message) => `
+  if (!visibleMessages.some((message) => message.id === state.selectedMail)) {
+    state.selectedMail = visibleMessages[0].id;
+  }
+  const selected = visibleMessages.find((message) => message.id === state.selectedMail);
+  elements.mailList.innerHTML = visibleMessages.map((message) => `
     <button class="mail-item ${message.id === state.selectedMail ? "active" : ""}" type="button" data-mail-id="${escapeHtml(message.id)}">
-      ${escapeHtml(message.subject)}<span>${escapeHtml(message.created)}</span>
+      ${escapeHtml(message.subject)}<span>${escapeHtml(message.created)} · <b>${escapeHtml(message.category || "notification")}</b></span>
     </button>`).join("");
   elements.mailList.querySelectorAll("button[data-mail-id]").forEach((button) => {
-    button.addEventListener("click", async () => {
-      state.selectedMail = button.dataset.mailId;
-      try {
-        const message = await api(`/api/mail/${encodeURIComponent(state.selectedMail)}`);
-        state.mail.messages = state.mail.messages.map((item) => item.id === message.id ? message : item);
-        renderMail(state.mail);
-      } catch (error) { showAlert(error.message); }
+    button.addEventListener("click", () => {
+      void loadMailMessage(button.dataset.mailId);
     });
   });
   elements.mailSubject.textContent = selected?.subject || "Project notification";

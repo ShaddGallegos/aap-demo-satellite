@@ -1297,6 +1297,30 @@ class DashboardApp:
     def _mail_message_id(message_id: str) -> bool:
         return re.fullmatch(r"[0-9]{8}T[0-9]{6}Z(?:-[a-f0-9]{8})?", message_id) is not None
 
+    @staticmethod
+    def _mail_category(subject: str, text: str) -> str:
+        """Classify redacted local notices without returning their body in the inbox index."""
+        subject_content = subject.lower()
+        content = f"{subject}\n{text}".lower()
+        security_pattern = r"\b(cve|security|vulnerabilit(?:y|ies)|advisory|compliance)\b"
+        if re.search(security_pattern, subject_content):
+            return "security"
+        if re.search(r"\b(failed|failure|fatal|panic)\b", content):
+            return "failure"
+        if re.search(r"\b(error|exception|unable to|cannot|could not)\b", content):
+            return "error"
+        if re.search(r"\b(warning|warn|deferred|attention|undersized)\b", content):
+            return "warning"
+        if re.search(security_pattern, content):
+            return "security"
+        return "notification"
+
+    @staticmethod
+    def _mail_plain_text(parsed: email.message.Message) -> str | None:
+        part = parsed.get_body(preferencelist=("plain",))
+        text = part.get_content() if part is not None else ""
+        return text if isinstance(text, str) and part is not None else None
+
     def mail_payload(self) -> dict[str, list[dict[str, str]]]:
         outbox = self._reports_root() / "outbox"
         if not outbox.is_dir():
@@ -1309,10 +1333,13 @@ class DashboardApp:
                 if path.stat().st_size > MAX_MAIL_BYTES:
                     continue
                 parsed = email.message_from_bytes(path.read_bytes(), policy=policy.default)
+                subject = self._mail_subject(parsed)
+                text = self._mail_plain_text(parsed)
                 messages.append({
                     "id": path.stem,
-                    "subject": self._mail_subject(parsed),
+                    "subject": subject,
                     "created": path.stem[:15].replace("T", " ") + " UTC",
+                    "category": self._mail_category(subject, text or ""),
                 })
             except (OSError, UnicodeError):
                 continue
@@ -1329,14 +1356,15 @@ class DashboardApp:
             if len(raw) > MAX_MAIL_BYTES:
                 raise ValueError("message is too large")
             parsed = email.message_from_bytes(raw, policy=policy.default)
-            part = parsed.get_body(preferencelist=("plain",))
-            text = part.get_content() if part is not None else ""
-            if not isinstance(text, str):
+            text = self._mail_plain_text(parsed)
+            if text is None:
                 raise ValueError("message has no text body")
+            subject = self._mail_subject(parsed)
             return {
                 "id": message_id,
-                "subject": self._mail_subject(parsed),
+                "subject": subject,
                 "text": redact_output(text)[:MAX_MAIL_TEXT_BYTES],
+                "category": self._mail_category(subject, text),
             }
         except (OSError, ValueError, UnicodeError) as error:
             raise RuntimeError("Cannot read the captured local message") from error
@@ -2242,7 +2270,7 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
                     self.json_response(HTTPStatus.OK, app.report_preferences())
                 except RuntimeError as error:
                     self.json_response(HTTPStatus.CONFLICT, {"error": str(error)})
-            elif mail_message := re.fullmatch(r"/api/mail/([0-9]{8}T[0-9]{6}Z)", path):
+            elif mail_message := re.fullmatch(r"/api/mail/([0-9]{8}T[0-9]{6}Z(?:-[a-f0-9]{8})?)", path):
                 try:
                     self.json_response(HTTPStatus.OK, app.mail_message(mail_message[1]))
                 except ValueError as error:

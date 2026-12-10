@@ -295,6 +295,25 @@ p {
   gap: 8px;
 }
 
+.mail-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.mail-filter .filter-button span {
+  display: inline;
+  margin-left: 4px;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 700;
+}
+
+.mail-filter-summary {
+  margin: 10px 0 0;
+}
+
 .mail-item {
   width: 100%;
   padding: 12px;
@@ -308,6 +327,7 @@ p {
 
 .mail-item.active { border-color: var(--blue); }
 .mail-item span { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
+.mail-item b { color: var(--red-bright, var(--red)); font-size: 0.75rem; text-transform: capitalize; }
 .mail-message { min-height: 260px; padding: 16px; border: 1px solid var(--border); border-radius: 8px; }
 .mail-message pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
 .mail-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 16px; }
@@ -1857,7 +1877,7 @@ button.topology-node.active {
 
 .observability-service-card {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   gap: var(--aap-space-sm, 1rem);
   min-height: 92px;
@@ -1865,15 +1885,57 @@ button.topology-node.active {
   border: 1px solid var(--aap-color-border, #c7c7c7);
   color: var(--aap-color-text, #151515);
   background: var(--aap-color-surface, #fff);
-  cursor: pointer;
-  font: inherit;
-  text-align: left;
 }
 
 .observability-service-card:hover,
 .observability-service-card.active {
   border-color: var(--aap-color-link, #0066cc);
   box-shadow: inset 3px 0 0 var(--aap-color-link, #0066cc);
+}
+
+.observability-service-open {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--aap-space-sm, 1rem);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.observability-service-open:hover strong,
+.observability-service-open:focus-visible strong {
+  color: var(--aap-color-link, #0066cc);
+  text-decoration: underline;
+}
+
+.observability-notification-link {
+  cursor: pointer;
+}
+
+.observability-notification-card {
+  width: 100%;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.observability-notification-card small {
+  display: block;
+  margin-top: 10px;
+  color: var(--aap-color-link, #0066cc);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.observability-notification-card:hover,
+.observability-notification-card:focus-visible {
+  border-color: var(--aap-color-link, #0066cc);
+  box-shadow: 0 0 0 2px rgb(0 102 204 / 18%);
 }
 
 .observability-service-card strong,
