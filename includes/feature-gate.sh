@@ -7,9 +7,14 @@ if ! declare -f _err >/dev/null 2>&1; then
   _err() { printf 'ERROR: %s\n' "$*" >&2; }
 fi
 
-_aap_demo_feature_consent_has() {
-  local requested="$1" accepted="${AAP_DEMO_FEATURE_CONSENT:-}" item
-  [ -n "$requested" ] || return 1
+_aap_demo_feature_consent_valid() {
+  local feature="$1"
+  [[ "$feature" =~ ^[a-z][a-z0-9-]*$ ]] || return 1
+  case "$feature" in all | true | false | yes | no) return 1 ;; esac
+}
+
+_aap_demo_feature_consent_list_has() {
+  local accepted="$1" requested="$2" item
   IFS=',' read -r -a _aap_demo_feature_consent_items <<<"$accepted"
   for item in "${_aap_demo_feature_consent_items[@]}"; do
     [ "$item" = "$requested" ] && return 0
@@ -17,8 +22,73 @@ _aap_demo_feature_consent_has() {
   return 1
 }
 
+# Interactive consent is durable safe metadata, not a general bypass. Restore
+# only the exact feature IDs that were saved through this gate; environment
+# values remain one-run overrides and are deliberately never written back.
+aap_demo_feature_consent_restore() {
+  local saved item
+  [ "${_AAP_DEMO_FEATURE_CONSENT_RESTORED:-false}" = true ] && return 0
+  _AAP_DEMO_FEATURE_CONSENT_RESTORED=true
+  declare -F aap_demo_vault_get >/dev/null 2>&1 || return 0
+  saved=$(aap_demo_vault_get 'aap_demo.safety.feature_consents' 2>/dev/null || true)
+  [ -n "$saved" ] || return 0
+  IFS=',' read -r -a _aap_demo_saved_feature_consents <<<"$saved"
+  for item in "${_aap_demo_saved_feature_consents[@]}"; do
+    _aap_demo_feature_consent_valid "$item" || {
+      _err "Invalid saved feature consent in the encrypted Vault; remove or replace aap_demo.safety.feature_consents through the approved credential workflow"
+      return 1
+    }
+    if ! _aap_demo_feature_consent_list_has "${AAP_DEMO_FEATURE_CONSENT:-}" "$item"; then
+      AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:+${AAP_DEMO_FEATURE_CONSENT},}${item}"
+    fi
+  done
+  export AAP_DEMO_FEATURE_CONSENT
+}
+
+aap_demo_feature_consent_remember() {
+  local saved item feature changed=false
+  if ! declare -F aap_demo_vault_get >/dev/null 2>&1 \
+    || ! declare -F aap_demo_vault_set >/dev/null 2>&1; then
+    _err "Encrypted Vault helpers are required to retain an approved feature consent"
+    return 1
+  fi
+  saved=$(aap_demo_vault_get 'aap_demo.safety.feature_consents' 2>/dev/null || true)
+  if [ -n "$saved" ]; then
+    IFS=',' read -r -a _aap_demo_saved_feature_consents <<<"$saved"
+    for item in "${_aap_demo_saved_feature_consents[@]}"; do
+      _aap_demo_feature_consent_valid "$item" || {
+        _err "Invalid saved feature consent in the encrypted Vault; it was not changed"
+        return 1
+      }
+    done
+  fi
+  for feature in "$@"; do
+    _aap_demo_feature_consent_valid "$feature" || {
+      _err "Refusing to retain an invalid feature consent: ${feature:-<empty>}"
+      return 1
+    }
+    if ! _aap_demo_feature_consent_list_has "$saved" "$feature"; then
+      saved="${saved:+${saved},}${feature}"
+      changed=true
+    fi
+  done
+  [ "$changed" = true ] || return 0
+  aap_demo_vault_set 'aap_demo.safety.feature_consents' "$saved" || {
+    _err "Could not retain the reviewed feature acknowledgement in the encrypted Vault"
+    return 1
+  }
+}
+
+_aap_demo_feature_consent_has() {
+  local requested="$1" accepted="${AAP_DEMO_FEATURE_CONSENT:-}"
+  [ -n "$requested" ] || return 1
+  _aap_demo_feature_consent_list_has "$accepted" "$requested"
+}
+
 aap_demo_feature_gate() {
   local feature="$1" maturity="$2" notice="$3" answer
+
+  aap_demo_feature_consent_restore || return 1
 
   case "$maturity" in
     experimental | preview | guarded) ;;
@@ -50,6 +120,9 @@ aap_demo_feature_gate() {
   case "$answer" in
     y | Y | yes | YES | Yes)
       echo "  ✓ Operator accepted the safety review."
+      aap_demo_feature_consent_remember "$feature" || return 1
+      AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:+${AAP_DEMO_FEATURE_CONSENT},}${feature}"
+      export AAP_DEMO_FEATURE_CONSENT
       return 0
       ;;
     *)
@@ -93,6 +166,8 @@ aap_demo_addon_safety_gate_batch() {
   local contract name maturity confirmation notice answer required
   local index
   local -a pending_names=() pending_maturities=() pending_notices=()
+
+  aap_demo_feature_consent_restore || return 1
 
   for contract in "$@"; do
     [ -r "$contract" ] || {
@@ -148,6 +223,13 @@ aap_demo_addon_safety_gate_batch() {
   case "$answer" in
     y | Y | yes | YES | Yes)
       echo "  ✓ Operator accepted all listed safety reviews."
+      aap_demo_feature_consent_remember "${pending_names[@]}" || return 1
+      for name in "${pending_names[@]}"; do
+        if ! _aap_demo_feature_consent_has "$name"; then
+          AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:+${AAP_DEMO_FEATURE_CONSENT},}${name}"
+        fi
+      done
+      export AAP_DEMO_FEATURE_CONSENT
       return 0
       ;;
     *)

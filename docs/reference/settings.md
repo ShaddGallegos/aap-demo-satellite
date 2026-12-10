@@ -107,8 +107,9 @@ full-demo automation begins, one prompt reviews every outstanding requested
 scope, such as `lightspeed` and `satellite-manifest`; accepting it adds those
 exact scopes to the current workflow variable. An interactive acceptance is
 also retained as exact entries in `aap_demo.safety.feature_consents` in the
-encrypted Vault for later retries. See [Safety gates](../safety-gates.md); a
-broad value such as `true` or `all` is rejected.
+encrypted Vault for later retries, including a standalone `enable` retry. See
+[Safety gates](../safety-gates.md); a broad value such as `true` or `all` is
+rejected.
 
 ## AAP version
 
@@ -204,3 +205,4 @@ only that host's obsolete entry from the applicable file before reconnecting.
 - `2026-12-07T22:46:35Z` — Requested by: user — Change: add a retained Grafana node and dashboard
   observability view — Synopsis: Documented the non-persistent Grafana state-path override and zero-reset guard.
 - `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
+- `2026-12-10T14:10:28Z` — Requested by: user — Change: make install prompts one-time and reuse their stored values — Synopsis: Clarified that approved exact feature scopes are retained in the encrypted Vault and restored for idempotent retries.

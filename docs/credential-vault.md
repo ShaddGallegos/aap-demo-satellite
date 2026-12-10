@@ -36,7 +36,7 @@ entry is not an error until its feature is enabled.
 | Satellite lab | `aap_demo.satellite.admin_password`, `aap_demo.satellite.root_password`, `aap_demo.satellite.provisioning_root_password` |
 | Automation Orchestrator | `aap_demo.ao.initial_admin_password` |
 | Optional GitHub integration | `aap_demo.github.token` |
-| Safety acknowledgement metadata | `aap_demo.safety.feature_consents` (non-secret, saved only after an interactive full-demo acknowledgement) |
+| Safety acknowledgement metadata | `aap_demo.safety.feature_consents` (non-secret, saved only after an interactive scoped acknowledgement and reused by profile or standalone retries) |
 | Future cloud adapters | Reserved `aap_demo.cloud.<provider>.*` namespace; no cloud secret is collected by the current planning command |
 
 `aap_demo.cluster.*`, `aap_demo.project.name`, and
@@ -120,3 +120,5 @@ identity fail closed; they do not qualify a customer integration.
 
 - `2026-12-07T22:46:35Z` — Requested by: user — Change: add a retained Grafana node and dashboard
   observability view — Synopsis: Documented the Grafana administrator password's encrypted Vault ownership.
+<!-- markdownlint-disable-next-line MD013 -->
+- `2026-12-10T14:10:28Z` — Requested by: user — Change: make install prompts one-time and reuse their stored values — Synopsis: Documented the encrypted Vault ownership and reuse boundary for scoped safety acknowledgement metadata.

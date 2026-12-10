@@ -2230,7 +2230,6 @@ _full_demo_satellite_build() {
 # quiet. The Satellite builder owns its workflow journal and safely maintains an
 # existing managed VM on rerun.
 cmd_satellite_only() {
-  local vaulted_feature_consents=""
   local manifest_contract="${SCRIPT_DIR}/addons/satellite-manifest/scenario.json"
 
   echo ""
@@ -2239,19 +2238,10 @@ cmd_satellite_only() {
   echo "  It also reconciles the retained local Grafana observability service."
   echo ""
 
-  vaulted_feature_consents=$(aap_demo_vault_get 'aap_demo.safety.feature_consents' 2>/dev/null || true)
-  if [ -n "$vaulted_feature_consents" ]; then
-    AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:+${AAP_DEMO_FEATURE_CONSENT},}${vaulted_feature_consents}"
-  fi
+  aap_demo_feature_consent_restore || return 1
 
   if ! _aap_demo_feature_consent_has satellite-manifest; then
     aap_demo_addon_safety_gate "$manifest_contract" || return 1
-    vaulted_feature_consents="${vaulted_feature_consents:+${vaulted_feature_consents},}satellite-manifest"
-    AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:+${AAP_DEMO_FEATURE_CONSENT},}satellite-manifest"
-    aap_demo_vault_set 'aap_demo.safety.feature_consents' "$vaulted_feature_consents" || {
-      echo "ERROR: Could not retain the reviewed Satellite manifest acknowledgement in the encrypted Vault." >&2
-      return 1
-    }
   fi
   export AAP_DEMO_FEATURE_CONSENT
 
@@ -2694,16 +2684,30 @@ _full_demo_verify_existing_pah_storage() {
   fi
 }
 
+_full_demo_collect_feature_consents() {
+  local -a contracts=()
+
+  # Do this before any workflow phase or credential child command can switch to
+  # quiet mode. The gate restores only prior exact approvals from the Vault and
+  # asks once for any newly selected preview/guarded features.
+  aap_demo_feature_consent_restore || return 1
+  if [ "${FULL_DEMO_LIGHTSPEED:-false}" = true ] \
+    && ! _aap_demo_feature_consent_has lightspeed; then
+    contracts+=("${SCRIPT_DIR}/addons/lightspeed/scenario.json")
+  fi
+  if [ "${FULL_DEMO_SATELLITE:-false}" = true ] \
+    && ! _aap_demo_feature_consent_has satellite-manifest; then
+    contracts+=("${SCRIPT_DIR}/addons/satellite-manifest/scenario.json")
+  fi
+  [ "${#contracts[@]}" -eq 0 ] || aap_demo_addon_safety_gate_batch "${contracts[@]}" || return 1
+  export AAP_DEMO_FEATURE_CONSENT
+}
+
 cmd_full_demo() {
   local caller_quiet="${QUIET:-false}" profile='aap-demo create --ansible'
   local ADDONS="mcp-server,setup-pah,product-demos,ollama,eda,ao,fleet"
-  # Consent is safe metadata, not a credential. It is retained in the shared
-  # encrypted Vault only after an interactive acknowledgement, then used solely
-  # as the exact feature scope for child workflow commands.
-  local AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:-}"
-  local cluster_state vaulted_feature_consents=""
+  local cluster_state
   local resume_from_satellite=false resume_journal="" resume_manifest=""
-  local -a consent_features=() consent_contracts=()
   if [ "${FULL_DEMO_GITEA:-false}" = true ]; then
     _full_demo_gitea_preflight || return 1
     ADDONS+=",gitea"
@@ -2757,6 +2761,8 @@ cmd_full_demo() {
   echo "  8. Reapply all integrations"
   echo "  9. Install boot recovery (restores CRC settings/state on reboot) and launch dashboard"
   echo ""
+
+  _full_demo_collect_feature_consents || return 1
 
   if ! cmd_fleet auth status; then
     echo ""
@@ -2879,39 +2885,6 @@ cmd_full_demo() {
     return 1
   fi
   echo "✓ Automation Hub authentication: valid"
-
-  # Guarded and preview features must be reviewed while the caller can still
-  # respond: the workflow below deliberately enables QUIET=true. Read retained
-  # exact-scope decisions from the encrypted Vault, then collect and retain an
-  # interactive acknowledgement only for the requested feature. A supplied
-  # environment value remains a one-run CI override and is never saved.
-  vaulted_feature_consents=$(aap_demo_vault_get 'aap_demo.safety.feature_consents' 2>/dev/null || true)
-  if [ -n "$vaulted_feature_consents" ]; then
-    AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:+${AAP_DEMO_FEATURE_CONSENT},}${vaulted_feature_consents}"
-  fi
-  if [ "${FULL_DEMO_LIGHTSPEED:-false}" = true ] \
-    && ! _aap_demo_feature_consent_has lightspeed; then
-    consent_features+=(lightspeed)
-    consent_contracts+=("${SCRIPT_DIR}/addons/lightspeed/scenario.json")
-  fi
-  if [ "${FULL_DEMO_SATELLITE:-false}" = true ] \
-    && ! _aap_demo_feature_consent_has satellite-manifest; then
-    consent_features+=(satellite-manifest)
-    consent_contracts+=("${SCRIPT_DIR}/addons/satellite-manifest/scenario.json")
-  fi
-  if [ "${#consent_features[@]}" -gt 0 ]; then
-    aap_demo_addon_safety_gate_batch "${consent_contracts[@]}" || return 1
-    local consent_feature
-    for consent_feature in "${consent_features[@]}"; do
-      vaulted_feature_consents="${vaulted_feature_consents:+${vaulted_feature_consents},}${consent_feature}"
-      AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:+${AAP_DEMO_FEATURE_CONSENT},}${consent_feature}"
-    done
-    aap_demo_vault_set 'aap_demo.safety.feature_consents' "$vaulted_feature_consents" || {
-      echo "ERROR: Could not retain the reviewed full-demo safety acknowledgements in the encrypted Vault." >&2
-      return 1
-    }
-  fi
-  export AAP_DEMO_FEATURE_CONSENT
 
   # Determine non-mutating branches before recording the workflow plan.  The
   # plan is intentionally phase names only: it gives the dashboard an honest
