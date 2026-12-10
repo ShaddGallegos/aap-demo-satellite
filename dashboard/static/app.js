@@ -41,6 +41,7 @@ const elements = {
   securityStatusGrid: document.querySelector("#security-status-grid"),
   securityStatusMessage: document.querySelector("#security-status-message"),
   securityStatusActions: document.querySelector("#security-status-actions"),
+  securityStatusComponents: document.querySelector("#security-status-components"),
   securityStatusRefresh: document.querySelector("#security-status-refresh"),
   observabilityGrafana: document.querySelector("#observability-grafana"),
   observabilityLiveStatus: document.querySelector("#observability-live-status"),
@@ -526,7 +527,53 @@ function renderBlueprints(blueprints) {
     "Select a saved blueprint to validate it and deploy its local foundation and chosen add-ons. Deployment requires a separate confirmation and uses only already-configured Vault references.";
 }
 
-function renderSecurityStatus(securityStatus) {
+function securityComponentCoverage(payload, status) {
+  const inventory = payload?.inventory || {};
+  const addons = Array.isArray(payload?.addons) ? payload.addons.filter((addon) => addon.enabled) : [];
+  return [
+    {
+      name: `Ansible Automation Platform ${status.version || ""}`.trim(),
+      category: "Platform",
+      state: ["clear", "review"].includes(status.state) ? status.state : "not_checked",
+      detail: ["clear", "review"].includes(status.state)
+        ? "Public AAP release summary checked" : "Public AAP release summary not checked",
+    },
+    {
+      name: "OpenShift local cluster",
+      category: "Platform",
+      state: inventory.cluster?.state === "running" ? "native_review" : "unavailable",
+      detail: inventory.cluster?.state === "running"
+        ? "Observed locally; use native OpenShift security and update guidance" : "Cluster is not running or cannot be observed",
+    },
+    ...addons.map((addon) => ({
+      name: addon.name,
+      category: "Configured product",
+      state: addon.state === "healthy" ? "native_review" : "attention",
+      detail: addon.state === "healthy"
+        ? "Configured locally; product-specific advisories require native review"
+        : `${stateLabel(addon.state)} locally; review operational and security evidence`,
+    })),
+  ];
+}
+
+function securityComponentTone(component) {
+  if (component.state === "clear") return "running";
+  if (component.state === "review" || component.state === "attention") return "degraded";
+  return "disabled";
+}
+
+function securityComponentLabel(component) {
+  return {
+    clear: "No listed findings",
+    review: "Review advisories",
+    attention: "Needs attention",
+    native_review: "Native review needed",
+    unavailable: "Unavailable",
+    not_checked: "Not checked",
+  }[component.state] || "Not checked";
+}
+
+function renderSecurityStatus(securityStatus, payload = state.payload) {
   const status = securityStatus && typeof securityStatus === "object"
     ? securityStatus : {state: "not_checked"};
   const stateName = String(status.state || "not_checked");
@@ -539,26 +586,37 @@ function renderSecurityStatus(securityStatus) {
   elements.securityStatusPanel.classList.toggle("warning", stateName === "review" || stateName === "unavailable");
   elements.securityStatusBadge.className = `pill ${tone}`;
   elements.securityStatusBadge.textContent = label;
-  elements.securityStatusGrid.innerHTML = hasSummary ? [
-    summaryCard("Configured release", `AAP ${version}`),
-    summaryCard("Support phase", status.support_phase || "Unknown"),
-    summaryCard("Published advisories", status.advisories ?? 0, Number(status.advisories) ? "warning" : ""),
-    summaryCard("New open CVEs", status.new_open_cves ?? 0, Number(status.new_open_cves) ? "warning" : ""),
-    summaryCard("Current-image findings", status.image_findings ?? 0, Number(status.image_findings) ? "critical" : ""),
-  ].join("") : [summaryCard("Configured release", `AAP ${version}`)].join("");
+  const components = securityComponentCoverage(payload, status);
+  const nativeReviewCount = components.filter((component) => component.state === "native_review").length;
+  elements.securityStatusGrid.innerHTML = [
+    summaryCard("Products in scope", components.length),
+    summaryCard("Configured products", components.filter((component) => component.category === "Configured product").length),
+    summaryCard("Native reviews needed", nativeReviewCount, nativeReviewCount ? "warning" : ""),
+    summaryCard("AAP advisories", status.advisories ?? "Not checked", Number(status.advisories) ? "warning" : ""),
+    ...(hasSummary ? [
+      summaryCard("AAP support phase", status.support_phase || "Unknown"),
+      summaryCard("New open CVEs", status.new_open_cves ?? 0, Number(status.new_open_cves) ? "warning" : ""),
+      summaryCard("Current-image findings", status.image_findings ?? 0, Number(status.image_findings) ? "critical" : ""),
+    ] : []),
+  ].join("");
+  elements.securityStatusComponents.innerHTML = components.map((component) => `
+    <article class="security-status-component">
+      <div><strong>${escapeHtml(component.name)}</strong><span>${escapeHtml(component.category)} · ${escapeHtml(component.detail)}</span></div>
+      <span class="pill ${securityComponentTone(component)}">${escapeHtml(securityComponentLabel(component))}</span>
+    </article>`).join("");
   const updated = status.last_updated ? ` Source last updated ${status.last_updated}.` : "";
   const stale = status.stale ? " The saved result is over 15 minutes old; check again before relying on it." : "";
-  elements.securityStatusMessage.textContent = `${status.scope || "Public status is unavailable."}${updated}${stale}`;
+  elements.securityStatusMessage.textContent = `${status.scope || "AAP public status is unavailable."} ${components.length} installed or configured product${components.length === 1 ? " is" : "s are"} listed below from local inventory. A local configuration record does not establish product security posture.${updated}${stale}`;
   const details = typeof status.details_url === "string" ? status.details_url : "";
   const official = typeof status.official_guidance_url === "string" ? status.official_guidance_url : "";
   elements.securityStatusActions.innerHTML = [
-    '<button id="security-status-refresh" class="button secondary" type="button">Check security status</button>',
+    '<button id="security-status-refresh" class="button secondary" type="button">Check AAP release status</button>',
     details ? `<a class="button secondary" href="${escapeHtml(details)}" target="_blank" rel="noopener noreferrer">Open release details</a>` : "",
     official ? `<a class="button secondary" href="${escapeHtml(official)}" target="_blank" rel="noopener noreferrer">Red Hat security guidance</a>` : "",
   ].join("");
   elements.securityStatusRefresh = document.querySelector("#security-status-refresh");
   elements.securityStatusRefresh.disabled = state.securityStatusRefreshing;
-  elements.securityStatusRefresh.textContent = state.securityStatusRefreshing ? "Checking…" : "Check security status";
+  elements.securityStatusRefresh.textContent = state.securityStatusRefreshing ? "Checking AAP…" : "Check AAP release status";
   elements.securityStatusRefresh.addEventListener("click", refreshSecurityStatus);
 }
 

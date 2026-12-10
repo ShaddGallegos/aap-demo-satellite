@@ -113,15 +113,16 @@
         <section id="security-status-panel" class="capacity-panel panel" aria-labelledby="security-status-heading">
           <div class="panel-heading">
             <div>
-              <p class="eyebrow">Read-only update review</p>
-              <h2 id="security-status-heading">AAP security update status</h2>
+              <p class="eyebrow">Read-only product security overview</p>
+              <h2 id="security-status-heading">Security Status</h2>
             </div>
             <span id="security-status-badge" class="pill disabled">Not checked</span>
           </div>
           <div id="security-status-grid" class="capacity-grid"></div>
-          <p id="security-status-message" class="capacity-message muted" role="status">Check the public release summary before deciding whether to update this environment.</p>
+          <p id="security-status-message" class="capacity-message muted" role="status">Review configured products from local inventory. Public AAP release advisories remain an explicit, separate check.</p>
+          <div id="security-status-components" class="security-status-components" aria-live="polite"></div>
           <div id="security-status-actions" class="security-status-actions">
-            <button id="security-status-refresh" class="button secondary" type="button">Check security status</button>
+            <button id="security-status-refresh" class="button secondary" type="button">Check AAP release status</button>
           </div>
         </section>
 

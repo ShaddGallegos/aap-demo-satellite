@@ -371,6 +371,39 @@ p {
   text-decoration: none;
 }
 
+.security-status-components {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.security-status-component {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+}
+
+.security-status-component strong,
+.security-status-component span:not(.pill) {
+  display: block;
+}
+
+.security-status-component span:not(.pill) {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+@media (width <= 560px) {
+  .security-status-component {
+    flex-direction: column;
+  }
+}
+
 .deferred-work-panel { border-left: 4px solid #f0ab00; }
 .deferred-work-list { display: grid; gap: 12px; margin-top: 18px; }
 .deferred-work-item {
