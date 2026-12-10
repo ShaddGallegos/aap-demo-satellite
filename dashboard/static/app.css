@@ -1748,6 +1748,169 @@ h3 {
   overflow-wrap: anywhere;
 }
 
+.observability-workspace {
+  border-top: 4px solid var(--aap-color-brand, #ee0000);
+}
+
+.observability-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--aap-space-sm, 1rem);
+  padding: 0 var(--aap-space-md, 1.5rem) var(--aap-space-md, 1.5rem);
+}
+
+.observability-flow,
+.observability-service-browser {
+  margin: 0 var(--aap-space-md, 1.5rem) var(--aap-space-md, 1.5rem);
+  padding: var(--aap-space-md, 1.5rem);
+  border: 1px solid var(--aap-color-border, #c7c7c7);
+  background: var(--aap-color-canvas, #f2f2f2);
+}
+
+.compact-heading {
+  margin-bottom: var(--aap-space-md, 1.5rem);
+}
+
+.compact-heading h3 {
+  margin-bottom: var(--aap-space-xs, 0.5rem);
+  color: var(--aap-color-text, #151515);
+}
+
+.observability-topology {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--aap-space-sm, 1rem);
+}
+
+.topology-stage {
+  min-width: 0;
+  padding: var(--aap-space-sm, 1rem);
+  border: 1px solid var(--aap-color-border, #c7c7c7);
+  background: var(--aap-color-surface, #fff);
+}
+
+.topology-stage-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--aap-space-xs, 0.5rem);
+  margin-bottom: var(--aap-space-sm, 1rem);
+  color: var(--aap-color-text-subtle, #4d4d4d);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.topology-arrow {
+  color: var(--aap-color-link, #0066cc);
+  font-size: 1.25rem;
+}
+
+.topology-nodes {
+  display: grid;
+  gap: var(--aap-space-xs, 0.5rem);
+}
+
+.topology-node {
+  display: block;
+  width: 100%;
+  padding: var(--aap-space-sm, 1rem);
+  border: 1px solid var(--aap-color-border, #c7c7c7);
+  border-left: 4px solid var(--aap-color-link, #0066cc);
+  color: var(--aap-color-text, #151515);
+  background: var(--aap-color-surface, #fff);
+  font: inherit;
+  text-align: left;
+}
+
+button.topology-node {
+  cursor: pointer;
+}
+
+button.topology-node:hover,
+button.topology-node.active {
+  border-color: var(--aap-color-link, #0066cc);
+  box-shadow: 0 0 0 2px rgb(0 102 204 / 18%);
+}
+
+.topology-node.warning {
+  border-left-color: var(--aap-color-warning, #f0ab00);
+}
+
+.topology-node small,
+.topology-node strong {
+  display: block;
+}
+
+.topology-node small {
+  margin-top: 4px;
+  color: var(--aap-color-text-subtle, #4d4d4d);
+  font-size: 0.75rem;
+}
+
+.observability-services-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
+  gap: var(--aap-space-sm, 1rem);
+}
+
+.observability-service-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--aap-space-sm, 1rem);
+  min-height: 92px;
+  padding: var(--aap-space-sm, 1rem);
+  border: 1px solid var(--aap-color-border, #c7c7c7);
+  color: var(--aap-color-text, #151515);
+  background: var(--aap-color-surface, #fff);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.observability-service-card:hover,
+.observability-service-card.active {
+  border-color: var(--aap-color-link, #0066cc);
+  box-shadow: inset 3px 0 0 var(--aap-color-link, #0066cc);
+}
+
+.observability-service-card strong,
+.observability-service-card small {
+  display: block;
+}
+
+.observability-service-card small {
+  margin-top: 4px;
+  color: var(--aap-color-text-subtle, #4d4d4d);
+  font-size: 0.75rem;
+}
+
+.service-state-mark {
+  width: 12px;
+  height: 12px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--aap-color-warning, #f0ab00);
+}
+
+.service-state-mark.running {
+  background: var(--aap-color-success, #3e8635);
+}
+
+.service-state-mark.disabled {
+  background: var(--aap-color-border, #c7c7c7);
+}
+
+.observability-service-detail {
+  margin: 0 var(--aap-space-md, 1.5rem) var(--aap-space-md, 1.5rem);
+  padding: var(--aap-space-md, 1.5rem);
+  border: 1px solid var(--aap-color-border, #c7c7c7);
+  border-left: 4px solid var(--aap-color-link, #0066cc);
+  background: var(--aap-color-surface, #fff);
+}
+
 .feature-guidance {
   margin: 20px 0;
   padding: 16px;

@@ -47,6 +47,8 @@
             aria-controls="readiness-view" aria-pressed="false">Demo readiness</button>
           <button class="filter-button" type="button" data-view="logs"
             aria-controls="logs-view" aria-pressed="false">Logs</button>
+          <button class="filter-button" type="button" data-view="observability"
+            aria-controls="observability-view" aria-pressed="false">Observability</button>
           <button class="filter-button" type="button" data-view="addons"
             aria-controls="addons-view" aria-pressed="false">Add-ons</button>
           <button class="filter-button" type="button" data-view="capabilities"
@@ -121,19 +123,6 @@
           <div id="security-status-actions" class="security-status-actions">
             <button id="security-status-refresh" class="button secondary" type="button">Check security status</button>
           </div>
-        </section>
-
-        <section id="observability-panel" class="capacity-panel panel" aria-labelledby="observability-heading">
-          <div class="panel-heading">
-            <div>
-              <p class="eyebrow">Local observability</p>
-              <h2 id="observability-heading">Grafana observability</h2>
-            </div>
-            <span id="observability-status" class="pill disabled">Not configured</span>
-          </div>
-          <div id="observability-grid" class="capacity-grid"></div>
-          <p id="observability-message" class="capacity-message muted" role="status">Install the local Grafana add-on to provide a dedicated observability endpoint.</p>
-          <div id="observability-actions" class="security-status-actions"></div>
         </section>
 
         <section id="workflow-panel" class="capacity-panel panel" aria-labelledby="workflow-heading">
@@ -257,6 +246,45 @@
           </div>
           <p id="logs-summary" class="logs-summary" role="status">No log evidence loaded.</p>
           <div id="logs-list" class="logs-list" aria-live="polite"></div>
+        </section>
+
+        <section id="observability-view" data-view-panel="observability" class="observability-workspace panel" hidden aria-labelledby="observability-workspace-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Live local service context</p>
+              <h2 id="observability-workspace-heading">Observability</h2>
+              <p id="observability-workspace-summary" class="muted">Loading redacted service and workflow context…</p>
+            </div>
+            <div class="logs-actions">
+              <span id="observability-live-status" class="logs-live-status" role="status">Updates with dashboard refresh</span>
+              <button id="observability-refresh" class="button secondary" type="button">Refresh now</button>
+              <a id="observability-grafana" class="button secondary hidden" target="_blank" rel="noopener noreferrer">Open Grafana</a>
+            </div>
+          </div>
+          <section id="observability-summary-grid" class="observability-summary-grid" aria-label="Observability summary"></section>
+          <section class="observability-flow" aria-labelledby="observability-flow-heading">
+            <div class="section-heading compact-heading">
+              <div>
+                <p class="eyebrow">Inferred live topology</p>
+                <h3 id="observability-flow-heading">Service and workflow map</h3>
+                <p class="muted">Relationships are inferred from the live local inventory and workflow plan. They are not network-flow telemetry.</p>
+              </div>
+            </div>
+            <div id="observability-topology" class="observability-topology" role="list" aria-live="polite"></div>
+          </section>
+          <section class="observability-service-browser" aria-labelledby="observability-services-heading">
+            <div class="section-heading compact-heading">
+              <div>
+                <p class="eyebrow">Live service inventory</p>
+                <h3 id="observability-services-heading">Select a running service</h3>
+                <p class="muted">Open a service to review its node, state, resource context, workflow position, and related local evidence.</p>
+              </div>
+            </div>
+            <div id="observability-services-list" class="observability-services-list" aria-live="polite"></div>
+          </section>
+          <section id="observability-service-detail" class="observability-service-detail" aria-live="polite">
+            <p class="empty-state">Choose a service to inspect its operational context.</p>
+          </section>
         </section>
 
         <div id="addons-view" data-view-panel="addons" hidden>

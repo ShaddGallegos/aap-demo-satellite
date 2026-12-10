@@ -40,11 +40,14 @@ const elements = {
   securityStatusMessage: document.querySelector("#security-status-message"),
   securityStatusActions: document.querySelector("#security-status-actions"),
   securityStatusRefresh: document.querySelector("#security-status-refresh"),
-  observabilityPanel: document.querySelector("#observability-panel"),
-  observabilityStatus: document.querySelector("#observability-status"),
-  observabilityGrid: document.querySelector("#observability-grid"),
-  observabilityMessage: document.querySelector("#observability-message"),
-  observabilityActions: document.querySelector("#observability-actions"),
+  observabilityGrafana: document.querySelector("#observability-grafana"),
+  observabilityLiveStatus: document.querySelector("#observability-live-status"),
+  observabilityRefresh: document.querySelector("#observability-refresh"),
+  observabilityServiceDetail: document.querySelector("#observability-service-detail"),
+  observabilityServicesList: document.querySelector("#observability-services-list"),
+  observabilitySummaryGrid: document.querySelector("#observability-summary-grid"),
+  observabilityTopology: document.querySelector("#observability-topology"),
+  observabilityWorkspaceSummary: document.querySelector("#observability-workspace-summary"),
   blueprintBuilder: document.querySelector("#blueprint-builder"),
   openBlueprintBuilder: document.querySelector("#open-blueprint-builder"),
   workflowGrid: document.querySelector("#workflow-grid"),
@@ -214,7 +217,7 @@ const roleFocus = {
   observer: {
     title: "Observability workspace",
     message: "Compare the live local inventory with normalized event evidence. Grafana is linked when installed, but no telemetry source is assumed.",
-    actions: [["access", "Inspect services"], ["logs", "Review events"], ["overview", "View environment summary"]],
+    actions: [["observability", "Open observability"], ["logs", "Review events"], ["overview", "View environment summary"]],
   },
 };
 
@@ -238,6 +241,9 @@ function renderRoleFocus() {
 function selectService(serviceId) {
   state.selectedService = serviceId;
   renderServiceCatalog(state.payload?.services || []);
+  renderObservabilityWorkspace(
+    state.payload?.inventory || {}, state.payload?.services || [], state.payload?.grafana_services || [],
+  );
 }
 
 function openServiceLogs(service) {
@@ -245,6 +251,51 @@ function openServiceLogs(service) {
   state.logSeverity = "all";
   selectView("logs");
   renderLogs(state.logs);
+}
+
+function servicePillClass(service) {
+  return service.state === "healthy" ? "running" : service.state === "disabled" ? "disabled" : "degraded";
+}
+
+function serviceWorkflowText() {
+  const workflow = state.payload?.workflow;
+  if (!workflow) return "No local workflow journal is available.";
+  const progress = workflow.planned_total
+    ? `${workflow.completed_phases || 0}/${workflow.planned_total} planned phases complete`
+    : "workflow progress unavailable";
+  return workflow.current_phase?.name
+    ? `${workflow.workflow || "Local workflow"}: ${progress}; currently ${workflow.current_phase.name}.`
+    : `${workflow.workflow || "Local workflow"}: ${workflow.status || "unknown"}; ${progress}.`;
+}
+
+function serviceResourceText() {
+  const inventory = state.payload?.inventory || {};
+  const readyPods = (inventory.pods || []).filter(
+    (pod) => pod.phase === "Running" && pod.ready_containers === pod.total_containers,
+  ).length;
+  return `${readyPods}/${(inventory.pods || []).length} pods ready · ${(inventory.routes || []).filter((route) => route.admitted).length} admitted routes · ${(inventory.namespaces || []).length} namespaces observed`;
+}
+
+function serviceDetailMarkup(service, observability = false) {
+  const note = observability
+    ? "This view refreshes from local, redacted inventory. It does not claim per-service traffic, logs, CPU, memory, or time-series telemetry unless an approved source is configured in Grafana."
+    : "Recovery remains explicit: review local evidence first, then use only the targeted action shown by the workflow or native product console.";
+  return `
+    <div class="service-detail-heading"><div><p class="eyebrow">${escapeHtml(service.category)}</p><h3>${escapeHtml(service.name)}</h3></div><span class="pill ${servicePillClass(service)}">${escapeHtml(service.state)}</span></div>
+    <dl class="service-metadata"><div><dt>Current status</dt><dd>${escapeHtml(service.detail)}</dd></div><div><dt>Source node</dt><dd>${escapeHtml(service.node)}</dd></div><div><dt>Event source</dt><dd><code>${escapeHtml(service.source)}</code></dd></div><div><dt>Workflow position</dt><dd>${escapeHtml(serviceWorkflowText())}</dd></div><div><dt>Observed resource context</dt><dd>${escapeHtml(serviceResourceText())}</dd></div></dl>
+    <p class="muted">${escapeHtml(note)}</p>
+    ${featureGuidanceMarkup(service.id)}
+    <div class="service-detail-actions">
+      <button class="button secondary" type="button" data-service-logs>View related local events</button>
+      <button class="button secondary" type="button" data-service-notifications>Open notifications</button>
+      ${service.url ? `<a class="button secondary" href="${escapeHtml(service.url)}" target="_blank" rel="noopener noreferrer">Open native console</a>` : ""}
+    </div>`;
+}
+
+function bindServiceDetail(container, service) {
+  container.querySelector("button[data-service-logs]")?.addEventListener("click", () => openServiceLogs(service));
+  container.querySelector("button[data-service-notifications]")?.addEventListener("click", () => selectView("mail"));
+  bindFeatureGuidance(container);
 }
 
 function renderServiceCatalog(services) {
@@ -265,23 +316,8 @@ function renderServiceCatalog(services) {
     elements.serviceDetail.innerHTML = '<p class="empty-state">Choose a service to view its operational context.</p>';
     return;
   }
-  const workflow = state.payload?.workflow;
-  const workflowText = workflow
-    ? `Latest workflow: ${workflow.workflow || "local workflow"} is ${workflow.status || "unknown"}.`
-    : "No local workflow journal is available.";
-  elements.serviceDetail.innerHTML = `
-    <div class="service-detail-heading"><div><p class="eyebrow">${escapeHtml(service.category)}</p><h3>${escapeHtml(service.name)}</h3></div><span class="pill ${service.state === "healthy" ? "running" : service.state === "disabled" ? "disabled" : "degraded"}">${escapeHtml(service.state)}</span></div>
-    <dl class="service-metadata"><div><dt>Current status</dt><dd>${escapeHtml(service.detail)}</dd></div><div><dt>Source node</dt><dd>${escapeHtml(service.node)}</dd></div><div><dt>Event source</dt><dd><code>${escapeHtml(service.source)}</code></dd></div><div><dt>Workflow context</dt><dd>${escapeHtml(workflowText)}</dd></div></dl>
-    <p class="muted">Recovery remains explicit: review local evidence first, then use only the targeted action shown by the workflow or native product console.</p>
-    ${featureGuidanceMarkup(service.id)}
-    <div class="service-detail-actions">
-      <button class="button secondary" type="button" data-service-logs>View related local events</button>
-      <button class="button secondary" type="button" data-service-notifications>Open notifications</button>
-      ${service.url ? `<a class="button secondary" href="${escapeHtml(service.url)}" target="_blank" rel="noopener noreferrer">Open native console</a>` : ""}
-    </div>`;
-  elements.serviceDetail.querySelector("button[data-service-logs]")?.addEventListener("click", () => openServiceLogs(service));
-  elements.serviceDetail.querySelector("button[data-service-notifications]")?.addEventListener("click", () => selectView("mail"));
-  bindFeatureGuidance(elements.serviceDetail);
+  elements.serviceDetail.innerHTML = serviceDetailMarkup(service);
+  bindServiceDetail(elements.serviceDetail, service);
 }
 
 function formatGib(value) {
@@ -322,29 +358,71 @@ function renderCapacity(inventory) {
   }
 }
 
-function renderObservability(inventory, grafanaServices) {
-  const services = Array.isArray(grafanaServices) ? grafanaServices : [];
-  const grafana = services[0];
-  const readyPods = inventory.pods.filter(
+function topologyGroups(services) {
+  const items = Array.isArray(services) ? services : [];
+  return [
+    {label: "Foundation", match: (service) => service.category === "Platform" || service.id === "grafana" || service.id === "gitea"},
+    {label: "Automation", match: (service) => service.category === "Add-on" || service.category === "OpenShift route"},
+    {label: "Managed targets", match: (service) => service.category.includes("Fleet node")},
+    {label: "Evidence", match: () => false, synthetic: true},
+  ].map((group) => ({
+    ...group,
+    items: group.synthetic
+      ? [{id: "workflow-evidence", name: "Workflow and local event evidence", state: state.payload?.workflow?.status === "failed" ? "warning" : "healthy", category: "Evidence", node: "Dashboard"}]
+      : items.filter(group.match).slice(0, 8),
+  })).filter((group) => group.items.length);
+}
+
+function renderObservabilityWorkspace(inventory, services, grafanaServices) {
+  const items = Array.isArray(services) ? services : [];
+  const grafana = Array.isArray(grafanaServices) ? grafanaServices[0] : null;
+  if (!items.some((service) => service.id === state.selectedService)) {
+    state.selectedService = items[0]?.id || null;
+  }
+  const ready = items.filter((service) => service.state === "healthy").length;
+  const attention = items.filter((service) => service.state === "warning" || service.state === "error").length;
+  const readyPods = (inventory.pods || []).filter(
     (pod) => pod.phase === "Running" && pod.ready_containers === pod.total_containers,
   ).length;
-  const admittedRoutes = inventory.routes.filter((route) => route.admitted).length;
-  const configured = Boolean(grafana);
-  elements.observabilityPanel.classList.remove("warning");
-  elements.observabilityStatus.className = `pill ${configured ? "running" : "disabled"}`;
-  elements.observabilityStatus.textContent = configured ? "Grafana ready" : "Not configured";
-  elements.observabilityGrid.innerHTML = [
-    summaryCard("Cluster pods ready", `${readyPods}/${inventory.pods.length}`),
-    summaryCard("Admitted routes", admittedRoutes),
-    summaryCard("Fleet nodes", (inventory.fleet || []).length + (inventory.fleet_v2 || []).length),
-    summaryCard("Grafana endpoint", configured ? "Available" : "Not installed", configured ? "" : "warning"),
+  const workflow = state.payload?.workflow;
+  const workflowStatus = workflow?.status || "No workflow";
+  elements.observabilityWorkspaceSummary.textContent = `${ready}/${items.length} observed services healthy · ${attention} need attention · ${serviceWorkflowText()}`;
+  elements.observabilityLiveStatus.textContent = `Last dashboard refresh ${new Date().toLocaleTimeString()}`;
+  elements.observabilitySummaryGrid.innerHTML = [
+    summaryCard("Services healthy", `${ready}/${items.length}`, attention ? "warning" : ""),
+    summaryCard("Needs attention", attention || "0", attention ? "critical" : ""),
+    summaryCard("Pods ready", `${readyPods}/${(inventory.pods || []).length}`),
+    summaryCard("Workflow", workflowStatus, workflowStatus === "failed" ? "critical" : workflowStatus === "running" ? "warning" : ""),
+    summaryCard("Grafana", grafana ? "Linked" : "Not installed", grafana ? "" : "warning"),
   ].join("");
-  elements.observabilityMessage.textContent = configured
-    ? "This Red Hat-styled local overview is sourced from the dashboard's live, redacted inventory. Grafana is deliberately installed without a telemetry data source; add an approved Prometheus, Loki, or other source before expecting time-series data."
-    : "Install the local Grafana add-on to add a dedicated observability endpoint. This overview remains a local inventory visualization and does not imply that telemetry collection is configured.";
-  elements.observabilityActions.innerHTML = configured
-    ? `<a class="button secondary" href="${escapeHtml(grafana.url)}" target="_blank" rel="noopener noreferrer">Open local Grafana</a>`
-    : "";
+  elements.observabilityGrafana.classList.toggle("hidden", !grafana);
+  if (grafana) elements.observabilityGrafana.href = grafana.url;
+
+  elements.observabilityTopology.innerHTML = topologyGroups(items).map((group, index) => `
+    <section class="topology-stage" role="listitem">
+      <div class="topology-stage-heading"><span>${escapeHtml(group.label)}</span>${index < 3 ? '<span class="topology-arrow" aria-hidden="true">→</span>' : ""}</div>
+      <div class="topology-nodes">${group.items.map((service) => service.id === "workflow-evidence" ? `
+        <div class="topology-node ${service.state === "healthy" ? "healthy" : "warning"}"><strong>${escapeHtml(service.name)}</strong><small>${escapeHtml(service.category)}</small></div>` : `
+        <button class="topology-node ${escapeHtml(service.state)} ${service.id === state.selectedService ? "active" : ""}" type="button" data-observability-service="${escapeHtml(service.id)}"><strong>${escapeHtml(service.name)}</strong><small>${escapeHtml(service.node)}</small></button>`).join("")}</div>
+    </section>`).join("") || '<p class="empty-state">No service relationships are available from the latest local inventory.</p>';
+  elements.observabilityTopology.querySelectorAll("button[data-observability-service]").forEach((button) => {
+    button.addEventListener("click", () => selectService(button.dataset.observabilityService));
+  });
+
+  elements.observabilityServicesList.innerHTML = items.length ? items.map((service) => `
+    <button class="observability-service-card ${service.id === state.selectedService ? "active" : ""}" type="button" data-observability-service="${escapeHtml(service.id)}">
+      <span class="service-state-mark ${servicePillClass(service)}" aria-hidden="true"></span><span><strong>${escapeHtml(service.name)}</strong><small>${escapeHtml(service.category)} · ${escapeHtml(service.node)}</small></span><span class="pill ${servicePillClass(service)}">${escapeHtml(service.state)}</span>
+    </button>`).join("") : '<p class="empty-state">No observed services are available from the latest local inventory.</p>';
+  elements.observabilityServicesList.querySelectorAll("button[data-observability-service]").forEach((button) => {
+    button.addEventListener("click", () => selectService(button.dataset.observabilityService));
+  });
+  const selected = items.find((service) => service.id === state.selectedService);
+  if (!selected) {
+    elements.observabilityServiceDetail.innerHTML = '<p class="empty-state">Choose a service to inspect its operational context.</p>';
+    return;
+  }
+  elements.observabilityServiceDetail.innerHTML = serviceDetailMarkup(selected, true);
+  bindServiceDetail(elements.observabilityServiceDetail, selected);
 }
 
 function renderBlueprints(blueprints) {
@@ -759,7 +837,7 @@ function renderCategories(addons) {
 }
 
 function selectView(view) {
-  if (!["overview", "platform-plans", "demos", "howto", "patch-labs", "readiness", "logs", "addons", "capabilities", "access", "mail"].includes(view)) {
+  if (!["overview", "platform-plans", "demos", "howto", "patch-labs", "readiness", "logs", "observability", "addons", "capabilities", "access", "mail"].includes(view)) {
     return;
   }
   state.activeView = view;
@@ -1703,7 +1781,7 @@ function render(payload) {
   renderSummary(payload.inventory);
   renderRoleFocus();
   renderCapacity(payload.inventory);
-  renderObservability(payload.inventory, payload.grafana_services || []);
+  renderObservabilityWorkspace(payload.inventory, payload.services || [], payload.grafana_services || []);
   renderBlueprints(payload.environment_blueprints);
   renderSecurityStatus(state.securityStatus);
   renderBlueprintBuilder(payload.environment_blueprint_profiles);
@@ -2052,6 +2130,7 @@ async function initialize() {
 elements.refreshButton.addEventListener("click", () => refresh(true));
 elements.restartButton.addEventListener("click", restartDashboard);
 elements.logsRefresh.addEventListener("click", () => refreshLogs(true));
+elements.observabilityRefresh.addEventListener("click", () => refresh(true));
 elements.logsClear.addEventListener("click", clearDashboardLog);
 elements.workflowLogs.addEventListener("click", () => selectView("logs"));
 elements.operationDismiss.addEventListener("click", () => {
