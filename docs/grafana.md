@@ -63,8 +63,8 @@ strip the credentials needed by the retained service.
 
 The administrator password is stored only under
 `aap_demo.grafana.admin_password` in the encrypted Vault. Obtain it only with
-the existing secret-display workflow in a private terminal; it is never shown
-by the dashboard or saved in local state.
+`aap-demo status --show-secrets` in a private terminal; it is never shown by
+the dashboard or saved in local state.
 
 ## Capacity
 
@@ -81,3 +81,5 @@ host capacity.
 - `2026-12-09T16:00:17Z` — Requested by: user — Change: make Grafana a standard part of every
   create scenario — Synopsis: Documented automatic idempotent reconciliation, deferred-work
   visibility, and the safe local retry path.
+- `2026-12-16T15:30:11Z` — Requested by: user — Change: show Grafana credentials with status
+  secret display — Synopsis: Documented the interactive-only Grafana administrator-password path.
