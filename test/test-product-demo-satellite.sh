@@ -521,3 +521,80 @@ else
   echo "FAIL: next-stage Satellite request surveys did not preserve their safe choices" >&2
   exit 1
 fi
+
+# The Bootc request has a dedicated implementation-contract survey.  It must
+# collect each RM-BOOTC-01 decision as safe approval metadata, not accept a
+# registry endpoint or secret, and leave the template in check mode.
+source "$satellite_lib"
+apd_apd_org_id() { printf '%s' '2'; }
+apd_satellite_template() {
+  printf '%s' '{"organization":2,"inventory":3,"project":4}'
+}
+curl() {
+  local url="" payload="" previous="" argument
+  for argument in "$@"; do
+    [ "$previous" != -d ] || payload="$argument"
+    case "$argument" in
+      https://*) url="$argument" ;;
+    esac
+    previous="$argument"
+  done
+  case "$url" in
+    *'/job_templates/?'*)
+      printf '%s' '{"count":1,"results":[{"id":42}]}'
+      ;;
+    *'/job_templates/42/survey_spec/'*)
+      printf '%s' "$payload" >"$TEST_DIR/bootc-survey.json"
+      printf '%s' '{}'
+      ;;
+    *'/job_templates/42/'*)
+      printf '%s' '{}'
+      ;;
+    *)
+      echo "Unexpected Bootc survey API call: $url" >&2
+      return 1
+      ;;
+  esac
+}
+AAP_API='https://controller.example/api/v2'
+AAP_USERNAME='admin'
+AAP_PASSWORD='unused'
+APD_SATELLITE_PROJECT_ID=4
+APD_PROJECT_ID=5
+APD_SATELLITE_OVERLAY_PROJECT_ID=6
+APD_EE_ID=7
+apd_configure_satellite_nondeploying_request \
+  'SATELLITE | Bootc Image Mode Request' 'bootc image-mode onboarding' \
+  'Approved RHEL image source' \
+  'rhel10-demo — RHEL 10, sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' \
+  bootc_implementation_contract >/dev/null
+if jq -e '
+  .name == "SATELLITE | Bootc Image Mode Request implementation contract"
+  and (.description | test("does not build, publish, provision, switch, roll back"))
+  and ([.spec[] | select(.required != true)] | length == 0)
+  and ([.spec[].variable] | sort == [
+    "satellite_bootc_builder_approval_reference",
+    "satellite_bootc_registry_approval_reference",
+    "satellite_bootc_retention_approval_reference",
+    "satellite_bootc_rollback_window_reference",
+    "satellite_bootc_signing_approval_reference",
+    "satellite_request_acknowledged",
+    "satellite_request_change_id",
+    "satellite_request_maintenance_window",
+    "satellite_request_selection"
+  ])
+  and ([.spec[].question_name] | index("Approved RHEL image source"))
+  and ([.spec[].question_name] | index("Dedicated builder approval reference"))
+  and ([.spec[].question_name] | index("Destination registry / repository approval reference"))
+  and ([.spec[].question_name] | index("Signing / verification authority approval reference"))
+  and ([.spec[].question_name] | index("Retention approval reference"))
+  and ([.spec[].question_name] | index("Rollback window / recovery approval reference"))
+  and (.spec[] | select(.variable == "satellite_request_selection") | .type == "multiplechoice")
+' "$TEST_DIR/bootc-survey.json" >/dev/null \
+  && grep -Fq 'no_log: true' "$satellite_request_playbook" \
+  && grep -Fq 'satellite_bootc_disallowed_survey_pattern' "$satellite_request_playbook"; then
+  echo "PASS: Bootc implementation contract surveys all six owner approvals without accepting secrets"
+else
+  echo "FAIL: Bootc implementation contract survey lost an approval or secret guard" >&2
+  exit 1
+fi

@@ -74,12 +74,15 @@ For `https://satellite.demo.lab` (or `SATELLITE_LAB_HOST`), enable and full-demo
    reviewable request only: it never imports content, creates or assigns a
    Satellite policy, installs a client, or scans a host.
 10. Reconcile non-deploying request surveys for general-node provisioning,
-    bootc image-mode onboarding, and custom content catalogs. They collect a
-    bounded, non-secret choice plus change, maintenance, rollback, and explicit
-    acknowledgement evidence. They never substitute a PXE fallback, arbitrary
-    image or repository URL, credential, or TLS/trust exception for a reviewed
-    source manifest. Insights readiness has no operator choice, so it remains
-    an automatic check rather than a survey.
+    bootc image-mode onboarding, and custom content catalogs. The Bootc survey
+    requires the approved immutable RHEL image source plus separate approval
+    references for the dedicated builder, destination registry/repository,
+    signing/verification authority, retention, and rollback window. It records
+    safe decision references and change evidence only; it never substitutes a
+    PXE fallback, arbitrary endpoint, credential, key, or TLS/trust exception
+    for a reviewed source manifest. The native AO approval remains the boundary
+    before each later implementation stage. Insights readiness has no operator
+    choice, so it remains an automatic check rather than a survey.
 
 An optional, deliberate Satellite image-provisioning profile can also create
 three general-purpose VMs. With the local KVM compute resource, the persistent
@@ -241,3 +244,4 @@ Prefer launching **SETUP | Satellite** directly if demo templates already exist.
 - `2026-12-15T14:57:07Z` — Requested by: user — Change: proceed with the approval-gated canary patch workflow — Synopsis: Documented the surveyed one-host Patch Dev canary, its non-secret inputs, and native AAP approval boundary.
 - `2026-12-15T17:12:11Z` — Requested by: user — Change: make SCAP profile selection surveyed rather than unattended — Synopsis: Documented the Satellite-refreshed, acknowledgement-gated SCAP profile request and its no-deployment boundary.
 - `2026-12-15T17:22:20Z` — Requested by: user — Change: make blockers requiring approval or selection into surveys — Synopsis: Documented bounded non-deploying request surveys for the remaining Satellite provisioning, bootc, and catalog choices.
+- `2026-12-16T19:04:31Z` — Requested by: user — Change: make each RM-BOOTC-01 decision an approval survey — Synopsis: Documented the six required non-secret Bootc implementation-contract approvals and the native AO gate before later work.

@@ -6,7 +6,7 @@ description: Forward-looking work that requires a decision, approved live enviro
 
 # aap-demo Remaining Roadmap
 
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-16
 
 This is a forward-looking backlog. Historical handoffs and superseded plans
 belong in Git history, tests, changelog entries, and their owning
@@ -35,10 +35,13 @@ publication authority. No item is permission to make that change.
 ## Highest-value unfinished work
 
 The guarded **Satellite Bootc Lifecycle Intake** workflow is now a real AO
-entry point: a manual AO launch opens the existing bounded AAP survey and then
-stops at an AO approval. That is intentionally only the intake and evidence
-stage. The ranked work below is what remains before it can safely automate an
-immutable-image lifecycle. It is ordered by value and dependency, not by ease.
+entry point: a manual AO launch opens a bounded AAP implementation-contract
+survey and then stops at an AO approval. The survey records the selected
+immutable RHEL source plus separate references for builder, registry/repository,
+signing/verification, retention, and rollback-window approvals. It is not itself
+an approval, does not retain secrets, and does not build or change anything. The
+ranked work below is what remains before it can safely automate an immutable-image
+lifecycle. It is ordered by value and dependency, not by ease.
 
 | ID | Outcome | Unblock condition | Evidence required before completion |
 |----|---------|-------------------|-------------------------------------|
@@ -111,3 +114,6 @@ backup, entitlement, or recovery evidence is missing.
 - `2026-12-15T17:59:24Z` — Requested by: user — Change: capture unfinished work from
   our discussions in priority order — Synopsis: Added the dependency-ordered bootc lifecycle
   completion plan and the remaining Fleet Reporting, documentation, remediation, and release work.
+- `2026-12-16T19:04:31Z` — Requested by: user — Change: make each RM-BOOTC-01 decision an
+  approval survey — Synopsis: Recorded the implemented six-field Bootc contract intake while
+  retaining the named-owner and evidence blockers for real automation.

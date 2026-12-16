@@ -545,8 +545,15 @@ apd_configure_satellite_scap_profile_request() {
 # license to invent an image, registry location, repository URL, credential, or
 # trust exception: the shared playbook only records the request as job evidence.
 apd_configure_satellite_nondeploying_request() {
-  local name="$1" category="$2" question="$3" choices="$4"
+  local name="$1" category="$2" question="$3" choices="$4" survey_kind="${5:-standard}"
   local org_id source request request_id payload survey
+  case "$survey_kind" in
+    standard | bootc_implementation_contract) ;;
+    *)
+      echo "ERROR: Unknown Satellite request survey kind '$survey_kind'" >&2
+      return 2
+      ;;
+  esac
   org_id=$(apd_apd_org_id) || return 1
   source=$(apd_satellite_template "LINUX | Compliance Scan with Satellite" \
     "$APD_SATELLITE_PROJECT_ID" "$APD_PROJECT_ID") || return 1
@@ -585,16 +592,36 @@ apd_configure_satellite_nondeploying_request() {
       return 1
       ;;
   esac
-  survey=$(jq -cn --arg name "$name" --arg category "$category" --arg question "$question" --arg choices "$choices" '
-    {name: ($name + " controls"),
-     description: ("Record the approved " + $category + " decision. This is an evidence-only request: no resource, repository, image, policy, host, or credential is changed."),
-     spec: [
-       {question_name: $question, question_description: "Choose only a listed, reviewable option. Free-form endpoints, credentials, and trust exceptions are deliberately not accepted.", required: true, type: "multiplechoice", variable: "satellite_request_selection", choices: $choices},
-       {question_name: "Change / approval ID", question_description: "Approved change or lab reference; never enter credentials.", required: true, type: "text", variable: "satellite_request_change_id", min: 1, max: 128},
-       {question_name: "Maintenance window", question_description: "Include timezone and approved time range, even though this request makes no change.", required: true, type: "text", variable: "satellite_request_maintenance_window", min: 1, max: 256},
-       {question_name: "Rollback / recovery reference", question_description: "Reference approved image cleanup, rebuild, or recovery evidence.", required: true, type: "text", variable: "satellite_request_rollback_reference", min: 1, max: 512},
-       {question_name: "Request acknowledged", question_description: "Selecting this records that the request is non-deploying and requires a separately reviewed implementation.", required: true, type: "multiplechoice", variable: "satellite_request_acknowledged", choices: "yes — record this request only; do not change Satellite or a host"}
-     ]}') || return 1
+  case "$survey_kind" in
+    standard)
+      survey=$(jq -cn --arg name "$name" --arg category "$category" --arg question "$question" --arg choices "$choices" '
+        {name: ($name + " controls"),
+         description: ("Record the approved " + $category + " decision. This is an evidence-only request: no resource, repository, image, policy, host, or credential is changed."),
+         spec: [
+           {question_name: $question, question_description: "Choose only a listed, reviewable option. Free-form endpoints, credentials, and trust exceptions are deliberately not accepted.", required: true, type: "multiplechoice", variable: "satellite_request_selection", choices: $choices},
+           {question_name: "Change / approval ID", question_description: "Approved change or lab reference; never enter credentials.", required: true, type: "text", variable: "satellite_request_change_id", min: 1, max: 128},
+           {question_name: "Maintenance window", question_description: "Include timezone and approved time range, even though this request makes no change.", required: true, type: "text", variable: "satellite_request_maintenance_window", min: 1, max: 256},
+           {question_name: "Rollback / recovery reference", question_description: "Reference approved image cleanup, rebuild, or recovery evidence.", required: true, type: "text", variable: "satellite_request_rollback_reference", min: 1, max: 512},
+           {question_name: "Request acknowledged", question_description: "Selecting this records that the request is non-deploying and requires a separately reviewed implementation.", required: true, type: "multiplechoice", variable: "satellite_request_acknowledged", choices: "yes — record this request only; do not change Satellite or a host"}
+         ]}') || return 1
+      ;;
+    bootc_implementation_contract)
+      survey=$(jq -cn --arg name "$name" --arg choices "$choices" '
+        {name: ($name + " implementation contract"),
+         description: "Record the six owner-approved bootc implementation decisions. This is evidence only: it does not build, publish, provision, switch, roll back, or grant registry, builder, signing, or Satellite access.",
+         spec: [
+           {question_name: "Approved RHEL image source", question_description: "Choose an immutable RHEL 9/10 source from the reviewed manifest catalog. Free-form image references, URLs, credentials, and trust exceptions are not accepted.", required: true, type: "multiplechoice", variable: "satellite_request_selection", choices: $choices},
+           {question_name: "Dedicated builder approval reference", question_description: "Record the approved builder identity or architecture-review reference only; do not enter an endpoint, credential, token, key, or command.", required: true, type: "text", variable: "satellite_bootc_builder_approval_reference", min: 1, max: 256},
+           {question_name: "Destination registry / repository approval reference", question_description: "Record the approved push-only registry/repository decision reference only; do not enter a registry URL, credential, token, or pull secret.", required: true, type: "text", variable: "satellite_bootc_registry_approval_reference", min: 1, max: 256},
+           {question_name: "Signing / verification authority approval reference", question_description: "Record the approved signing and verification authority reference only; do not enter a signing key, certificate, token, or verification bypass.", required: true, type: "text", variable: "satellite_bootc_signing_approval_reference", min: 1, max: 256},
+           {question_name: "Retention approval reference", question_description: "Record the approved retention policy and duration reference for the image, evidence, and recovery artifact; do not enter a credential.", required: true, type: "text", variable: "satellite_bootc_retention_approval_reference", min: 1, max: 256},
+           {question_name: "Rollback window / recovery approval reference", question_description: "Record the approved rollback window and recovery evidence reference. This does not authorize a switch or rollback.", required: true, type: "text", variable: "satellite_bootc_rollback_window_reference", min: 1, max: 512},
+           {question_name: "Change / approval ID", question_description: "Approved change or lab reference; never enter credentials.", required: true, type: "text", variable: "satellite_request_change_id", min: 1, max: 128},
+           {question_name: "Maintenance window", question_description: "Include timezone and approved time range, even though this request makes no change.", required: true, type: "text", variable: "satellite_request_maintenance_window", min: 1, max: 256},
+           {question_name: "Implementation contract acknowledged", question_description: "Selecting this records that the contract is non-deploying and that a separate native AO approval is required before each later implementation stage.", required: true, type: "multiplechoice", variable: "satellite_request_acknowledged", choices: "yes — record this bootc implementation contract only; do not change Satellite or a host"}
+         ]}') || return 1
+      ;;
+  esac
   curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
     -H "Content-Type: application/json" -d "$survey" \
     "${AAP_API}/job_templates/${request_id}/survey_spec/" >/dev/null || return 1
@@ -620,7 +647,7 @@ apd_configure_satellite_next_stage_requests() {
   [ -n "$bootc_choices" ] || bootc_choices='No approved immutable bootc manifest is registered — add one to the reviewed manifest catalog, then run aap-demo wire.'
   apd_configure_satellite_nondeploying_request \
     'SATELLITE | Bootc Image Mode Request' 'bootc image-mode onboarding' \
-    'Approved immutable bootc manifest' "$bootc_choices" || return 1
+    'Approved RHEL image source' "$bootc_choices" bootc_implementation_contract || return 1
   apd_configure_satellite_nondeploying_request \
     'SATELLITE | Custom Content Catalog Request' 'custom content catalog onboarding' \
     'Approved catalog platform and authority pattern' \

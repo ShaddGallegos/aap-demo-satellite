@@ -318,11 +318,15 @@ tailoring reference, and explicit acknowledgement, then records a no-change
 request. It does not download content, create or assign a policy, configure a
 client, or scan a host; each of those remains separately reviewed work.
 The same local Satellite reconciliation adds non-deploying AAP request surveys
-for general-node images, bootc source-manifest review, and custom-catalog
-platform/trust patterns. They capture only bounded non-secret choices and change
-evidence; absent images, external endpoints, credentials, and trust decisions
-remain actionable prerequisites, not free-form survey inputs. Insights readiness
-is automatic because there is no operator selection to record.
+for general-node images, bootc implementation contracts, and custom-catalog
+platform/trust patterns. The Bootc survey requires an approved immutable RHEL
+source-manifest selection plus separate approval references for its dedicated
+builder, destination registry/repository, signing/verification authority,
+retention, and rollback window. It captures only bounded non-secret choices and
+change evidence; absent images, external endpoints, credentials, keys, and trust
+decisions remain actionable prerequisites, not free-form survey inputs. AO holds
+the native approval boundary before each later Bootc implementation stage.
+Insights readiness is automatic because there is no operator selection to record.
 See the [Satellite demo guide](../../addons/product-demo-satellite/README.md)
 for local versus external Satellite behavior.
 
@@ -424,3 +428,4 @@ is the way to install them. Nothing you already run with the older command is be
 - `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
 - `2026-12-15T17:12:11Z` — Requested by: user — Change: make SCAP profile selection surveyed rather than unattended — Synopsis: Documented the refreshed, acknowledgement-gated no-change SCAP selection request.
 - `2026-12-15T17:22:20Z` — Requested by: user — Change: make blockers requiring approval or selection into surveys — Synopsis: Documented the bounded Satellite request surveys and the boundary for external prerequisites.
+- `2026-12-16T19:04:31Z` — Requested by: user — Change: make each RM-BOOTC-01 decision an approval survey — Synopsis: Documented the six required non-secret Bootc implementation-contract approvals and the native AO gate before later work.

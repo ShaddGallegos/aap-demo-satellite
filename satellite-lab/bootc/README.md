@@ -19,10 +19,18 @@ credential and `podman --password-stdin`. A dedicated builder produces the disk
 image; normal AAP execution environments do not receive privileged build access.
 
 The destination repository must be push-only, without an upstream URL. The
-survey records selection and change evidence only. A later native AAP approval
-is required before canary provisioning, image switching, or rollback.
+**SATELLITE | Bootc Image Mode Request** survey requires the selected immutable
+source manifest and separate non-secret approval references for the dedicated
+builder, destination registry/repository, signing/verification authority,
+retention, and rollback window. The answers are AAP job evidence, not Vault
+credentials; registry credentials and signing material remain in protected,
+scoped credential objects. A native AO approval remains required before every
+later implementation stage, including a canary, image switch, or rollback.
 
 ## Edit history
 
 - `2026-12-15T17:41:28Z` — Requested by: user — Change: proceed with automated bootc remediation
   — Synopsis: Added the immutable, non-secret bootc manifest contract and fail-closed preflight boundary.
+- `2026-12-16T19:09:12Z` — Requested by: user — Change: make each RM-BOOTC-01 decision an
+  approval survey — Synopsis: Documented the six non-secret implementation-contract approvals
+  and their distinction from Vault-backed credentials.

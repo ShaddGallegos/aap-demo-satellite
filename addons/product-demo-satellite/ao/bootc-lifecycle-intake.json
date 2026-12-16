@@ -1,7 +1,7 @@
 {
   "schema_version": "2.0.0",
   "name": "Satellite Bootc Lifecycle Intake",
-  "description": "Starts a governed bootc image-mode request. The AAP survey records only an approved immutable-manifest choice and change evidence; AO then requires a human review. This intake workflow never builds, publishes, provisions, switches, or rolls back a bootc image.",
+  "description": "Starts a governed bootc image-mode implementation-contract request. The AAP survey records the approved immutable RHEL image source plus dedicated builder, registry/repository, signing/verification, retention, and rollback-window decision references; AO then requires a human review. This intake workflow never builds, publishes, provisions, switches, or rolls back a bootc image.",
   "triggers": [
     {
       "id": "trigger_bootc_intake",
