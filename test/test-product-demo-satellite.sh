@@ -56,7 +56,9 @@ else
 fi
 
 satellite_request_playbook="$REPO_ROOT/addons/product-demo-satellite/playbooks/satellite-nondeploying-request.yml"
+bootc_preflight_playbook="$REPO_ROOT/addons/product-demo-satellite/playbooks/bootc-read-only-preflight.yml"
 bootc_ao_workflow="$REPO_ROOT/addons/product-demo-satellite/ao/bootc-lifecycle-intake.json"
+bootc_preflight_ao_workflow="$REPO_ROOT/addons/product-demo-satellite/ao/bootc-read-only-preflight.json"
 if grep -Fq 'apd_configure_satellite_next_stage_requests' "$satellite_lib" \
   && grep -Fq 'compute-resource images --name "KVM-Host"' "$satellite_lib" \
   && grep -Fq 'PXE fallback is prohibited' "$satellite_lib" \
@@ -85,6 +87,21 @@ if jq -e '
   echo "PASS: bootc intake is a manually triggered AO workflow with an AAP survey and approval boundary"
 else
   echo "FAIL: bootc AO intake must remain survey-driven, approval-gated, and non-deploying" >&2
+  exit 1
+fi
+
+if jq -e '
+  .name == "Satellite Bootc Read-Only Preflight Review"
+  and ([.triggers[].type] | index("manual_trigger"))
+  and ([.nodes[] | select(.type == "aap_job_template") | .parameters.job_template_name]
+       == ["SATELLITE | Bootc Read-Only Preflight"])
+  and ([.nodes[].type] | index("approval"))
+  and (.description | test("never contacts external systems"))
+  and (.description | test("or builds, publishes, provisions, switches, or rolls back"))
+' "$bootc_preflight_ao_workflow" >/dev/null; then
+  echo "PASS: Bootc read-only preflight is a separately approval-gated AO workflow"
+else
+  echo "FAIL: Bootc preflight must remain manual, approval-gated, and non-deploying" >&2
   exit 1
 fi
 
@@ -511,10 +528,11 @@ apd_configure_satellite_nondeploying_request() {
   printf '%s|%s|%s|%s\n' "$1" "$2" "$3" "$4" >>"$REQUEST_LOG"
 }
 apd_configure_satellite_next_stage_requests >/dev/null
-if [ "$(wc -l <"$REQUEST_LOG")" -eq 3 ] \
+if [ "$(wc -l <"$REQUEST_LOG")" -eq 4 ] \
   && grep -Fq 'General Node Provisioning Request|general-node image provisioning' "$REQUEST_LOG" \
   && grep -Fq 'No image is registered on KVM-Host' "$REQUEST_LOG" \
   && grep -Fq 'Bootc Image Mode Request|bootc image-mode onboarding' "$REQUEST_LOG" \
+  && grep -Fq 'Bootc Read-Only Preflight|bootc read-only preflight' "$REQUEST_LOG" \
   && grep -Fq 'Custom Content Catalog Request|custom content catalog onboarding' "$REQUEST_LOG"; then
   echo "PASS: missing Satellite images become a bounded survey request, not a PXE fallback"
 else
@@ -544,7 +562,11 @@ curl() {
       printf '%s' '{"count":1,"results":[{"id":42}]}'
       ;;
     *'/job_templates/42/survey_spec/'*)
-      printf '%s' "$payload" >"$TEST_DIR/bootc-survey.json"
+      if jq -e '.name | test("Read-Only Preflight")' <<<"$payload" >/dev/null; then
+        printf '%s' "$payload" >"$TEST_DIR/bootc-preflight-survey.json"
+      else
+        printf '%s' "$payload" >"$TEST_DIR/bootc-survey.json"
+      fi
       printf '%s' '{}'
       ;;
     *'/job_templates/42/'*)
@@ -597,4 +619,58 @@ if jq -e '
 else
   echo "FAIL: Bootc implementation contract survey lost an approval or secret guard" >&2
   exit 1
+fi
+
+apd_configure_satellite_nondeploying_request \
+  'SATELLITE | Bootc Read-Only Preflight' 'bootc read-only preflight' \
+  'Approved immutable RHEL image source' \
+  'rhel10-demo — RHEL 10, sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' \
+  bootc_read_only_preflight \
+  'addons/product-demo-satellite/playbooks/bootc-read-only-preflight.yml' >/dev/null
+if jq -e '
+  .name == "SATELLITE | Bootc Read-Only Preflight controls"
+  and (.description | test("does not contact a builder, registry, signing service, Satellite, or storage system"))
+  and ([.spec[] | select(.required != true)] | length == 0)
+  and ([.spec[].variable] | sort == [
+    "satellite_bootc_preflight_acknowledged",
+    "satellite_bootc_preflight_builder_reference",
+    "satellite_bootc_preflight_change_id",
+    "satellite_bootc_preflight_destination_reference",
+    "satellite_bootc_preflight_manifest",
+    "satellite_bootc_preflight_rollback_reference",
+    "satellite_bootc_preflight_satellite_reference",
+    "satellite_bootc_preflight_signature_reference",
+    "satellite_bootc_preflight_storage_reference"
+  ])
+  and ([.spec[].question_name] | index("Approved immutable RHEL image source"))
+  and ([.spec[].question_name] | index("Source signature / attestation evidence reference"))
+  and ([.spec[].question_name] | index("Push-only destination repository verification reference"))
+  and ([.spec[].question_name] | index("Satellite capability / version evidence reference"))
+  and ([.spec[].question_name] | index("Builder connectivity design reference"))
+  and ([.spec[].question_name] | index("Storage evidence reference"))
+  and ([.spec[].question_name] | index("Rollback reference"))
+  and (.spec[] | select(.variable == "satellite_bootc_preflight_manifest") | .type == "multiplechoice")
+' "$TEST_DIR/bootc-preflight-survey.json" >/dev/null \
+  && grep -Fq 'satellite_bootc_preflight_disallowed_pattern' "$bootc_preflight_playbook" \
+  && grep -Fq 'No builder, registry, signing service' "$bootc_preflight_playbook"; then
+  echo "PASS: Bootc preflight survey is bounded, evidence-only, and secret-safe"
+else
+  echo "FAIL: Bootc preflight survey lost an evidence requirement or secret guard" >&2
+  exit 1
+fi
+
+if command -v ansible-playbook >/dev/null 2>&1; then
+  if ansible-playbook -i localhost, -c local "$bootc_preflight_playbook" \
+    -e '{"satellite_bootc_preflight_manifest":"rhel10-demo — RHEL 10, sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","satellite_bootc_preflight_signature_reference":"SIG-100 attestation","satellite_bootc_preflight_destination_reference":"REP-101 push-only review","satellite_bootc_preflight_satellite_reference":"SAT-6.17-102","satellite_bootc_preflight_builder_reference":"token-value","satellite_bootc_preflight_storage_reference":"CAP-104","satellite_bootc_preflight_rollback_reference":"RB-105 sha256 record","satellite_bootc_preflight_change_id":"CHG-106","satellite_bootc_preflight_acknowledged":"yes — record this read-only preflight evidence only; do not change Satellite or a host"}' \
+    >"$TEST_DIR/bootc-preflight-negative.out" 2>&1; then
+    echo "FAIL: Bootc preflight accepted credential-like survey data" >&2
+    exit 1
+  fi
+  if grep -qi 'token-value' "$TEST_DIR/bootc-preflight-negative.out"; then
+    echo "FAIL: rejected Bootc preflight survey data was exposed in output" >&2
+    exit 1
+  fi
+  echo "PASS: Bootc preflight rejects and redacts credential-like survey data"
+else
+  echo "SKIP: Bootc preflight negative runtime check (ansible-playbook is not installed)"
 fi

@@ -81,8 +81,13 @@ For `https://satellite.demo.lab` (or `SATELLITE_LAB_HOST`), enable and full-demo
     safe decision references and change evidence only; it never substitutes a
     PXE fallback, arbitrary endpoint, credential, key, or TLS/trust exception
     for a reviewed source manifest. The native AO approval remains the boundary
-    before each later implementation stage. Insights readiness has no operator
-    choice, so it remains an automatic check rather than a survey.
+    before each later implementation stage. **SATELLITE | Bootc Read-Only
+    Preflight** is the next manual AO workflow: its separate survey requires
+    source-signature, destination push-only, Satellite capability, storage,
+    builder-connectivity-design, and rollback evidence references before a
+    second AO approval. It validates the bounded evidence and contacts no
+    external system. Insights readiness has no operator choice, so it remains
+    an automatic check rather than a survey.
 
 An optional, deliberate Satellite image-provisioning profile can also create
 three general-purpose VMs. With the local KVM compute resource, the persistent
@@ -245,3 +250,4 @@ Prefer launching **SETUP | Satellite** directly if demo templates already exist.
 - `2026-12-15T17:12:11Z` — Requested by: user — Change: make SCAP profile selection surveyed rather than unattended — Synopsis: Documented the Satellite-refreshed, acknowledgement-gated SCAP profile request and its no-deployment boundary.
 - `2026-12-15T17:22:20Z` — Requested by: user — Change: make blockers requiring approval or selection into surveys — Synopsis: Documented bounded non-deploying request surveys for the remaining Satellite provisioning, bootc, and catalog choices.
 - `2026-12-16T19:04:31Z` — Requested by: user — Change: make each RM-BOOTC-01 decision an approval survey — Synopsis: Documented the six required non-secret Bootc implementation-contract approvals and the native AO gate before later work.
+- `2026-12-16T20:13:40Z` — Requested by: user — Change: proceed with the next Bootc stage — Synopsis: Documented the separate read-only preflight-evidence survey, AO approval, and no-external-contact boundary.

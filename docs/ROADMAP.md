@@ -40,13 +40,18 @@ survey and then stops at an AO approval. The survey records the selected
 immutable RHEL source plus separate references for builder, registry/repository,
 signing/verification, retention, and rollback-window approvals. It is not itself
 an approval, does not retain secrets, and does not build or change anything. The
-ranked work below is what remains before it can safely automate an immutable-image
-lifecycle. It is ordered by value and dependency, not by ease.
+next manual AO workflow, **Satellite Bootc Read-Only Preflight Review**, now
+collects bounded signature, destination, Satellite-capability, builder-design,
+storage, and rollback evidence before its own approval. It makes no external
+connection, so live prerequisite verification remains blocked until named
+endpoints, owner authority, and scoped credentials exist. The ranked work below
+is what remains before it can safely automate an immutable-image lifecycle. It is
+ordered by value and dependency, not by ease.
 
 | ID | Outcome | Unblock condition | Evidence required before completion |
 |----|---------|-------------------|-------------------------------------|
 | RM-BOOTC-01 | A reviewable bootc implementation contract | Owner approves the supported RHEL 9/10 image source, dedicated builder, destination registry/repository, signing/verification authority, retention, and rollback window | Signed approved manifest; architecture review; explicit owner and recovery boundary; no secret appears in a survey, export, log, or Git |
-| RM-BOOTC-02 | Read-only AAP bootc preflight stage after the AO intake | RM-BOOTC-01 and a scoped AAP-to-builder/Satellite connectivity design | Validates immutable digest, manifest schema, source signature, destination push-only repository, Satellite version/capability, storage, and rollback reference; negative tests reject mutable tags, unsafe registry paths, absent signature evidence, and unavailable prerequisites |
+| RM-BOOTC-02 | Read-only AAP bootc preflight stage after the AO intake | The surveyed evidence template and AO approval now exist; owner still supplies RM-BOOTC-01 evidence plus a scoped AAP-to-builder/Satellite connectivity design | Validates bounded immutable digest selection and rejects unsafe or incomplete evidence; a later live adapter must verify source signature, destination push-only state, Satellite capability, storage, and rollback reference without exposing credentials |
 | RM-BOOTC-03 | Isolated reproducible image build and artifact attestation | RM-BOOTC-02 plus an approved disposable builder and registry write authority | Build occurs on the isolated builder with Vault-backed short-lived registry access; SBOM, provenance, digest, signature verification, image scan, and redacted build evidence are retained |
 | RM-BOOTC-04 | Satellite publication and lifecycle promotion adapter | RM-BOOTC-03 plus Satellite owner approval for one dedicated product/repository/content-view path | One immutable image is published and promoted DEV → TEST → PROD through native Satellite evidence; failure leaves existing content untouched and proves cleanup/retention behavior |
 | RM-BOOTC-05 | One disposable canary provision, registration, and validation | RM-BOOTC-04 plus an approved Satellite compute template/image and disposable canary authority | AO approval gates build/publication and canary provision separately; the canary registers into DEV, reports inventory/Insights facts, passes read-only health/compliance evidence, and has an approved delete/recovery path |
@@ -117,3 +122,6 @@ backup, entitlement, or recovery evidence is missing.
 - `2026-12-16T19:04:31Z` — Requested by: user — Change: make each RM-BOOTC-01 decision an
   approval survey — Synopsis: Recorded the implemented six-field Bootc contract intake while
   retaining the named-owner and evidence blockers for real automation.
+- `2026-12-16T20:13:40Z` — Requested by: user — Change: proceed with the next Bootc stage —
+  Synopsis: Recorded the non-deploying preflight-evidence and AO-approval assets while
+  retaining owner-controlled live-verification blockers.

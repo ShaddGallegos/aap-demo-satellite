@@ -546,9 +546,10 @@ apd_configure_satellite_scap_profile_request() {
 # trust exception: the shared playbook only records the request as job evidence.
 apd_configure_satellite_nondeploying_request() {
   local name="$1" category="$2" question="$3" choices="$4" survey_kind="${5:-standard}"
+  local playbook="${6:-addons/product-demo-satellite/playbooks/satellite-nondeploying-request.yml}"
   local org_id source request request_id payload survey
   case "$survey_kind" in
-    standard | bootc_implementation_contract) ;;
+    standard | bootc_implementation_contract | bootc_read_only_preflight) ;;
     *)
       echo "ERROR: Unknown Satellite request survey kind '$survey_kind'" >&2
       return 2
@@ -560,13 +561,13 @@ apd_configure_satellite_nondeploying_request() {
   request=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
     "${AAP_API}/job_templates/?name=$(jq -rn --arg name "$name" '$name | @uri')&organization=${org_id}") || return 1
   payload=$(jq -cn --argjson source "$source" --argjson project "$APD_SATELLITE_OVERLAY_PROJECT_ID" \
-    --argjson ee "$APD_EE_ID" --arg name "$name" --arg category "$category" '
+    --argjson ee "$APD_EE_ID" --arg name "$name" --arg category "$category" --arg playbook "$playbook" '
       {name: $name,
        description: ("Managed by aap-demo: records a reviewed " + $category + " request only; it does not change Satellite or a host."),
        organization: $source.organization,
        inventory: $source.inventory,
        project: $project,
-       playbook: "addons/product-demo-satellite/playbooks/satellite-nondeploying-request.yml",
+       playbook: $playbook,
        execution_environment: $ee,
        extra_vars: {satellite_request_category: $category} | tojson,
        job_type: "check",
@@ -621,6 +622,22 @@ apd_configure_satellite_nondeploying_request() {
            {question_name: "Implementation contract acknowledged", question_description: "Selecting this records that the contract is non-deploying and that a separate native AO approval is required before each later implementation stage.", required: true, type: "multiplechoice", variable: "satellite_request_acknowledged", choices: "yes — record this bootc implementation contract only; do not change Satellite or a host"}
          ]}') || return 1
       ;;
+    bootc_read_only_preflight)
+      survey=$(jq -cn --arg name "$name" --arg choices "$choices" '
+        {name: ($name + " controls"),
+         description: "Record the read-only evidence required before a separately approved bootc build design. This stage validates only bounded survey data; it does not contact a builder, registry, signing service, Satellite, or storage system and cannot build, publish, provision, switch, or roll back an image.",
+         spec: [
+           {question_name: "Approved immutable RHEL image source", question_description: "Choose only a reviewed RHEL 9/10 manifest with a sha256 digest. A mutable tag, free-form image reference, URL, credential, or trust exception is not accepted.", required: true, type: "multiplechoice", variable: "satellite_bootc_preflight_manifest", choices: $choices},
+           {question_name: "Source signature / attestation evidence reference", question_description: "Reference the approved source-signature or provenance evidence only; do not enter a signature, certificate, token, key, endpoint, or command.", required: true, type: "text", variable: "satellite_bootc_preflight_signature_reference", min: 1, max: 256},
+           {question_name: "Push-only destination repository verification reference", question_description: "Reference the approved proof that the destination is a dedicated push-only repository; do not enter a registry URL, credential, token, or pull secret.", required: true, type: "text", variable: "satellite_bootc_preflight_destination_reference", min: 1, max: 256},
+           {question_name: "Satellite capability / version evidence reference", question_description: "Reference the reviewed Satellite version and bootc-capability evidence; do not enter an endpoint or credential.", required: true, type: "text", variable: "satellite_bootc_preflight_satellite_reference", min: 1, max: 256},
+           {question_name: "Builder connectivity design reference", question_description: "Reference the approved, least-privilege AAP-to-builder connectivity design; this stage never tests or creates a connection.", required: true, type: "text", variable: "satellite_bootc_preflight_builder_reference", min: 1, max: 256},
+           {question_name: "Storage evidence reference", question_description: "Reference the reviewed builder, registry, and Satellite storage-capacity evidence; do not enter a credential or endpoint.", required: true, type: "text", variable: "satellite_bootc_preflight_storage_reference", min: 1, max: 256},
+           {question_name: "Rollback reference", question_description: "Reference the approved immutable rollback digest or recovery record. This does not authorize a switch or rollback.", required: true, type: "text", variable: "satellite_bootc_preflight_rollback_reference", min: 1, max: 512},
+           {question_name: "Change / approval ID", question_description: "Approved change or lab reference; never enter credentials.", required: true, type: "text", variable: "satellite_bootc_preflight_change_id", min: 1, max: 128},
+           {question_name: "Read-only preflight acknowledged", question_description: "Selecting this records that all external verification remains separately authorized and no build, publication, provision, switch, or rollback will run.", required: true, type: "multiplechoice", variable: "satellite_bootc_preflight_acknowledged", choices: "yes — record this read-only preflight evidence only; do not change Satellite or a host"}
+         ]}') || return 1
+      ;;
   esac
   curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
     -H "Content-Type: application/json" -d "$survey" \
@@ -648,6 +665,10 @@ apd_configure_satellite_next_stage_requests() {
   apd_configure_satellite_nondeploying_request \
     'SATELLITE | Bootc Image Mode Request' 'bootc image-mode onboarding' \
     'Approved RHEL image source' "$bootc_choices" bootc_implementation_contract || return 1
+  apd_configure_satellite_nondeploying_request \
+    'SATELLITE | Bootc Read-Only Preflight' 'bootc read-only preflight' \
+    'Approved immutable RHEL image source' "$bootc_choices" bootc_read_only_preflight \
+    'addons/product-demo-satellite/playbooks/bootc-read-only-preflight.yml' || return 1
   apd_configure_satellite_nondeploying_request \
     'SATELLITE | Custom Content Catalog Request' 'custom content catalog onboarding' \
     'Approved catalog platform and authority pattern' \

@@ -224,6 +224,13 @@ class LocalCatalogImportTests(unittest.TestCase):
                     "parameters": {"job_template_name": "SATELLITE | Bootc Image Mode Request"},
                 }],
             }))
+            (local / "bootc-read-only-preflight.json").write_text(json.dumps({
+                "name": "Satellite Bootc Read-Only Preflight Review",
+                "nodes": [{
+                    "type": "aap_job_template",
+                    "parameters": {"job_template_name": "SATELLITE | Bootc Read-Only Preflight"},
+                }],
+            }))
             args = SimpleNamespace(
                 route="ao.example.test",
                 token="synthetic",
@@ -266,6 +273,10 @@ class LocalCatalogImportTests(unittest.TestCase):
         self.assertEqual(labels["Upstream"], "ansible-tmm/aap-orchestrator-demos")
         self.assertEqual(
             labels["Satellite Bootc Lifecycle Intake"],
+            "aap-demo/product-demo-satellite",
+        )
+        self.assertEqual(
+            labels["Satellite Bootc Read-Only Preflight Review"],
             "aap-demo/product-demo-satellite",
         )
         local_node = next(

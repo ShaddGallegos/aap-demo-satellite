@@ -326,7 +326,13 @@ retention, and rollback window. It captures only bounded non-secret choices and
 change evidence; absent images, external endpoints, credentials, keys, and trust
 decisions remain actionable prerequisites, not free-form survey inputs. AO holds
 the native approval boundary before each later Bootc implementation stage.
-Insights readiness is automatic because there is no operator selection to record.
+The separate **SATELLITE | Bootc Read-Only Preflight** template and manual AO
+workflow then require signature/attestation, push-only-destination, Satellite
+capability, builder-connectivity-design, storage, and rollback evidence
+references. It validates only the bounded evidence and makes no external
+connection; a second AO approval is the boundary before separately reviewed
+build-design work. Insights readiness is automatic because there is no operator
+selection to record.
 See the [Satellite demo guide](../../addons/product-demo-satellite/README.md)
 for local versus external Satellite behavior.
 
@@ -429,3 +435,4 @@ is the way to install them. Nothing you already run with the older command is be
 - `2026-12-15T17:12:11Z` — Requested by: user — Change: make SCAP profile selection surveyed rather than unattended — Synopsis: Documented the refreshed, acknowledgement-gated no-change SCAP selection request.
 - `2026-12-15T17:22:20Z` — Requested by: user — Change: make blockers requiring approval or selection into surveys — Synopsis: Documented the bounded Satellite request surveys and the boundary for external prerequisites.
 - `2026-12-16T19:04:31Z` — Requested by: user — Change: make each RM-BOOTC-01 decision an approval survey — Synopsis: Documented the six required non-secret Bootc implementation-contract approvals and the native AO gate before later work.
+- `2026-12-16T20:13:40Z` — Requested by: user — Change: proceed with the next Bootc stage — Synopsis: Documented the manual read-only preflight workflow, its evidence survey, and its separate AO boundary.

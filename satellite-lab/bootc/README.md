@@ -27,6 +27,14 @@ credentials; registry credentials and signing material remain in protected,
 scoped credential objects. A native AO approval remains required before every
 later implementation stage, including a canary, image switch, or rollback.
 
+After the intake approval, start **Satellite Bootc Read-Only Preflight Review**
+in AO. Its AAP survey accepts only the selected immutable manifest plus safe
+references to source-signature/attestation, destination push-only verification,
+Satellite capability, builder-connectivity design, storage, and rollback
+evidence. It performs no connection or change. The following AO approval is
+therefore a build-design review boundary, not permission to create a builder,
+registry path, credential, content, canary, switch, or rollback.
+
 ## Edit history
 
 - `2026-12-15T17:41:28Z` — Requested by: user — Change: proceed with automated bootc remediation
@@ -34,3 +42,5 @@ later implementation stage, including a canary, image switch, or rollback.
 - `2026-12-16T19:09:12Z` — Requested by: user — Change: make each RM-BOOTC-01 decision an
   approval survey — Synopsis: Documented the six non-secret implementation-contract approvals
   and their distinction from Vault-backed credentials.
+- `2026-12-16T20:13:40Z` — Requested by: user — Change: proceed with the next Bootc stage —
+  Synopsis: Documented the evidence-only preflight workflow and its separate build-design approval boundary.
