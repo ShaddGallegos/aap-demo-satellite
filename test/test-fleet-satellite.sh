@@ -91,6 +91,15 @@ else
   _fail "activation_key_ensure_validates_name_and_remote_failure"
 fi
 
+if rg -Fq "read -r SAT_ORG SAT_FLEET_AK SAT_FLEET_CV SAT_FLEET_LCE" \
+  "$REPO_ROOT/includes/fleet-satellite.sh" \
+  && rg -Fq "\\t'\"'\"' read" "$REPO_ROOT/includes/fleet-satellite.sh" \
+  && ! rg -Fq 'IFS="$(printf "\\t")"' "$REPO_ROOT/includes/fleet-satellite.sh"; then
+  _pass "activation_key_input_uses_a_literal_tab_delimiter"
+else
+  _fail "activation_key_input_loses_its_tab_delimiter"
+fi
+
 if (
   export AK_LOG="$TMPDIR/activation-key.log"
   hammer() {
