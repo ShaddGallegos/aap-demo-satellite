@@ -19,7 +19,7 @@ from types import SimpleNamespace
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
-REF = "3e2b24e6c3d5519cb380298ce45727412f17e20d"
+REF = "3e2b24e6c3d5519cb380298ce45727412f17e20d"  # pragma: allowlist secret
 PROJECT = "aap-demo Lightwell CI/CD"
 MARKER = "Managed by aap-demo lightwell"
 WORKFLOW = "CI/CD Pipeline - Dev Test, Approval, Prod Deploy with Rollback"
@@ -33,6 +33,15 @@ TEMPLATES = {
     "CI/CD Demo - Setup Demo Host": "setup/cicd_setup_demo_host.yml",
 }
 LOCAL_TEMPLATES = {"CI/CD Demo - Close Loop", "CI/CD Demo - Simulate Lightwell PR"}
+DEMO_INPUTS = {
+    "app_name": "inventory-service",
+    "artifact_version": "2026.12.11-demo.1",
+    "git_sha": "0000000",
+    "ci_build_url": "https://ci.demo.invalid/runs/20261211",
+    "change_request": "",
+    "affected_cve": "CVE-2026-42424",
+    "ci_build_number": "20261211",
+}
 
 
 def load_helper(name: str, filename: str) -> Any:
@@ -160,43 +169,62 @@ def validate_workflow(document: dict[str, Any]) -> None:
         raise RuntimeError("CI/CD workflow bypasses human production approval")
 
 
-def constrain_webhook(document: dict[str, Any]) -> None:
+def configure_manual_trigger(document: dict[str, Any], demo_change: str = "") -> None:
+    """Replace the upstream CI webhook with a self-contained demo launch form.
+
+    The upstream workflow is intended to be called by a CI system.  That is a
+    poor fit for a spoken demonstration: an unrelated push can start the run
+    and missing CI context makes the workflow fail before the presenter reaches
+    the approval gate.  Retain the upstream graph, but make the local copy an
+    explicitly launched AO workflow with realistic, non-production defaults.
+    """
     if len(document.get("triggers", [])) != 1:
-        raise RuntimeError("CI/CD workflow must have exactly one authenticated webhook")
-    for trigger in document.get("triggers", []):
-        parameters = trigger.setdefault("parameters", {})
-        if (
-            trigger.get("type") != "webhook_trigger"
-            or parameters.get("webhook_path") != "lightwell-ci-cd"
-        ):
-            raise RuntimeError("CI/CD workflow has an unexpected trigger")
-        parameters["input_schema"] = {
-            "type": "object",
-            "additionalProperties": False,
-            "required": [
-                "app_name",
-                "artifact_version",
-                "git_sha",
-                "ci_build_url",
-                "change_request",
-            ],
-            "properties": {
-                "app_name": {"type": "string", "enum": ["inventory-service"]},
-                "artifact_version": {
-                    "type": "string",
-                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
-                },
-                "git_sha": {"type": "string", "pattern": "^[0-9a-fA-F]{7,64}$"},
-                "ci_build_url": {"type": "string", "pattern": "^https://", "maxLength": 2048},
-                "change_request": {"type": "string", "pattern": "^CHG[0-9]{1,30}$"},
-                "affected_cve": {"type": "string", "pattern": "^CVE-[0-9]{4}-[0-9]{4,10}$"},
-                "ci_build_number": {"type": "string", "pattern": "^[0-9]{1,20}$"},
-            },
-        }
+        raise RuntimeError("CI/CD workflow must have exactly one upstream webhook trigger")
+    trigger = document["triggers"][0]
+    parameters = trigger.get("parameters", {})
+    if (
+        trigger.get("type") != "webhook_trigger"
+        or parameters.get("webhook_path") != "lightwell-ci-cd"
+    ):
+        raise RuntimeError("CI/CD workflow has an unexpected upstream trigger")
+    trigger["type"] = "manual_trigger"
+    trigger["name"] = "Run Lightwell CI/CD demo"
+    # AO does not transmit JSON Schema defaults when its Run action is used
+    # without a form submission.  Put fixed fictional values in the owned demo
+    # definition instead, so a presenter can click Run without a missing-input
+    # failure or a call to OpenFlake.
+    trigger["parameters"] = {}
+    demo_inputs = {**DEMO_INPUTS, "change_request": demo_change}
+
+    def replace_trigger_inputs(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {key: replace_trigger_inputs(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [replace_trigger_inputs(item) for item in value]
+        if isinstance(value, str):
+            for name, demo_value in demo_inputs.items():
+                value = value.replace("${trigger." + name + "}", demo_value)
+            value = value.replace("ServiceNow", "local fictional ServiceNow-style")
+        return value
+
+    document["nodes"] = replace_trigger_inputs(document.get("nodes", []))
+
+
+def validate_manual_trigger(document: dict[str, Any]) -> None:
+    triggers = document.get("triggers", [])
+    if len(triggers) != 1 or triggers[0].get("type") != "manual_trigger":
+        raise RuntimeError("CI/CD workflow must expose exactly one manual trigger")
+    if "${trigger." in json.dumps(document.get("nodes", [])):
+        raise RuntimeError("CI/CD manual workflow still depends on launch input")
 
 
 def provision(
-    api: Any, ao: Any, importer: Any, bindings: dict[str, str], config: dict[str, str]
+    api: Any,
+    ao: Any,
+    importer: Any,
+    bindings: dict[str, str],
+    config: dict[str, str],
+    demo_change: str = "",
 ) -> None:
     inventory = require(api, "inventories", config["inventory"])
     machine = require(api, "credentials", config["machine_credential"])
@@ -267,7 +295,8 @@ def provision(
         )
         document = json.loads(source.read_text())
         validate_workflow(document)
-        constrain_webhook(document)
+        configure_manual_trigger(document, demo_change)
+        validate_manual_trigger(document)
         source.write_text(json.dumps(document))
         project_payload = {
             "name": PROJECT,
@@ -345,7 +374,7 @@ def provision(
             ref=REF,
             mcp_credential_id=None,
             mcp_integration_id=None,
-            webhook_service_account_name="aap-demo Lightwell CI",
+            webhook_service_account_name=None,
             **bindings,
         )
         importer.import_workflows(args)
@@ -355,7 +384,7 @@ def provision(
     )
 
 
-def activate_workflow(ao: Any, caller_id: str) -> None:
+def activate_workflow(ao: Any) -> None:
     records = ao.request("/workflows?limit=100")["resources"]
     if len(records) >= 100:
         raise RuntimeError("AO workflow list may be truncated; refusing activation")
@@ -372,15 +401,7 @@ def activate_workflow(ao: Any, caller_id: str) -> None:
     record = ao.request(path)
     document = record["version"]["workflow_definition"]
     validate_workflow(document)
-    triggers = [item for item in document["triggers"] if item["type"] == "webhook_trigger"]
-    if len(triggers) != 1 or (
-        triggers[0]["parameters"].get("authorized_service_account_ids") != [caller_id]
-        or triggers[0]["parameters"].get("input_schema", {}).get("additionalProperties")
-        is not False
-    ):
-        raise RuntimeError(
-            "Refusing to activate an unconstrained or incorrectly authorized webhook"
-        )
+    validate_manual_trigger(document)
     if record.get("has_validation_issues"):
         raise RuntimeError("AO reports workflow validation issues; activation refused")
     version = record["version"]["version"]
@@ -396,7 +417,7 @@ def activate_workflow(ao: Any, caller_id: str) -> None:
         record = ao.request(path)
     if not record.get("is_enabled") or record.get("published_version_number") != version:
         raise RuntimeError("AO did not activate the reviewed Lightwell workflow version")
-    print("Activated the reviewed approval-gated AO webhook; no workflow run launched")
+    print("Activated the reviewed approval-gated AO manual trigger; no workflow run launched")
 
 
 def remove(api: Any, ao: Any, importer: Any) -> None:
@@ -499,13 +520,15 @@ def main() -> int:
     if args.delete:
         remove(api, ao, importer)
     else:
+        prepare = load_helper("lightwell_prepare", "../../lightwell/prepare.py")
         if args.prepare:
-            prepare = load_helper("lightwell_prepare", "../../lightwell/prepare.py")
             prepare.prepare_aap(api)
             config = configuration()
-        provision(api, ao, importer, access["bindings"], config)
+        demo_change = prepare.seed_demo_change()
+        provision(api, ao, importer, access["bindings"], config, demo_change)
+        activate_workflow(ao)
         if args.prepare:
-            activate_workflow(ao, prepare.configure_ci(ao))
+            prepare.configure_manual_ci()
     return 0
 
 

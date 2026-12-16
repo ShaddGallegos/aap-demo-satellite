@@ -1,0 +1,1 @@
+{"schema_version":1,"name":"replace-with-approved-manifest","rhel_major":10,"source_image":"registry.redhat.io/rhel10/rhel-bootc@sha256:REPLACE_WITH_64_LOWERCASE_HEX_DIGEST","destination":{"product":"bootc","repository":"rhel10-bootc-demo"},"lifecycle":{"content_view":"RHEL10","environment":"DEV"},"rollback":{"digest":"sha256:REPLACE_WITH_64_LOWERCASE_HEX_DIGEST"}}

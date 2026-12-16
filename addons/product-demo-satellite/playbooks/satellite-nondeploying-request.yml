@@ -1,0 +1,37 @@
+---
+- name: Record a reviewed Satellite next-stage request
+  hosts: localhost
+  gather_facts: false
+  vars:
+    satellite_request_category: ''
+    satellite_request_selection: ''
+    satellite_request_change_id: ''
+    satellite_request_maintenance_window: ''
+    satellite_request_rollback_reference: ''
+    satellite_request_acknowledged: ''
+  tasks:
+    - name: Require a bounded, acknowledged request
+      ansible.builtin.assert:
+        that:
+          - satellite_request_category | length > 0
+          - satellite_request_selection | length > 0
+          - satellite_request_change_id | length > 0
+          - satellite_request_maintenance_window | length > 0
+          - satellite_request_rollback_reference | length > 0
+          - satellite_request_acknowledged == 'yes — record this request only; do not change Satellite or a host'
+        fail_msg: >-
+          Supply the bounded survey choice, non-secret approval metadata, and
+          acknowledgement. This request cannot supply an image, endpoint,
+          credential, or trust exception.
+
+    - name: Publish the request without changing Satellite or a host
+      ansible.builtin.debug:
+        msg:
+          category: "{{ satellite_request_category }}"
+          selection: "{{ satellite_request_selection }}"
+          change_id: "{{ satellite_request_change_id }}"
+          maintenance_window: "{{ satellite_request_maintenance_window }}"
+          rollback_reference: "{{ satellite_request_rollback_reference }}"
+          outcome: >-
+            Request recorded only. No Satellite resource, repository, image,
+            compliance policy, host, credential, or external service changed.

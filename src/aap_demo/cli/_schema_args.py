@@ -63,6 +63,17 @@ CLI_ONLY_OPTIONS = frozenset(
         "--extra-vars",
         "-e",
         "--stdin",
+        # Scenario-profile command inputs are recorded as bounded, non-secret
+        # intent; they are not global configuration settings.
+        "--scenario",
+        "--product",
+        "--openshift",
+        "--platform",
+        "--add-product",
+        "--remove-product",
+        "--add-node",
+        "--add-git",
+        "--git-auth",
     }
 )
 

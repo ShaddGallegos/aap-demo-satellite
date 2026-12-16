@@ -93,6 +93,7 @@ const elements = {
   lastUpdated: document.querySelector("#last-updated"),
   logsList: document.querySelector("#logs-list"),
   logsClear: document.querySelector("#logs-clear"),
+  logsExport: document.querySelector("#logs-export"),
   logsLiveStatus: document.querySelector("#logs-live-status"),
   logsRefresh: document.querySelector("#logs-refresh"),
   logsScope: document.querySelector("#logs-scope"),
@@ -539,7 +540,7 @@ function renderBlueprints(blueprints) {
     "Select a saved blueprint to validate it and deploy its local foundation and chosen add-ons. Deployment requires a separate confirmation and uses only already-configured Vault references.";
 }
 
-function securityComponentVersion(value, fallback = "Version unavailable") {
+function securityComponentVersion(value, fallback = "Runtime version not reported") {
   const version = String(value || "").trim();
   return version ? `Version ${version.replace(/^v(?=\d)/, "")}` : fallback;
 }
@@ -567,20 +568,26 @@ function securityComponentCoverage(payload, status) {
       detail: inventory.cluster?.state === "running"
         ? "Observed locally; use native OpenShift security and update guidance" : "Cluster is not running or cannot be observed",
     },
-    ...addons.map((addon) => ({
-      name: addon.name,
-      // Add-on contracts do not claim a runtime product version. Show the
-      // local OpenDemo revision separately rather than inventing one.
-      version: securityComponentVersion(
-        addon.version,
-        openDemoVersion ? `OpenDemo configuration ${openDemoVersion}` : "Version unavailable",
-      ),
-      category: "Configured product",
-      state: addon.state === "healthy" ? "native_review" : "attention",
-      detail: addon.state === "healthy"
-        ? "Configured locally; product-specific advisories require native review"
-        : `${stateLabel(addon.state)} locally; review operational and security evidence`,
-    })),
+    ...addons.map((addon) => {
+      const configured = ["running", "enabled"].includes(addon.state);
+      const statusPending = addon.status_pending === true;
+      return {
+        name: addon.name,
+        // Add-on contracts do not claim a runtime product version. Show the
+        // local OpenDemo revision separately rather than inventing one.
+        version: securityComponentVersion(
+          addon.version,
+          openDemoVersion ? `OpenDemo configuration ${openDemoVersion}` : "Runtime version not reported",
+        ),
+        category: "Configured product",
+        state: statusPending ? "status_pending" : configured ? "native_review" : "attention",
+        detail: statusPending
+          ? "Configured locally; live runtime status is still being collected"
+          : configured
+            ? "Configured locally; product-specific advisories require native review"
+            : `${stateLabel(addon.state)} locally; review operational and security evidence`,
+      };
+    }),
   ];
 }
 
@@ -596,6 +603,7 @@ function securityComponentLabel(component) {
     review: "Review advisories",
     attention: "Needs attention",
     native_review: "Native review needed",
+    status_pending: "Live status pending",
     unavailable: "Unavailable",
     not_checked: "Not checked",
   }[component.state] || "Not checked";
@@ -701,6 +709,12 @@ function newBlueprintDraft(profile) {
     customer_id: "", operator: "", approval_contact: "", cost_center: "",
     cluster_preset: "openshift", optional_addons: [...profile.optional_addons],
   };
+}
+
+function blueprintCommand(profile, preset) {
+  const profileFlag = profile?.create_profile;
+  const presetFlag = preset === "openshift" ? "--sno" : "--microshift";
+  return profileFlag ? `aap-demo create --${profileFlag} ${presetFlag}` : "";
 }
 
 function blueprintPortableDocument(draft) {
@@ -825,7 +839,7 @@ function renderBlueprintBuilder(profiles) {
       <section><h3>3. Choose the local cluster</h3><fieldset class="blueprint-select-group"><legend>Cluster type <span>(choose one)</span></legend><div class="blueprint-choice-row">
         <label class="blueprint-choice ${draft.cluster_preset === "openshift" ? "active" : ""}"><input type="radio" name="blueprint-preset" value="openshift" data-blueprint-preset="openshift" ${draft.cluster_preset === "openshift" ? "checked" : ""}> <span>Single-node OpenShift</span></label>
         <label class="blueprint-choice ${draft.cluster_preset === "microshift" ? "active" : ""}"><input type="radio" name="blueprint-preset" value="microshift" data-blueprint-preset="microshift" ${draft.cluster_preset === "microshift" ? "checked" : ""}> <span>MicroShift</span></label>
-      </div></fieldset></section>
+      </div></fieldset><p class="muted">CLI equivalent after review: <code>${escapeHtml(blueprintCommand(profile, draft.cluster_preset))}</code>. Saving this plan does not run that command.</p></section>
       <section><h3>4. Add optional capabilities</h3><p class="muted">Choose any that belong in this plan. Leave a box clear when it is not part of the review.</p>
         <fieldset class="blueprint-select-group"><legend>Optional capabilities <span>(choose any)</span></legend><div class="blueprint-options">
           ${profile.optional_addons.map((addon) => `<label class="blueprint-option"><input type="checkbox" data-blueprint-addon="${escapeHtml(addon)}" value="${escapeHtml(addon)}" ${draft.optional_addons.includes(addon) ? "checked" : ""}><span>${escapeHtml(addon.replace(/-/g, " "))}</span></label>`).join("")}
@@ -1394,6 +1408,57 @@ function sortLogRecords(records) {
   });
 }
 
+function visibleLogRecords(records) {
+  return sortLogRecords(records.filter((record) =>
+    (state.logSource === "all" || record.source === state.logSource) &&
+    (state.logSeverity === "all" || record.severity === state.logSeverity),
+  ));
+}
+
+function logExportFilename() {
+  const timestamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+  return `aap-demo-live-local-diagnostics-${timestamp}.txt`;
+}
+
+function exportVisibleLogs() {
+  const records = Array.isArray(state.logs?.records) ? state.logs.records : [];
+  const visible = visibleLogRecords(records);
+  if (!visible.length) {
+    showAlert("There are no visible log records to export.");
+    return;
+  }
+  const filters = `Source: ${state.logSource}; severity: ${state.logSeverity}; sort: ${state.logSort}`;
+  const lines = [
+    "aap-demo live local diagnostics",
+    `Exported: ${new Date().toISOString()}`,
+    `Scope: ${state.logs?.scope || "Redacted local diagnostic evidence."}`,
+    `Filters: ${filters}`,
+    `Records: ${visible.length}`,
+    "",
+  ];
+  visible.forEach((record) => {
+    lines.push(
+      `[${record.timestamp || "Observed now"}] ${logSeverityLabel(logSeverityClass(record.severity))} — ${record.source || "Local dashboard"}`,
+      `Event: ${record.event_type || "system"} | Node: ${record.node || "Local dashboard host"}`,
+      String(record.message || "No detail provided."),
+    );
+    if (record.guidance) lines.push(`Next step: ${record.guidance}`);
+    if (record.report_guidance) lines.push(`Report-ready evidence: ${record.report_guidance}`);
+    lines.push("");
+  });
+  const blob = new Blob([`${lines.join("\n")}\n`], {type: "text/plain;charset=utf-8"});
+  const download = document.createElement("a");
+  const downloadUrl = URL.createObjectURL(blob);
+  download.href = downloadUrl;
+  download.download = logExportFilename();
+  download.hidden = true;
+  document.body.append(download);
+  download.click();
+  download.remove();
+  window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 0);
+  elements.logsLiveStatus.textContent = `Exported ${visible.length} visible redacted record${visible.length === 1 ? "" : "s"}.`;
+}
+
 function logTriage(record, severity) {
   if (!["error", "failure"].includes(severity)) return "";
   const guidance = record.guidance || "Review the source, timestamp, and message above. Run aap-demo status --json to collect current local state before retrying.";
@@ -1410,10 +1475,8 @@ function renderLogs(payload) {
   elements.logsSourceFilter.value = state.logSource;
   elements.logsSeverityFilter.value = state.logSeverity;
   elements.logsSort.value = state.logSort;
-  const visible = sortLogRecords(records.filter((record) =>
-    (state.logSource === "all" || record.source === state.logSource) &&
-    (state.logSeverity === "all" || record.severity === state.logSeverity),
-  ));
+  const visible = visibleLogRecords(records);
+  elements.logsExport.disabled = visible.length === 0;
   const totals = ["warning", "error", "failure"].map((severity) => ({
     severity,
     count: records.filter((record) => record.severity === severity).length,
@@ -1782,7 +1845,9 @@ function renderAddons(addons) {
       const enableLabel = independentVm ? "Install / start VM" : "Enable";
       const disableLabel = independentVm ? "Stop VM (retain data)" : "Disable";
       const safety = addon.safety || {};
-      const button = addon.supported === false
+      const button = addon.status_pending
+        ? '<button class="button secondary" type="button" disabled>Checking status…</button>'
+        : addon.supported === false
         ? '<button class="button" type="button" disabled>Unavailable on Windows</button>'
         : addon.enabled
         ? `<button class="button danger" type="button" data-action="disable" data-addon="${addon.id}" ${operationRunning ? "disabled" : ""}>${disableLabel}</button>`
@@ -1791,18 +1856,20 @@ function renderAddons(addons) {
         <article class="addon-card">
           <div class="addon-heading">
             <h3>${escapeHtml(addon.name)}</h3>
-            <span class="pill ${escapeHtml(addon.state)}">${escapeHtml(stateLabel(addon.state))}</span>
+            <span class="pill ${escapeHtml(addon.state)}">${escapeHtml(addon.status_pending ? "Status pending" : stateLabel(addon.state))}</span>
           </div>
-          <p class="category">${escapeHtml(addon.category)}</p>
-          <p class="description">${escapeHtml(addon.description)}</p>
-          <p class="addon-safety ${escapeHtml(safetyTone(safety))}"><strong>${escapeHtml(safetyLabel(safety))}:</strong> ${escapeHtml(safety.notice || "Review the add-on contract before enabling.")}</p>
-          <p class="addon-meta">${escapeHtml(dependencies + availability)}</p>
-          <p class="addon-capacity">${escapeHtml(addon.id === "gitea"
-            ? "Outside CRC: 2 CPUs, 2 GiB RAM, 40 GiB thin OS disk + host NFS"
-            : addon.id === "grafana"
-              ? "Outside CRC: 2 CPUs, 4 GiB RAM, 40 GiB thin OS disk + retained Grafana data"
-              : capacityText)}</p>
-          ${featureGuidanceMarkup(addon.id)}
+          <div class="addon-content">
+            <p class="category">${escapeHtml(addon.category)}</p>
+            <p class="description">${escapeHtml(addon.description)}</p>
+            <p class="addon-safety ${escapeHtml(safetyTone(safety))}"><strong>${escapeHtml(safetyLabel(safety))}:</strong> ${escapeHtml(safety.notice || "Review the add-on contract before enabling.")}</p>
+            <p class="addon-meta">${escapeHtml(dependencies + availability)}</p>
+            <p class="addon-capacity">${escapeHtml(addon.id === "gitea"
+              ? "Outside CRC: 2 CPUs, 2 GiB RAM, 40 GiB thin OS disk + host NFS"
+              : addon.id === "grafana"
+                ? "Outside CRC: 2 CPUs, 4 GiB RAM, 40 GiB thin OS disk + retained Grafana data"
+                : capacityText)}</p>
+            ${featureGuidanceMarkup(addon.id)}
+          </div>
           <div class="addon-footer">
             <span class="muted">${escapeHtml(addon.short_name || addon.id)}</span>
             ${button}
@@ -1816,15 +1883,43 @@ function renderAddons(addons) {
   bindFeatureGuidance(elements.addonGrid);
 }
 
+async function renderAddonCatalog() {
+  try {
+    const payload = await api("/api/addons");
+    if (state.payload || !Array.isArray(payload.addons)) return;
+    renderCategories(payload.addons);
+    renderAddons(payload.addons);
+  } catch (_) {
+    // The status refresh supplies the normal error message. Keep the initial
+    // loading state when even the local, static catalog cannot be read.
+  }
+}
+
+async function renderBootstrapDashboard() {
+  try {
+    const payload = await api("/api/bootstrap");
+    if (state.payload || !payload?.observation?.fallback) return;
+    render(payload);
+    // Bootstrap data keeps the dashboard useful while the first full probe is
+    // in progress. Do not raise an outage alert unless that probe actually
+    // fails; status_pending labels already make the limited observation clear.
+  } catch (_) {
+    // refresh() reports a live-status failure. Keep static learning and catalog
+    // content available even if the configuration-only fallback is unavailable.
+  }
+}
+
 function renderCapabilities(capabilities) {
   const items = Array.isArray(capabilities) ? capabilities : [];
   elements.capabilitiesList.innerHTML = items.length ? items.map((capability) => `
     <article class="capability-card">
       <div class="addon-heading"><h3>${escapeHtml(capability.name)}</h3><span class="pill ${capability.dashboard_action ? "enabled" : "disabled"}">${capability.dashboard_action ? "Dashboard ready" : "Read-only"}</span></div>
-      <p class="category">${escapeHtml(capability.category)}</p>
-      <p class="description">${escapeHtml(capability.summary)}</p>
-      <p class="addon-safety ${["preview", "experimental"].includes(capability.maturity) ? "warning" : ""}"><strong>${escapeHtml(capability.maturity)}:</strong> ${escapeHtml(capability.notice)}</p>
-      ${featureGuidanceMarkup(capability.id)}
+      <div class="capability-content">
+        <p class="category">${escapeHtml(capability.category)}</p>
+        <p class="description">${escapeHtml(capability.summary)}</p>
+        <p class="addon-safety ${["preview", "experimental"].includes(capability.maturity) ? "warning" : ""}"><strong>${escapeHtml(capability.maturity)}:</strong> ${escapeHtml(capability.notice)}</p>
+        ${featureGuidanceMarkup(capability.id)}
+      </div>
       <div class="addon-footer"><span class="muted">${escapeHtml(capability.id)}</span>${capability.dashboard_action ? '<button class="button secondary" type="button" data-capability-view="addons">Open Add-ons</button>' : '<span class="muted">Dashboard controls require explicit review.</span>'}</div>
     </article>`).join("") : '<p class="empty-state">No valid project capability contracts were found.</p>';
   elements.capabilitiesList.querySelectorAll("button[data-capability-view]").forEach((button) => {
@@ -2024,7 +2119,11 @@ async function refresh(fresh = false) {
     clearAlert();
     render(payload);
   } catch (error) {
-    showAlert(error.message);
+    if (state.payload?.observation?.fallback) {
+      showAlert(`Live status is temporarily unavailable: ${error.message} Showing configured local state; workload health and routes will refresh automatically.`);
+    } else {
+      showAlert(error.message);
+    }
   } finally {
     state.refreshing = false;
     elements.refreshButton.disabled = false;
@@ -2033,6 +2132,10 @@ async function refresh(fresh = false) {
 
 async function toggleAddon(addonId, action) {
   if (state.restarting) {
+    return;
+  }
+  if (state.payload?.observation?.fallback) {
+    showAlert("Live status is still recovering. Wait for it to refresh before changing an add-on.");
     return;
   }
   if (action === "disable") {
@@ -2381,9 +2484,16 @@ function startOperationPolling() {
 async function initialize() {
   const requestedView = new URLSearchParams(window.location?.search || "").get("view");
   if (requestedView) selectView(requestedView);
+  // Workbooks and patch-lab guidance are local, static learning material. Render
+  // them before any live-status request so a slow cluster probe cannot leave
+  // the How To screen looking empty while the dashboard is loading.
+  renderPatchLabs();
+  renderWorkbooks();
   try {
     const session = await api("/api/session");
     state.sessionToken = session.token;
+    await renderAddonCatalog();
+    await renderBootstrapDashboard();
     const preferences = await api("/api/report-preferences");
     if (!preferences.configured) {
       const captureEnabled = window.confirm(
@@ -2393,7 +2503,6 @@ async function initialize() {
         method: "POST", body: JSON.stringify({capture_enabled: captureEnabled}),
       });
     }
-    renderPatchLabs();
     await refresh();
     if (state.payload?.operation?.status === "running") {
       startOperationPolling();
@@ -2418,6 +2527,7 @@ async function initialize() {
 elements.refreshButton.addEventListener("click", () => refresh(true));
 elements.restartButton.addEventListener("click", restartDashboard);
 elements.logsRefresh.addEventListener("click", () => refreshLogs(true));
+elements.logsExport.addEventListener("click", exportVisibleLogs);
 elements.observabilityRefresh.addEventListener("click", () => refresh(true));
 elements.logsClear.addEventListener("click", clearDashboardLog);
 elements.workflowLogs.addEventListener("click", openNotificationLogs);

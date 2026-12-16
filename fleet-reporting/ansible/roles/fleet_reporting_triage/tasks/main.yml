@@ -1,0 +1,83 @@
+---
+- name: Validate advisory triage source files on the control node
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  delegate_to: localhost
+  become: false
+  loop:
+    - "{{ fleet_reporting_triage_source_root }}/triage/fleet_triage.py"
+    - "{{ fleet_reporting_triage_source_root }}/common/evidence_store.py"
+  register: fleet_reporting_triage_source
+
+- name: Require the complete Phase 3 triage source
+  ansible.builtin.assert:
+    that: fleet_reporting_triage_source.results | map(attribute='stat.exists') | list | min
+    fail_msg: Run this playbook from the checked-out fleet-reporting/ansible directory.
+
+- name: Create the advisory triage installation directory
+  ansible.builtin.file:
+    path: "{{ fleet_reporting_triage_install_root }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Require a positive retained-event limit
+  ansible.builtin.assert:
+    that:
+      - fleet_reporting_triage_max_events | int > 0
+    fail_msg: fleet_reporting_triage_max_events must be at least one.
+
+- name: Install the bounded advisory triage service
+  ansible.builtin.copy:
+    src: "{{ fleet_reporting_triage_source_root }}/triage/"
+    dest: "{{ fleet_reporting_triage_install_root }}/"
+    owner: root
+    group: root
+    mode: preserve
+  notify: Restart Fleet Reporting triage
+
+- name: Install the shared locked evidence store for advisory triage
+  ansible.builtin.copy:
+    src: "{{ fleet_reporting_triage_source_root }}/common/"
+    dest: /opt/fleet-reporting/common/
+    owner: root
+    group: root
+    mode: preserve
+  notify: Restart Fleet Reporting triage
+
+- name: Install the advisory triage systemd service
+  ansible.builtin.template:
+    src: fleet-reporting-triage.service.j2
+    dest: /etc/systemd/system/fleet-reporting-triage.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - Reload systemd
+    - Restart Fleet Reporting triage
+
+- name: Reload systemd before starting advisory triage
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Start the loopback-only advisory triage service
+  ansible.builtin.service:
+    name: fleet-reporting-triage
+    state: started
+    enabled: true
+
+- name: Verify the loopback advisory triage health endpoint
+  ansible.builtin.uri:
+    url: "http://{{ fleet_reporting_triage_bind_address }}:{{ fleet_reporting_triage_bind_port }}/healthz"
+    method: GET
+    return_content: true
+    status_code: 200
+  register: fleet_reporting_triage_health
+  changed_when: false
+
+- name: Require a ready advisory triage health response
+  ansible.builtin.assert:
+    that:
+      - fleet_reporting_triage_health.json.status == 'ready'
+    fail_msg: Advisory triage started but did not return its expected loopback health response.

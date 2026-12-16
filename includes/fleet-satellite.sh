@@ -27,9 +27,13 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/ssh-trust.sh"
 SAT_HOST="${SATELLITE_LAB_HOST:-satellite.demo.lab}"
 SAT_IP="${SATELLITE_LAB_IP:-192.168.122.20}"
 SAT_AK_NAME="${SAT_FLEET_AK:-fleet-rhel9}"
-# The APD lab profile supplies the discovered content organization explicitly.
-SAT_ORG="${SAT_ORG:-Demo Org}"
-SAT_ORG_LABEL="${SAT_ORG_LABEL:-Demo_Org}"
+# Do not select a content organization while this helper is sourced.  A full
+# demo registers Fleet before its later wiring phase discovers the published
+# Satellite profile; assigning a default here would turn that later discovery
+# into an unintended explicit filter.  Callers that perform Satellite
+# registration receive the profile-selected values from the APD wiring path.
+SAT_ORG="${SAT_ORG:-}"
+SAT_ORG_LABEL="${SAT_ORG_LABEL:-}"
 
 _sat_ssh() {
   local state_dir="${AAP_DEMO_DIR:-$HOME/.aap-demo}/satellite"

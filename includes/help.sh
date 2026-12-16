@@ -66,6 +66,9 @@ _help_addon_summary() {
     pqc-readiness)
       printf '%s\n' "Read-only PQC readiness AAP/AO/Satellite asset pack (no crypto changes)"
       ;;
+    fleet-reporting)
+      printf '%s\n' "Fleet Reporting portal, dashboard, triage, and synthetic-event asset pack (no host changes)"
+      ;;
     windows-operations-lab)
       printf '%s\n' "Guarded Windows patching and service-recovery asset pack (explicit opt-in required)"
       ;;
@@ -194,6 +197,7 @@ Other
   cloud             Plan a private AWS, Azure, GCP, or VMware environment
   environment       Review a declarative local platform environment blueprint
   patch-lab         Plan an opt-in RHEL Leapp, Windows, Oracle Linux, Ubuntu, or SUSE patch lab
+  scenario          Plan or interactively record a non-live scenario intake
   update            Pull latest code and reinstall
   v2 [args...]      Run the Python v2 CLI (for example: aap-demo v2 deploy)
   version           Show version and build timestamp
@@ -210,10 +214,12 @@ Options
                       (does not create CRC, AAP, Fleet, Product Demos, or Lightwell)
   --lightspeed        With create: enable Ansible Lightspeed with local Ollama (implies --ansible)
   --lightwell         With create: prepare the Lightwell CI/CD profile (implies --ansible,
-                      --satellite, --lightspeed, and --gitea)
+                      --satellite, --lightspeed, and --gitea); pair with --sno for
+                      the reviewed Single-node OpenShift foundation
   --gitea, --gittea   Install/start a Fedora 45 Gitea VM outside CRC, using host NFS
                       Standalone or with create --full-demo; disable retains data
-  --grafana           Reconcile only the Fedora 45 Grafana OSS VM outside CRC; every create profile does this automatically
+  --grafana           Reconcile only the retained Fedora 45 Grafana OSS VM outside CRC;
+                      every create profile does this automatically and adds no data source
   --sno               With create: use Single Node OpenShift (full control plane +
                       web console); skips the tier prompt, fails if SNO minimums unmet
   --microshift        With create: use MicroShift (minimal edge runtime); skips the
@@ -375,8 +381,8 @@ Examples
     aap-demo create --satellite           # Satellite lab only; no CRC or AAP
     aap-demo create --ansible --satellite --sno
                                          # Full OpenShift, AAP demo, Satellite and Satellite Demo
-    aap-demo create --lightwell --microshift
-                                         # Ansible, Satellite, Lightspeed, Gitea, and Lightwell
+    aap-demo create --lightwell --sno    # Lightwell on Single-node OpenShift; includes
+                                         # Satellite, Lightspeed, Gitea, and local Grafana
     aap-demo --gitea                      # Start only the retained local Gitea VM
     aap-demo --grafana                    # Retry only the retained local Grafana VM
     Satellite requires Red Hat subscriptions and a Linux KVM/libvirt host.
@@ -400,6 +406,7 @@ Examples
     PRODUCT_DEMOS_ENABLE_EDA=true aap-demo enable product-demo-eda
     aap-demo enable pqc-readiness         # Prepare read-only PQC readiness assets; no host is changed
                                          # Import guarded EDA templates after external prerequisites
+    aap-demo enable fleet-reporting       # Prepare reporting, triage, and simulator assets; no host is changed
     RHEL_LEAPP_UPGRADE_PREPARE=true aap-demo enable rhel-leapp-upgrade
                                          # Prepare Leapp assets only; no host or OS is changed
     WINDOWS_OPERATIONS_LAB_PREPARE=true aap-demo enable windows-operations-lab

@@ -1,0 +1,49 @@
+"""Small locked JSON-document store shared by collector and advisory triage."""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import tempfile
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+
+Document = dict[str, Any]
+
+
+def read_document(path: Path) -> Document:
+    if not path.exists():
+        return {}
+    document = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(document, dict):
+        raise ValueError(f"{path} must contain a JSON object")
+    return document
+
+
+def write_document(path: Path, document: Document) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False, encoding="utf-8") as temporary:
+        json.dump(document, temporary, indent=2)
+        temporary.write("\n")
+        temporary.flush()
+        os.fsync(temporary.fileno())
+        Path(temporary.name).replace(path)
+
+
+def update_document(path: Path, update: Callable[[Document], Document]) -> Document:
+    """Read, transform, and atomically replace one document under an advisory lock."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = path.with_name(f"{path.name}.lock")
+    with lock_path.open("a+", encoding="utf-8") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        try:
+            updated = update(read_document(path))
+            if not isinstance(updated, dict):
+                raise ValueError("document update must return a JSON object")
+            write_document(path, updated)
+            return updated
+        finally:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)

@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from aap_demo import scenarios as scenarios_mod
 from aap_demo.cli import addons as addons_cli
 from aap_demo.cli import completion as completion_cli
 from aap_demo.cli import day2, lifecycle, observe, ops
@@ -258,6 +259,58 @@ def build_parser(
     add("redhat-status", "Check Red Hat registry status", aliases=["rh-status"]).set_defaults(
         func=ops.redhat_status
     )
+
+    # -- scenario design ---------------------------------------------------
+    p = add("scenario", "Plan, record, and verify a non-live scenario profile")
+    scenario_sub = p.add_subparsers(dest="scenario_action", metavar="<ACTION>")
+    scenario_sub.add_parser("list", help="List the six supported design profiles")
+    scenario_sub.add_parser(
+        "configure", help="Interactively collect bounded non-secret scenario intake"
+    ).set_defaults(func=ops.scenario)
+    scenario_sub.add_parser(
+        "bindings", help="Show the redacted AAP/AO/Satellite credential binding plan"
+    ).set_defaults(func=ops.scenario)
+    for action, help_text in (
+        ("plan", "Render a non-live scenario plan"),
+        ("record", "Record approved non-secret scenario intent locally"),
+        ("update", "Record an approval-required non-live scenario delta"),
+        ("test", "Validate a recorded or supplied scenario profile"),
+    ):
+        scenario_parser = scenario_sub.add_parser(action, help=help_text, parents=[globals_parser])
+        scenario_parser.add_argument(
+            "--scenario",
+            choices=tuple(sorted(scenarios_mod.SCENARIOS)),
+            required=action in {"plan", "record"},
+        )
+        scenario_parser.add_argument(
+            "--product",
+            action="append",
+            default=[],
+            metavar="LIST",
+            help="Comma-separated approved product identifiers",
+        )
+        scenario_parser.add_argument(
+            "--openshift",
+            choices=tuple(sorted(scenarios_mod.OPENSHIFT_CHOICES)),
+            default="microshift",
+        )
+        scenario_parser.add_argument(
+            "--platform",
+            choices=tuple(sorted(scenarios_mod.PLATFORM_CHOICES)),
+            default="auto",
+        )
+        if action == "update":
+            scenario_parser.add_argument(
+                "--add-product", action="append", default=[], metavar="LIST"
+            )
+            scenario_parser.add_argument(
+                "--remove-product", action="append", default=[], metavar="LIST"
+            )
+            scenario_parser.add_argument("--add-node", action="append", default=[], metavar="HOST")
+            scenario_parser.add_argument("--add-git", action="append", default=[], metavar="URL")
+            scenario_parser.add_argument("--git-auth", choices=("ssh", "token"))
+        scenario_parser.set_defaults(func=ops.scenario)
+    p.set_defaults(func=ops.scenario)
 
     _add_config_command(add, sub)
 

@@ -1,0 +1,23 @@
+server {
+    listen {{ fleet_reporting_node_listen_port }} ssl;
+    listen [::]:{{ fleet_reporting_node_listen_port }} ssl;
+    server_name {{ fleet_reporting_node_tls_common_name }};
+
+    ssl_certificate {{ fleet_reporting_node_tls_certificate_path }};
+    ssl_certificate_key {{ fleet_reporting_node_tls_key_path }};
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy no-referrer always;
+    add_header Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'" always;
+
+    location / {
+        proxy_pass http://127.0.0.1:{{ fleet_reporting_portal_bind_port | default(8181) }};
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_http_version 1.1;
+    }
+}

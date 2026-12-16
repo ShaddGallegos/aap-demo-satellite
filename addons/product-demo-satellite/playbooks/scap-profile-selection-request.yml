@@ -1,0 +1,34 @@
+---
+- name: Record an approved Satellite SCAP profile selection request
+  hosts: localhost
+  gather_facts: false
+  vars:
+    satellite_scap_profile_selection: ''
+    satellite_scap_change_id: ''
+    satellite_scap_baseline_reference: ''
+    satellite_scap_requested_action: ''
+    satellite_scap_profile_acknowledged: ''
+  tasks:
+    - name: Require an imported profile and affirmative non-deploying acknowledgement
+      ansible.builtin.assert:
+        that:
+          - satellite_scap_profile_selection | length > 0
+          - not satellite_scap_profile_selection.startswith('No eligible RHEL')
+          - satellite_scap_change_id | length > 0
+          - satellite_scap_baseline_reference | length > 0
+          - satellite_scap_requested_action == 'prepare policy request only — no policy, deployment, or scan'
+          - satellite_scap_profile_acknowledged == 'yes — I reviewed the profile choice and accept this request is non-deploying'
+        fail_msg: >-
+          Select a currently imported RHEL 9/10 profile, supply non-secret approval
+          references, and acknowledge the non-deploying request. Refresh with
+          aap-demo wire if Satellite content changed.
+
+    - name: Publish the reviewed selection without changing Satellite or hosts
+      ansible.builtin.debug:
+        msg:
+          selected_profile: "{{ satellite_scap_profile_selection }}"
+          change_id: "{{ satellite_scap_change_id }}"
+          baseline_reference: "{{ satellite_scap_baseline_reference }}"
+          outcome: >-
+            Request recorded only. No Satellite policy was created or assigned;
+            no SCAP client was installed; and no scan was run.

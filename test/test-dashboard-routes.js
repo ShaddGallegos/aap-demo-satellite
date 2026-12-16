@@ -7,8 +7,8 @@ const vm = require("node:vm");
 
 const dashboardMarkup = fs.readFileSync(path.join(__dirname, "../dashboard/static/index.html"), "utf8");
 const dashboardStyles = fs.readFileSync(path.join(__dirname, "../dashboard/static/app.css"), "utf8");
-assert.match(dashboardMarkup, /<p class="brand-product">AAP Demo<\/p>/);
-assert.match(dashboardMarkup, /Red Hat Ansible Automation Platform learning environment/);
+assert.match(dashboardMarkup, /<p class="brand-product">Red Hat OpenDemo<\/p>/);
+assert.match(dashboardMarkup, /Red Hat CoP Platform learning environment/);
 assert.match(dashboardMarkup, /data-role="operator"/);
 assert.match(dashboardMarkup, /id="services-list"/);
 assert.match(dashboardMarkup, /data-view="capabilities"/);
@@ -94,12 +94,13 @@ context.renderAddons([{id: "servicenow-ai-remediation", name: "ServiceNow AI Rem
   enabled: false, state: "disabled", description: "Fixture"}]);
 assert.match(elements.get("#addon-grid").innerHTML, /ServiceNow demo guidance/);
 assert.match(elements.get("#addon-grid").innerHTML, /Preparation is local-only/);
-context.renderObservability({pods: [], routes: [], fleet: [], fleet_v2: []}, [
-  {name: "Local Grafana", url: "https://192.168.122.56:3000"},
-]);
-assert.match(elements.get("#observability-actions").innerHTML, /Open local Grafana/);
-assert.match(elements.get("#observability-message").textContent, /data source/);
 vm.runInContext('state.payload = {workflow: {workflow: "full-demo", status: "running"}};', context);
+context.renderObservabilityWorkspace({pods: [], routes: [], fleet: [], fleet_v2: []}, [{
+  id: "grafana", name: "Local Grafana", category: "Platform", state: "healthy",
+  detail: "Native observability console", source: "Add-on", node: "Fedora 45 VM",
+}], [{name: "Local Grafana", url: "https://192.168.122.56:3000"}]);
+assert.match(elements.get("#observability-summary-grid").innerHTML, /Grafana/);
+assert.equal(elements.get("#observability-grafana").href, "https://192.168.122.56:3000");
 context.renderServiceCatalog([{
   id: "route-aap-operator-aap", name: "AAP", category: "OpenShift route", state: "healthy",
   detail: "aap-operator / admitted", source: "Route: aap-operator/aap", node: "OpenShift cluster",
@@ -143,6 +144,7 @@ assert.match(blueprintBuilderHtml, /type="radio"/);
 assert.match(blueprintBuilderHtml, /type="checkbox"/);
 assert.match(blueprintBuilderHtml, /Download blueprint/);
 assert.match(blueprintBuilderHtml, /data-blueprint-import/);
+assert.match(blueprintBuilderHtml, /aap-demo create --lightwell --sno/);
 assert.throws(() => vm.runInContext(`importedBlueprintDraft(JSON.stringify({
   profile: "local-lightwell", name: "Bad plan", description: "Fixture", cluster_preset: "openshift",
   optional_addons: ["unreviewed-addon"], ownership: {customer_id: "customer", operator: "operator", approval_contact: "approver", cost_center: "training"}
@@ -253,8 +255,8 @@ assert.match(elements.get("#logs-list").innerHTML, /Alpha[\s\S]*Zulu/);
 vm.runInContext('state.logs = {records: [{timestamp: "fixture", source: "Cluster", severity: "warning", message: "Pending"}, {timestamp: "fixture", source: "Operation", severity: "error", message: "Error"}]}; state.logSeverity = "warning"; renderLogs(state.logs);', context);
 assert.match(elements.get("#logs-list").innerHTML, /Pending/);
 assert.doesNotMatch(elements.get("#logs-list").innerHTML, /Error/);
-context.selectView("logs");
-assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, false, true, true, true]);
+context.selectView("mail");
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, true, true, true, false]);
 console.log("PASS: dashboard renders redacted local diagnostics with distinct warning, error, and failure states");
 context.renderSecurityStatus({
   state: "review", version: "2.7", support_phase: "Full Support", last_updated: "2026-12-07T20:44:09Z",
@@ -264,7 +266,7 @@ context.renderSecurityStatus({
   official_guidance_url: "https://access.redhat.com/security/cve/",
 });
 assert.equal(elements.get("#security-status-badge").textContent, "Review updates");
-assert.match(elements.get("#security-status-grid").innerHTML, /Published advisories[\s\S]*3/);
+assert.match(elements.get("#security-status-grid").innerHTML, /AAP advisories[\s\S]*3/);
 assert.match(elements.get("#security-status-grid").innerHTML, /New open CVEs[\s\S]*2/);
 assert.match(elements.get("#security-status-actions").innerHTML, /Open release details/);
 assert.match(elements.get("#security-status-message").textContent, /not an installed-image scan/);

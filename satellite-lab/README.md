@@ -130,6 +130,17 @@ set `SAT_ORG` if more than one organization matches.
   installs on RHEL 9 — RHEL 10 is in scope for managed content/hosts only.
   Adjust `SAT_VER` / repo names in the scripts if you run a different z-stream.
 
+### Bootc image-mode boundary
+
+The legacy direct-push example has been replaced with a fail-closed manifest
+preflight. A bootc manifest pins a `registry.redhat.io` source by digest and
+names a push-only Satellite destination repository plus rollback digest. The
+preflight makes no change; the surveyed AAP request and a native approval must
+precede an isolated builder, one canary, registration, and verification. The
+image contains no activation key or credential, and the normal AAP execution
+environment never receives privileged container-build access. See
+[bootc manifests](bootc/README.md).
+
 ## Run order
 
 **Fully automated (recommended):** `aap-demo create --satellite` runs the
@@ -172,7 +183,7 @@ kickstart/PXE build when an image name is absent.
 | 3 | Satellite VM (root) | `03-content-hammer.sh /root/manifest.zip` **or** `03-content-ansible.yml` |
 | 3b | Satellite VM (root) | `09-content-sync-plan.sh` (sync plan, Flatpak, and Ansible collections) |
 | 4 | Satellite VM (root) | `04-provisioning-kickstart.sh` |
-| 5 | Satellite VM + build host | `05-bootc-image-mode.sh` (+ `Containerfile.bootc`, `bootc-register.service`) |
+| 5 | Satellite VM + dedicated builder | `05-bootc-image-mode.sh --check MANIFEST.json` and a surveyed, approval-gated AAP bootc workflow |
 | 6 | Satellite VM (root) | `06-integrations.sh` (libvirt compute resource/profile, Capsule wiring, Ansible roles, rhc/Insights) |
 | 6c | Satellite VM (root) | `11-settings-baseline.sh` (safe provisioning, facts, Remote Execution, and Lightspeed settings) |
 | 6b | Satellite VM (root) | `07-fleet-activation-key.sh` (fleet activation key; run by `fleet satellite-register`) |
@@ -294,6 +305,22 @@ Satellite server's RHEL minor version, while a policy needs a profile verified
 for the target host version. Fleet registration refreshes package and enabled
 repository facts so Errata reporting can populate after the Satellite receives
 the update.
+
+When the Satellite Product Demo add-on is enabled, `aap-demo wire` also refreshes
+the non-deploying **SATELLITE | SCAP Profile Selection Request** AAP survey from
+the imported RHEL9/RHEL10 profiles. An operator must choose a profile and enter
+an approval ID plus baseline/tailoring reference. The resulting job is evidence
+only: it does not download content, create or assign a compliance policy,
+install a SCAP client, or scan a host. A separately reviewed policy action is
+still required after the request.
+
+The next Satellite stages use the same boundary. **General Node Provisioning**,
+**Bootc Image Mode**, and **Custom Content Catalog** request surveys capture a
+reviewed choice, change ID, maintenance window, rollback reference, and explicit
+acknowledgement before separately reviewed implementation. They do not accept
+arbitrary endpoint or credential input, do not fall back to PXE, and do not
+create a resource. Insights/Cloud Connector readiness is checked automatically
+because it has no safe operator choice to collect.
 
 ### Enabled Satellite capabilities
 
@@ -559,3 +586,6 @@ sudo rm -f /etc/sysctl.d/99-satlab-forward.conf
 - `2026-12-08T17:03:39Z` — Requested by: user — Change: continue the idempotent Satellite reconciliation after an unchanged manifest import — Synopsis: Documented the explicit Foreman `MANIFEST_SAME` no-change outcome and preserved fatal handling for all other import failures.
 - `2026-12-08T17:39:26Z` — Requested by: user — Change: add Red Hat and project exit codes to the glossary and install readmes — Synopsis: Linked Satellite installation guidance to the shared exit-status reference and distinguished deferred from fatal results.
 - `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
+- `2026-12-15T17:12:11Z` — Requested by: user — Change: make SCAP profile selection surveyed rather than unattended — Synopsis: Documented the acknowledgement-gated SCAP profile request and its no-deployment boundary.
+- `2026-12-15T17:22:20Z` — Requested by: user — Change: make blockers requiring approval or selection into surveys — Synopsis: Documented surveyed, non-deploying intake for Satellite provisioning, bootc, and catalog decisions.
+- `2026-12-15T17:41:28Z` — Requested by: user — Change: proceed with automated bootc remediation — Synopsis: Replaced the unsafe direct bootc example with a manifest-based, approval-gated preflight boundary.

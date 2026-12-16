@@ -227,6 +227,23 @@ def test_bash_v2_can_enable_fleet() -> None:
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="aap-demo.sh requires a POSIX Bash environment")
+def test_bash_launcher_delegates_scenario_commands_to_python_v2() -> None:
+    env = {"AAP_DEMO_PYTHON": sys.executable, "CI": "true"}
+    result = subprocess.run(
+        ["bash", str(REPO_ROOT / "aap-demo.sh"), "scenario", "list"],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "consulting:" in result.stdout
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="aap-demo.sh requires a POSIX Bash environment")
 def test_bash_enable_fleet_can_select_kube_native_backend() -> None:
     env = {"AAP_DEMO_PYTHON": sys.executable, "CI": "true"}
     result = subprocess.run(

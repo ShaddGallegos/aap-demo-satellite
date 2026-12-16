@@ -2361,6 +2361,14 @@ footer {
 
 .view-menu {
   row-gap: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-gutter: stable;
+}
+
+.view-menu .filter-button {
+  flex: 0 0 auto;
 }
 
 .filter-button,
@@ -2372,11 +2380,117 @@ footer {
   white-space: normal;
 }
 
+/* Workbooks are a long, named collection. Keep each selector legible rather
+ * than shrinking every title to a character-wide column when the strip has
+ * more entries than the available viewport. The strip remains keyboard and
+ * touch scrollable, while individual labels wrap only at word boundaries. */
+#workbook-menu {
+  align-items: stretch;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-gutter: stable;
+}
+
+#workbook-menu .filter-button {
+  min-width: 11rem;
+  max-width: 20rem;
+  flex: 0 0 auto;
+  overflow-wrap: normal;
+  word-break: normal;
+  text-align: left;
+  white-space: normal;
+}
+
+/* Add-on, demo, and patch selectors use the same compact, scrollable pattern.
+ * Do not let category labels collapse into character-wide columns at high zoom. */
+#category-filter,
+#demo-menu,
+#patch-lab-menu {
+  align-items: stretch;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-gutter: stable;
+}
+
+#category-filter .filter-button,
+#demo-menu .filter-button,
+#patch-lab-menu .filter-button {
+  min-width: 10rem;
+  max-width: 18rem;
+  flex: 0 0 auto;
+  overflow-wrap: normal;
+  word-break: normal;
+  text-align: left;
+  white-space: normal;
+}
+
 .summary-grid,
 .capacity-grid,
-.addon-grid,
 .capabilities-list {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+
+.addon-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+
+.capabilities-list {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.addon-card {
+  height: 34rem;
+}
+
+.capability-card {
+  height: 34rem;
+}
+
+.addon-heading {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.addon-heading h3 {
+  flex: 1 1 9rem;
+}
+
+.addon-heading .pill {
+  flex: 0 0 auto;
+}
+
+.addon-content {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 8px;
+  scrollbar-gutter: stable;
+}
+
+.capability-content {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 8px;
+  scrollbar-gutter: stable;
+}
+
+@media (max-width: 1200px) {
+  .capabilities-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .capabilities-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+.addon-content .addon-meta {
+  margin-top: 0;
 }
 
 .blueprint-profile-grid,

@@ -78,7 +78,8 @@ test: ## Run syntax checks and non-live unit tests
 
 test-python: ## Run Python unit tests for the packaged CLI
 	@echo "Running Python unit tests..."
-	@python3 -m pytest tests/unit -q
+	@python3 -m pytest tests/unit fleet-reporting/reporting fleet-reporting/triage -q
+	@python3 test/test-fleet-reporting.py
 	@echo "✓ Python unit tests passed"
 
 test-dashboard: ## Run browser-free dashboard route tests

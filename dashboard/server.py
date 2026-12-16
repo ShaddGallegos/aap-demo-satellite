@@ -788,7 +788,7 @@ def workflow_summary() -> dict[str, Any] | None:
         environment = document.get("environment")
         if workflow == "full-demo" and isinstance(environment, str) and environment.startswith("aap-demo create "):
             plan = [
-                "deploy", "setup-pah", "credential-keepalive", "product-demos",
+                "grafana", "deploy", "setup-pah", "credential-keepalive", "product-demos",
                 "ollama", "eda", "orchestrator",
             ]
             if "--lightspeed" in environment or "--lightwell" in environment:
@@ -1764,11 +1764,27 @@ class DashboardApp:
             self._inventory_cache = None
             self._inventory_cache_at = 0.0
 
-    def status_payload(self, *, fresh: bool = False) -> dict[str, Any]:
-        # Keep the ordinary no-argument call for small integrations that provide
-        # an inventory fixture/callback, while fresh observations use the new
-        # explicit cache-bypass interface.
-        inventory = self.inventory(fresh=True) if fresh else self.inventory()
+    def addon_catalog_payload(self) -> dict[str, list[dict[str, Any]]]:
+        """Return safe local add-on definitions while live status is pending."""
+        addons = []
+        for definition in self.catalog["addons"]:
+            addon = dict(definition)
+            addon.update({
+                "state": "unknown",
+                "enabled": False,
+                "supported": True,
+                "active_dependencies": [],
+                "capacity_estimate": {},
+                "projected_vm_disk_gib": None,
+                "status_pending": True,
+            })
+            addons.append(addon)
+        return {"addons": addons}
+
+    def _status_payload_from_inventory(
+        self, inventory: dict[str, Any], *, fresh: bool = False,
+        observation: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         host = inventory.setdefault("host", {})
         if not host.get("os") or host["os"] == "unknown":
             host["os"] = f"{platform.system()} {platform.release()}"
@@ -1797,7 +1813,7 @@ class DashboardApp:
             "inventory": inventory,
             "addons": addons,
             "operation": self.operation.snapshot(),
-            "observation": {
+            "observation": observation or {
                 "collector": "aap-demo status --json",
                 "collected_at": inventory.get("generated_at"),
                 "cache_ttl_seconds": INVENTORY_CACHE_TTL_SECONDS,
@@ -1812,6 +1828,61 @@ class DashboardApp:
             "environment_blueprint_profiles": environment_blueprint_profiles(),
             "workflow": workflow_summary(),
         }
+
+    def status_payload(self, *, fresh: bool = False) -> dict[str, Any]:
+        # Keep the ordinary no-argument call for small integrations that provide
+        # an inventory fixture/callback, while fresh observations use the new
+        # explicit cache-bypass interface.
+        inventory = self.inventory(fresh=True) if fresh else self.inventory()
+        return self._status_payload_from_inventory(inventory, fresh=fresh)
+
+    def bootstrap_payload(self) -> dict[str, Any]:
+        """Return configured local state when the full cluster inventory is busy."""
+        result = self.run_cli("readiness", "--json", timeout=10)
+        if result.returncode != 0:
+            detail = redact_output(result.stderr or result.stdout).strip()
+            raise RuntimeError(detail or "Unable to collect configured dashboard state")
+        readiness = json.loads(result.stdout)
+        checks = readiness.get("checks", [])
+        configured = {
+            str(check["id"])[len("addon-"):]
+            for check in checks
+            if isinstance(check, dict)
+            and str(check.get("id", "")).startswith("addon-")
+            and check.get("state") == "configured"
+        }
+        cluster_ready = any(
+            isinstance(check, dict)
+            and check.get("id") == "cluster"
+            and check.get("state") == "ready"
+            for check in checks
+        )
+        inventory: dict[str, Any] = {
+            "generated_at": readiness.get("generated_at"),
+            "host": {"os": f"{platform.system()} {platform.release()}"},
+            "tool": {},
+            "cluster": {"state": "running" if cluster_ready else "unknown", "vm": {}},
+            "addons": sorted(configured),
+            "pods": [],
+            "namespaces": [],
+            "routes": [],
+            "fleet": [],
+            "fleet_v2": [],
+            "storage": {"capacity_planning": {}},
+        }
+        payload = self._status_payload_from_inventory(
+            inventory,
+            observation={
+                "collector": "aap-demo readiness --json (configuration only)",
+                "collected_at": readiness.get("generated_at"),
+                "cache_ttl_seconds": 0,
+                "fresh": False,
+                "fallback": True,
+            },
+        )
+        for addon in payload["addons"]:
+            addon["status_pending"] = True
+        return payload
 
     @staticmethod
     def _log_record(
@@ -2392,6 +2463,16 @@ def create_handler(app: DashboardApp) -> type[BaseHTTPRequestHandler]:
                     "pid": os.getpid(),
                     "instance": app.instance_id,
                 })
+            elif path == "/api/addons":
+                self.json_response(HTTPStatus.OK, app.addon_catalog_payload())
+            elif path == "/api/bootstrap":
+                try:
+                    self.json_response(HTTPStatus.OK, app.bootstrap_payload())
+                except Exception as error:
+                    self.json_response(
+                        HTTPStatus.SERVICE_UNAVAILABLE,
+                        {"error": str(error)},
+                    )
             elif path == "/api/status":
                 try:
                     fresh = parse_qs(request_url.query).get("fresh") == ["1"]

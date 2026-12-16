@@ -62,6 +62,24 @@ For `https://satellite.demo.lab` (or `SATELLITE_LAB_HOST`), enable and full-demo
    different Satellite organization is rejected rather than silently moved.
 7. Sync Satellite inventory and preserve the host-gateway IP and forwarded SSH
    port for each QEMU node, rather than trying to reach its private NAT address.
+8. Reconcile **Patch Dev** as an approval-gated one-host canary workflow. Its
+   launch survey requires non-secret change, maintenance-window, rollback, and
+   validation references; both patch nodes are permanently limited to
+   `aap-fleet-node-1`. The native AAP workflow approval remains the final gate
+   before the dedicated run-mode apply template can change the canary.
+9. Reconcile **SATELLITE | SCAP Profile Selection Request**. Its choices are
+   read from Satellite's imported RHEL9/RHEL10 XCCDF profiles when `aap-demo
+   wire` runs. The survey requires a non-secret change/approval ID, baseline or
+   tailoring reference, and an affirmative acknowledgement. It records a
+   reviewable request only: it never imports content, creates or assigns a
+   Satellite policy, installs a client, or scans a host.
+10. Reconcile non-deploying request surveys for general-node provisioning,
+    bootc image-mode onboarding, and custom content catalogs. They collect a
+    bounded, non-secret choice plus change, maintenance, rollback, and explicit
+    acknowledgement evidence. They never substitute a PXE fallback, arbitrary
+    image or repository URL, credential, or TLS/trust exception for a reviewed
+    source manifest. Insights readiness has no operator choice, so it remains
+    an automatic check rather than a survey.
 
 An optional, deliberate Satellite image-provisioning profile can also create
 three general-purpose VMs. With the local KVM compute resource, the persistent
@@ -220,3 +238,6 @@ Prefer launching **SETUP | Satellite** directly if demo templates already exist.
 - `2026-12-08T17:56:25Z` — Requested by: user — Change: make Satellite Demo staging more idempotent — Synopsis: Documented managed Controller project creation, active-sync reuse, bounded transient recovery, and safe failure behavior.
 - `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
 - `2026-12-10T19:04:39Z` — Requested by: user — Change: fix automatic Satellite Demo setup failure — Synopsis: Documented deterministic selection of the local lab content organization while preserving `SAT_ORG` for custom multi-organization environments.
+- `2026-12-15T14:57:07Z` — Requested by: user — Change: proceed with the approval-gated canary patch workflow — Synopsis: Documented the surveyed one-host Patch Dev canary, its non-secret inputs, and native AAP approval boundary.
+- `2026-12-15T17:12:11Z` — Requested by: user — Change: make SCAP profile selection surveyed rather than unattended — Synopsis: Documented the Satellite-refreshed, acknowledgement-gated SCAP profile request and its no-deployment boundary.
+- `2026-12-15T17:22:20Z` — Requested by: user — Change: make blockers requiring approval or selection into surveys — Synopsis: Documented bounded non-deploying request surveys for the remaining Satellite provisioning, bootc, and catalog choices.

@@ -59,19 +59,25 @@ aap_demo_config_value() {
 
 aap_demo_resolve_crc_storage() {
   local saved_disk saved_pv default_disk default_pv rc
-  if saved_disk="$(aap_demo_install_setting_get crc_disk 2>/dev/null)"; then
-    :
-  else
-    rc=$?
-    [ "$rc" -eq 1 ] || return "$rc"
-    saved_disk=""
-  fi
-  if saved_pv="$(aap_demo_install_setting_get crc_pv_size 2>/dev/null)"; then
-    :
-  else
-    rc=$?
-    [ "$rc" -eq 1 ] || return "$rc"
-    saved_pv=""
+  saved_disk=""
+  saved_pv=""
+  # Unit consumers source this helper without the install-settings module.
+  # In that case the legacy config remains the supported storage default.
+  if declare -F aap_demo_install_setting_get >/dev/null; then
+    if saved_disk="$(aap_demo_install_setting_get crc_disk 2>/dev/null)"; then
+      :
+    else
+      rc=$?
+      [ "$rc" -eq 1 ] || return "$rc"
+      saved_disk=""
+    fi
+    if saved_pv="$(aap_demo_install_setting_get crc_pv_size 2>/dev/null)"; then
+      :
+    else
+      rc=$?
+      [ "$rc" -eq 1 ] || return "$rc"
+      saved_pv=""
+    fi
   fi
   [ -n "$saved_disk" ] || saved_disk="$(aap_demo_config_value CRC_DISK)"
   [ -n "$saved_pv" ] || saved_pv="$(aap_demo_config_value CRC_PV_SIZE)"

@@ -359,7 +359,7 @@ for arg in "$@"; do
         COMMAND="$arg"
       fi
       ;;
-    deploy | deploy-all | repair | trust-ca | clean | maintenance | credentials | stop | restart | service | setup | storage | watch | update | config | redeploy | redeploy-all | redhat-status | rh-status | kubeconfig | idle | preflight | capabilities | diagnose | check-integrations | readiness | steward | reports | support-bundle | cloud | environment | patch-lab | must-gather | enable | disable | wire | system-info | dashboard | console | keycloak | gpu | v2 | version | help | --help | -h | --version | -V)
+    deploy | deploy-all | repair | trust-ca | clean | maintenance | credentials | stop | restart | service | setup | storage | watch | update | config | redeploy | redeploy-all | redhat-status | rh-status | kubeconfig | idle | preflight | capabilities | diagnose | check-integrations | readiness | steward | reports | support-bundle | cloud | environment | patch-lab | must-gather | enable | disable | wire | system-info | dashboard | console | keycloak | gpu | scenario | v2 | version | help | --help | -h | --version | -V)
       if [ "$COMMAND" = "cloud" ]; then
         EXTRA_ARGS+=("$arg")
       elif [ "$COMMAND" = "gpu" ]; then
@@ -377,14 +377,14 @@ for arg in "$@"; do
             if [ -z "$COMMAND" ]; then COMMAND="keycloak"; else EXTRA_ARGS+=("$arg"); fi
             ;;
           --help | -h)
-            if [ "$COMMAND" = "enable" ] || [ "$COMMAND" = "steward" ] || [ "$COMMAND" = "reports" ] || [ "$COMMAND" = "support-bundle" ] || [ "$COMMAND" = "cloud" ] || [ "$COMMAND" = "environment" ] || [ "$COMMAND" = "patch-lab" ]; then
+            if [ "$COMMAND" = "enable" ] || [ "$COMMAND" = "steward" ] || [ "$COMMAND" = "reports" ] || [ "$COMMAND" = "support-bundle" ] || [ "$COMMAND" = "cloud" ] || [ "$COMMAND" = "environment" ] || [ "$COMMAND" = "patch-lab" ] || [ "$COMMAND" = "scenario" ]; then
               EXTRA_ARGS+=("$arg")
             else
               COMMAND="help"
             fi
             ;;
           help)
-            if [ "$COMMAND" = "steward" ] || [ "$COMMAND" = "reports" ] || [ "$COMMAND" = "support-bundle" ] || [ "$COMMAND" = "cloud" ] || [ "$COMMAND" = "environment" ] || [ "$COMMAND" = "patch-lab" ]; then
+            if [ "$COMMAND" = "steward" ] || [ "$COMMAND" = "reports" ] || [ "$COMMAND" = "support-bundle" ] || [ "$COMMAND" = "cloud" ] || [ "$COMMAND" = "environment" ] || [ "$COMMAND" = "patch-lab" ] || [ "$COMMAND" = "scenario" ]; then
               EXTRA_ARGS+=("$arg")
             else
               COMMAND="help"
@@ -439,7 +439,7 @@ for arg in "$@"; do
       # Subcommand args for fleet command
       EXTRA_ARGS+=("$arg")
       ;;
-    fleet | mcp-server | portal | portal-operator | setup-pah | ao | ao-eap | ao-pr-testing | apme-eap | local-cache | eda | product-demos-base | product-demos | product-demo-linux | product-demo-windows | product-demo-network | product-demo-cloud | product-demo-openshift | product-demo-satellite | product-demo-infrastructure | product-demo-eda | rhel-leapp-upgrade | pqc-readiness | windows-operations-lab | windows-winpe-recovery | opa | ollama | keycloak | satellite-manifest | openshift-delivery | openshift-security | openshift-quay | openshift-acm | lightspeed | lightwell | gitea | gittea | grafana)
+    fleet | mcp-server | portal | portal-operator | setup-pah | ao | ao-eap | ao-pr-testing | apme-eap | local-cache | eda | product-demos-base | product-demos | product-demo-linux | product-demo-windows | product-demo-network | product-demo-cloud | product-demo-openshift | product-demo-satellite | product-demo-infrastructure | product-demo-eda | rhel-leapp-upgrade | pqc-readiness | fleet-reporting | windows-operations-lab | windows-winpe-recovery | opa | ollama | keycloak | satellite-manifest | openshift-delivery | openshift-security | openshift-quay | openshift-acm | lightspeed | lightwell | gitea | gittea | grafana)
       # Addon names for enable/disable commands
       EXTRA_ARGS+=("$arg")
       ;;
@@ -470,7 +470,7 @@ for arg in "$@"; do
       if [ "$COMMAND" = "must-gather" ] || [ "$COMMAND" = "clean" ] \
         || [ "$COMMAND" = "fleet" ] || [ "$COMMAND" = "maintenance" ] \
         || [ "$COMMAND" = "credentials" ] || [ "$COMMAND" = "keycloak" ] \
-        || [ "$COMMAND" = "storage" ] || [ "$COMMAND" = "steward" ] || [ "$COMMAND" = "reports" ] || [ "$COMMAND" = "support-bundle" ] || [ "$COMMAND" = "cloud" ] || [ "$COMMAND" = "environment" ] || [ "$COMMAND" = "patch-lab" ]; then
+        || [ "$COMMAND" = "storage" ] || [ "$COMMAND" = "steward" ] || [ "$COMMAND" = "reports" ] || [ "$COMMAND" = "support-bundle" ] || [ "$COMMAND" = "cloud" ] || [ "$COMMAND" = "environment" ] || [ "$COMMAND" = "patch-lab" ] || [ "$COMMAND" = "scenario" ]; then
         EXTRA_ARGS+=("$arg")
       elif [ -n "$COMMAND" ]; then
         echo "Unknown argument for '$COMMAND': $arg"
@@ -2063,7 +2063,7 @@ cmd_start() {
 _recover_aap_catalog_after_start() {
   local catalog_namespace="${NAMESPACE:-aap-operator}"
   local catalog_name="redhat-operators"
-  local catalog_status
+  local catalog_status catalog_operator_namespace candidate
 
   if ! kubectl get catalogsource "$catalog_name" -n "$catalog_namespace" &>/dev/null; then
     return 0
@@ -2081,15 +2081,28 @@ _recover_aap_catalog_after_start() {
   source "${SCRIPT_DIR}/includes/olm-catalog-signature.sh"
 
   # A ready catalog pod with a non-ready CatalogSource indicates stale OLM
-  # connection state after a forced VM stop. Restart only the catalog operator.
+  # connection state after a forced VM stop. MicroShift's OLM controller is in
+  # "olm", while full OpenShift keeps it in
+  # "openshift-operator-lifecycle-manager". Detect the deployed controller so
+  # boot recovery works with either CRC preset.
   if catalog_pod_is_ready "$catalog_namespace" "$catalog_name"; then
+    for candidate in olm openshift-operator-lifecycle-manager; do
+      if kubectl get deployment catalog-operator -n "$candidate" &>/dev/null; then
+        catalog_operator_namespace="$candidate"
+        break
+      fi
+    done
+    if [ -z "$catalog_operator_namespace" ]; then
+      echo "ERROR: Could not find the OLM catalog operator deployment." >&2
+      return 1
+    fi
     echo "  Restarting OLM catalog operator to refresh the catalog connection..."
-    kubectl rollout restart deployment/catalog-operator -n olm >/dev/null \
+    kubectl rollout restart deployment/catalog-operator -n "$catalog_operator_namespace" >/dev/null \
       || {
         echo "ERROR: Failed to restart the OLM catalog operator." >&2
         return 1
       }
-    aap_demo_wait_deployment olm catalog-operator 5m >/dev/null || return 1
+    aap_demo_wait_deployment "$catalog_operator_namespace" catalog-operator 5m >/dev/null || return 1
   fi
 
   if ! AAP_CATALOG_TIMEOUT="${AAP_START_CATALOG_TIMEOUT:-600}" \
@@ -3044,11 +3057,15 @@ cmd_full_demo() {
       "${profile}; cluster=${CRC_PRESET:-auto}" "${satellite_resume_prerequisites[@]}") || return 1
     if [ -n "$resume_journal" ] && [ -s "$resume_manifest" ]; then
       resume_from_satellite=true
-      workflow_plan=(grafana satellite wiring)
+      # The prior journal proves Fleet was created and registered, but it does
+      # not prove its retained QEMU nodes are still running after a failed
+      # Satellite phase or host restart.  Reconcile their runtime state before
+      # the later Satellite-aware wiring step attempts registration.
+      workflow_plan=(grafana satellite fleet-start fleet-register wiring)
       [ "${FULL_DEMO_LIGHTWELL:-false}" = true ] && workflow_plan+=(lightwell)
       workflow_plan+=(satellite-demo system-info boot-recovery dashboard)
       echo "✓ Verified completed full-demo phases in ${resume_journal##*/}; cluster is running and the prepared Satellite manifest is present."
-      echo "  Resuming at Satellite without replaying completed AAP, demo, Fleet, or prerequisite phases."
+      echo "  Resuming at Satellite without recreating completed AAP, demo, or Fleet resources."
     fi
   fi
 
@@ -3155,6 +3172,12 @@ cmd_full_demo() {
       echo "ERROR: Satellite Build and Configure failed" >&2
       return 1
     }
+    # A resumed Satellite reconciliation can follow a host restart or a
+    # previous failure that left retained QEMU nodes stopped.  Satellite
+    # registration accepts running nodes only, so restore the existing Fleet
+    # runtime and AAP inventory before the common wiring phase reaches it.
+    workflow_phase fleet-start cmd_fleet start || return 1
+    workflow_phase fleet-register cmd_fleet register || return 1
   fi
 
   workflow_phase wiring cmd_wire || return 1
@@ -4136,7 +4159,7 @@ cmd_fleet() {
 # ---------------------------------------------------------------------------
 # product-demos installs all APD domains (runs product-demos-base automatically).
 # product-demos-base and individual domain addons are hidden from status; enable directly if needed.
-AVAILABLE_ADDONS="fleet gitea grafana mcp-server portal portal-operator setup-pah ao ao-pr-testing apme-eap local-cache eda product-demos product-demo-satellite product-demo-infrastructure product-demo-eda rhel-leapp-upgrade pqc-readiness windows-operations-lab windows-winpe-recovery opa ollama keycloak satellite-manifest openshift-delivery openshift-security openshift-quay openshift-acm lightspeed lightwell servicenow-ai-remediation"
+AVAILABLE_ADDONS="fleet gitea grafana fleet-reporting mcp-server portal portal-operator setup-pah ao ao-pr-testing apme-eap local-cache eda product-demos product-demo-satellite product-demo-infrastructure product-demo-eda rhel-leapp-upgrade pqc-readiness windows-operations-lab windows-winpe-recovery opa ollama keycloak satellite-manifest openshift-delivery openshift-security openshift-quay openshift-acm lightspeed lightwell servicenow-ai-remediation"
 
 _ensure_addon_dependency() {
   local dep="$1"
@@ -4225,6 +4248,16 @@ _addon_resource_preflight() {
   esac
 }
 
+# These packs validate only checked-in assets.  They deliberately do not need
+# a cluster connection or the global wiring path, which can reconcile retained
+# Fleet state.  Keep that local-only contract true even when Fleet is enabled.
+_aap_demo_local_asset_addon() {
+  case "${1:-}" in
+    fleet-reporting | pqc-readiness | rhel-leapp-upgrade) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 cmd_enable() {
   local addon="${1:-}"
   shift 2>/dev/null || true
@@ -4298,7 +4331,8 @@ cmd_enable() {
   local subcmd="${1:-}"
   local _skip_addon_save=false
   local _skip_cluster_verify=false
-  if [ "$addon" = gitea ] || [ "$addon" = grafana ]; then
+  if [ "$addon" = gitea ] || [ "$addon" = grafana ] \
+    || _aap_demo_local_asset_addon "$addon"; then
     _skip_cluster_verify=true
   fi
   if [ "$addon" = "local-cache" ]; then
@@ -4398,7 +4432,9 @@ cmd_enable() {
         || echo "WARNING: Lightwell succeeded but its historical recovery marker could not be recorded." >&2
       ;;
   esac
-  if [ "$addon" = "ao" ] || [ "$addon" = "lightwell" ] || [ "$addon" = gitea ] || [ "$addon" = grafana ]; then
+  if [ "$addon" = "ao" ] || [ "$addon" = "lightwell" ] \
+    || [ "$addon" = gitea ] || [ "$addon" = grafana ] \
+    || _aap_demo_local_asset_addon "$addon"; then
     # Gitea is independent of CRC. AO performs wiring before provisioning AAP templates and
     # importing workflows. A second login here can fail when AO's initial
     # password secret is stale after the instance has already been initialized.
@@ -4481,7 +4517,7 @@ cmd_disable() {
 
   if [ -f "$addon_dir/deploy.sh" ]; then
     echo "Disabling addon: $addon"
-    if [ "$addon" != gitea ] && [ "$addon" != grafana ]; then
+    if [ "$addon" != gitea ] && [ "$addon" != grafana ] && [ "$addon" != fleet-reporting ]; then
       setup_kubeconfig
     fi
     if ! bash "$addon_dir/deploy.sh" --delete "$@"; then
@@ -4639,7 +4675,7 @@ if { aap_demo_command_requires_lock "$COMMAND" \
 fi
 
 case "$COMMAND" in
-  help | --help | -h | config | update | version | v2 | "" | destroy | status | readiness | storage | system-info | dashboard | console | service | credentials | cloud | environment | patch-lab | gpu | capabilities)
+  help | --help | -h | config | update | version | scenario | v2 | "" | destroy | status | readiness | storage | system-info | dashboard | console | service | credentials | cloud | environment | patch-lab | gpu | capabilities)
     # These commands don't need cluster access
     ;;
   enable)
@@ -4781,6 +4817,15 @@ case "$COMMAND" in
     ;;
   v2)
     _fleet_delegate_v2 "${V2_ARGS[@]}"
+    ;;
+  scenario)
+    # The retained Bash launcher remains the default checkout command while
+    # the scenario design workflow is owned by the Python CLI. Delegate it
+    # directly so users do not need the transitional ``v2`` prefix. Scenario
+    # commands have their own private state/Vault contract, so they must not
+    # migrate unrelated legacy launcher configuration as a side effect.
+    AAP_DEMO_SKIP_MIGRATION=true AAP_DEMO_CONFIG='' AAP_DEMO_CONFIG_FILE='' \
+      _fleet_delegate_v2 scenario "${EXTRA_ARGS[@]}"
     ;;
   config)
     cmd_config "${EXTRA_ARGS[@]}"

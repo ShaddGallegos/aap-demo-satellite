@@ -193,6 +193,42 @@ def services(key: str) -> None:
         save(config)
 
 
+def seed_demo_change() -> str:
+    """Create a disposable local ITSM record for one complete CI/CD walkthrough."""
+    config_path = state_root() / "config.json"
+    if not config_path.exists():
+        raise RuntimeError("Prepare the managed Lightwell services before creating a demo change")
+    config = json.loads(config_path.read_text())
+    if config.get("owner") != MARKER or not config.get("openflake"):
+        raise RuntimeError("Managed local fictional ITSM service configuration is required")
+    password = gitea.vault("get", key="aap_demo.lightwell.openflake_password")
+    if not password:
+        raise RuntimeError("Managed local fictional ITSM credential is unavailable")
+    result = request(
+        config["openflake"],
+        "/api/flake/table/change_request",
+        basic("admin", password),
+        {
+            "short_description": "Demo CI/CD release 2026.12.11-demo.1",
+            "description": (
+                "Fictional local ITSM record for the aap-demo Lightwell walkthrough. "
+                "It never contacts ServiceNow."
+            ),
+            "type": "standard",
+            "category": "Software",
+            "risk": "low",
+            "impact": "2",
+            "urgency": "2",
+        },
+        "POST",
+    )
+    number = result.get("result", {}).get("number")
+    if not isinstance(number, str) or not number:
+        raise RuntimeError("Local fictional ITSM service did not return a change number")
+    print(f"Created local fictional ITSM change {number} for the manual CI/CD run")
+    return number
+
+
 def prepare_repository(config: dict) -> None:
     repositories = git_api(config, "/user/repos?limit=50")
     matches = [repo for repo in repositories if repo["full_name"] == f"aap-demo/{REPOSITORY}"]
@@ -482,55 +518,9 @@ def runner(key: str) -> None:
     print("Registered the unprivileged repository-scoped CI runner with strict TLS")
 
 
-def configure_ci(ao) -> str:
+def configure_manual_ci() -> None:
+    """Synchronize CI fixtures that show context but never start AO runs."""
     config = json.loads((state_root() / "config.json").read_text())
-    response = ao.request("/service_accounts?limit=100")
-    accounts = response.get("resources", response.get("results", []))
-    if len(accounts) >= 100:
-        raise RuntimeError("AO service-account list may be truncated; refusing ambiguous selection")
-    matches = [account for account in accounts if account["name"] == "aap-demo Lightwell CI"]
-    if len(matches) != 1:
-        raise RuntimeError("An unambiguous dedicated Lightwell webhook service account is required")
-    account = matches[0]
-    client_id = gitea.vault("get", key="aap_demo.lightwell.ao_client_id")
-    secret = gitea.vault("get", key="aap_demo.lightwell.ao_client_secret")
-    if config.get("ao_account_id") != account["id"]:
-        result = ao.request(
-            f"/service_accounts/{account['id']}/credentials",
-            "POST",
-            {"credential_type": "client_credentials"},
-        )
-        client_id, secret = result["identifier"], result["client_secret"]
-        if not all(isinstance(value, str) and value for value in (client_id, secret)):
-            raise RuntimeError("AO did not return usable service-account client credentials")
-        gitea.vault("set", client_id, key="aap_demo.lightwell.ao_client_id")
-        gitea.vault("set", secret, key="aap_demo.lightwell.ao_client_secret")
-        config.update(
-            ao_account_id=account["id"],
-            ao_credential_id=result["id"],
-            ao_credential_expires_at=result.get("expires_at"),
-        )
-        save(config)
-    if not client_id or not secret:
-        raise RuntimeError("Existing AO service-account secret is missing from Vault; not rotated")
-    record = ao.request(
-        f"/service_accounts/{account['id']}/credentials/{config['ao_credential_id']}"
-    )
-    expiry = record.get("expires_at")
-    if record.get("status") != "active" or (
-        expiry
-        and datetime.fromisoformat(expiry.replace("Z", "+00:00")) <= datetime.now(timezone.utc)
-    ):
-        raise RuntimeError(
-            "AO client credential is inactive or expired; renew it natively and update Vault"
-        )
-    endpoint = f"/repos/aap-demo/{REPOSITORY}/actions/secrets"
-    for name, value in {
-        "AO_ORIGIN": "https://" + os.environ["LIGHTWELL_AO_ROUTE"],
-        "AO_CLIENT_ID": client_id,
-        "AO_CLIENT_SECRET": secret,
-    }.items():
-        git_api(config, endpoint + "/" + name, {"data": value}, "PUT")
     files = []
     for name in (".gitea/workflows/ci.yml", "notify.py"):
         record = git_api(config, f"/repos/aap-demo/{REPOSITORY}/contents/{name}?ref=main")
@@ -550,13 +540,12 @@ def configure_ci(ao) -> str:
             f"/repos/aap-demo/{REPOSITORY}/contents",
             {
                 "branch": "main",
-                "message": "Configure scoped local CI authentication",
+                "message": "Show manual AO demo context without triggering a run",
                 "files": files,
             },
             "POST",
         )
-    print("Configured encrypted repository secrets for short-lived AO token exchange")
-    return account["id"]
+    print("Configured CI to display manual AO demo context without triggering a run")
 
 
 def main() -> None:

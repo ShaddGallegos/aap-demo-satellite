@@ -102,7 +102,7 @@ YAML
 chown root:grafana /etc/grafana/provisioning/dashboards/aap-demo.yaml
 chmod 0640 /etc/grafana/provisioning/dashboards/aap-demo.yaml
 cat >/var/lib/grafana/dashboards/aap-demo-observability.json <<'JSON'
-{"annotations":{"list":[]},"editable":false,"panels":[{"type":"text","title":"AAP Demo observability","gridPos":{"h":8,"w":24,"x":0,"y":0},"options":{"mode":"markdown","content":"# Local Grafana is ready\n\nThis landing dashboard uses Grafana's accessible light theme to align with the local AAP Demo console. No telemetry data source is configured automatically. Add an approved Prometheus, Loki, or other source before relying on a visualization. The AAP Demo dashboard continues to show its own live, redacted local inventory."}}],"schemaVersion":41,"style":"light","tags":["aap-demo","local-observability"],"title":"AAP Demo observability","version":1}
+{"annotations":{"list":[]},"editable":false,"panels":[{"type":"text","title":"AAP Demo observability","gridPos":{"h":8,"w":24,"x":0,"y":0},"options":{"mode":"markdown","content":"# Local Grafana is ready\n\n`aap-demo create --lightwell --sno` reconciles this retained local Grafana VM before it builds the Lightwell Single-node OpenShift foundation. No telemetry data source is configured automatically. Add an approved Prometheus, Loki, or other source before relying on a visualization. The AAP Demo dashboard continues to show its own live, redacted local inventory."}}],"schemaVersion":41,"style":"light","tags":["aap-demo","local-observability","lightwell","sno"],"title":"AAP Demo observability","version":2}
 JSON
 chown -R grafana:grafana /var/lib/grafana/dashboards
 chmod 0644 /var/lib/grafana/dashboards/aap-demo-observability.json

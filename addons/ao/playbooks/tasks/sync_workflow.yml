@@ -112,7 +112,7 @@
       description: "{{ __ao_workflow.description | default('') }}"
       labels:
         aap-demo: "true"
-        source: "ansible-tmm/aap-orchestrator-demos"
+        source: "{{ __ao_source_label }}"
         source_file: "{{ __ao_source.path | basename }}"
       workflow_definition: >-
         {{ __ao_workflow
@@ -175,7 +175,7 @@
           description: "{{ __ao_payload.description }}"
           labels: "{{ __ao_payload.labels }}"
           workflow_definition: "{{ __ao_payload.workflow_definition }}"
-          change_description: "Synchronized from aap-orchestrator-demos by AAP"
+          change_description: "Synchronized from {{ __ao_source_label }} by AAP"
         status_code: [200, 202]
         validate_certs: false
         use_proxy: false

@@ -1,0 +1,138 @@
+---
+- name: Validate the Fleet Reporting Node operating-system family
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.os_family == 'RedHat'
+    fail_msg: The Fleet Reporting Node foundation is currently tested for RHEL-family systems only.
+
+- name: Validate the HTTPS listener port
+  ansible.builtin.assert:
+    that:
+      - fleet_reporting_node_listen_port | int > 0
+      - fleet_reporting_node_listen_port | int < 65536
+      - fleet_reporting_node_allowed_networks | length > 0
+    fail_msg: Define a valid listener port and at least one allowed network.
+
+- name: Install reporting-node foundation packages
+  ansible.builtin.package:
+    name: "{{ fleet_reporting_node_base_packages }}"
+    state: present
+
+- name: Start firewalld before applying immediate source restrictions
+  ansible.builtin.service:
+    name: firewalld
+    state: started
+    enabled: true
+
+- name: Create the non-login reporting service account
+  ansible.builtin.user:
+    name: "{{ fleet_reporting_node_service_user }}"
+    system: true
+    shell: /sbin/nologin
+    create_home: false
+
+- name: Create reporting-node directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: '{{ fleet_reporting_node_document_root }}', owner: root, group: root, mode: '0755'}
+    - {path: /etc/fleet-reporting, owner: root, group: '{{ fleet_reporting_node_service_user }}', mode: '0750'}
+    - {path: /var/lib/fleet-reporting, owner: '{{ fleet_reporting_node_service_user }}', group: '{{ fleet_reporting_node_service_user }}', mode: '0750'}
+
+- name: Generate a local TLS certificate only when explicitly selected
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - req
+      - -x509
+      - -newkey
+      - rsa:3072
+      - -nodes
+      - -days
+      - '365'
+      - -subj
+      - "/CN={{ fleet_reporting_node_tls_common_name }}"
+      - -addext
+      - "subjectAltName=DNS:{{ fleet_reporting_node_tls_common_name }}"
+      - -keyout
+      - "{{ fleet_reporting_node_tls_key_path }}"
+      - -out
+      - "{{ fleet_reporting_node_tls_certificate_path }}"
+  args:
+    creates: "{{ fleet_reporting_node_tls_certificate_path }}"
+  when: fleet_reporting_node_generate_local_tls | bool
+  no_log: true
+  notify: Reload nginx
+
+- name: Validate supplied TLS material is readable before enabling Nginx
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ fleet_reporting_node_tls_certificate_path }}"
+    - "{{ fleet_reporting_node_tls_key_path }}"
+  register: fleet_reporting_node_tls_files
+
+- name: Require both TLS certificate and private key
+  ansible.builtin.assert:
+    that:
+      - fleet_reporting_node_tls_files.results | map(attribute='stat.exists') | list | min
+    fail_msg: Provide readable TLS certificate and private-key files before enabling the reporting site.
+
+- name: Apply restrictive TLS private-key permissions
+  ansible.builtin.file:
+    path: "{{ fleet_reporting_node_tls_key_path }}"
+    owner: root
+    group: nginx
+    mode: '0640'
+
+- name: Write the honest foundation landing page
+  ansible.builtin.template:
+    src: index.html.j2
+    dest: "{{ fleet_reporting_node_document_root }}/index.html"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Configure the local HTTPS reporting site
+  ansible.builtin.template:
+    src: fleet-reporting.conf.j2
+    dest: /etc/nginx/conf.d/fleet-reporting.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Reload nginx
+
+- name: Validate Nginx configuration before starting it
+  ansible.builtin.command:
+    argv: [nginx, -t]
+  changed_when: false
+
+- name: Label the reporting document root for Nginx under SELinux
+  community.general.sefcontext:
+    target: "{{ fleet_reporting_node_document_root }}(/.*)?"
+    setype: httpd_sys_content_t
+    state: present
+  notify: Restore reporting SELinux context
+
+- name: Allow the reporting HTTPS listener only from approved networks
+  ansible.posix.firewalld:
+    rich_rule: >-
+      rule family="ipv4" source address="{{ item }}" port port="{{ fleet_reporting_node_listen_port }}"
+      protocol="tcp" accept
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ fleet_reporting_node_allowed_networks }}"
+  notify: Reload firewalld
+
+- name: Enable the reporting-node local services
+  ansible.builtin.service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop:
+    - nginx

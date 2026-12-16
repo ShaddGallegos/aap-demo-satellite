@@ -894,6 +894,12 @@ sync_ao_demos() {
     --repository "${AO_DEMOS_REPOSITORY:-https://github.com/ansible-tmm/aap-orchestrator-demos}"
     --ref "${AO_DEMOS_REF:-abcc1a1482a}"
   )
+  # Keep the local Satellite intake workflow separate from the caller-selected
+  # upstream catalog. It contains no registry credential and only launches the
+  # existing surveyed, check-mode AAP request template.
+  if [ -d "${REPO_ROOT}/addons/product-demo-satellite/ao" ]; then
+    _import_args+=(--local-source-dir "${REPO_ROOT}/addons/product-demo-satellite/ao")
+  fi
   if [ "${AO_LLM_PROVIDER:-ollama}" != none ]; then
     local _agent_cred="${AO_AGENT_CREDENTIAL_ID:-}"
     local _agent_integration_id="${AO_AGENT_INTEGRATION_ID:-}"

@@ -48,7 +48,7 @@
           <button class="filter-button" type="button" data-view="observability"
             aria-controls="observability-view" aria-pressed="false">Observability</button>
           <button class="filter-button" type="button" data-view="addons"
-            aria-controls="addons-view" aria-pressed="false">Add-ons</button>
+            aria-controls="addons-view" aria-pressed="false">Add-Ons</button>
           <button class="filter-button" type="button" data-view="capabilities"
             aria-controls="capabilities-view" aria-pressed="false">Capabilities</button>
           <button class="filter-button" type="button" data-view="access"
@@ -264,11 +264,11 @@
           </section>
         </section>
 
-        <div id="addons-view" data-view-panel="addons" hidden>
+        <section id="addons-view" class="addons-view" data-view-panel="addons" hidden aria-labelledby="addons-heading">
         <section class="section-heading">
           <div>
             <p class="eyebrow">Feature management</p>
-            <h2>Add-ons</h2>
+            <h2 id="addons-heading">Add-Ons</h2>
             <p class="muted">Enable and disable supported features using the existing aap-demo workflows.</p>
           </div>
           <div class="legend">
@@ -279,9 +279,9 @@
           </div>
         </section>
 
-        <nav id="category-filter" class="category-filter" aria-label="Add-on categories"></nav>
-        <section id="addon-grid" class="addon-grid" aria-live="polite"></section>
-        </div>
+        <nav id="category-filter" class="category-filter" aria-label="Add-on categories"><span class="muted">Loading available add-on categories…</span></nav>
+        <section id="addon-grid" class="addon-grid" aria-live="polite"><p class="empty-state">Loading supported add-ons…</p></section>
+        </section>
 
         <section id="capabilities-view" data-view-panel="capabilities" class="capabilities-panel panel" hidden aria-labelledby="capabilities-heading">
           <div class="panel-heading">
@@ -353,6 +353,7 @@
               <div class="logs-actions">
                 <span id="logs-live-status" class="logs-live-status" role="status">Live updates every 5 seconds</span>
                 <button id="logs-refresh" class="button secondary" type="button">Refresh now</button>
+                <button id="logs-export" class="button secondary" type="button">Export visible logs (.txt)</button>
                 <button id="logs-clear" class="button danger" type="button">Clear dashboard log</button>
               </div>
             </div>

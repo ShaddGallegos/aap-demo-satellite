@@ -161,6 +161,21 @@ aap-demo enable pqc-readiness
 See [Post-quantum cryptography readiness proof of concept](../pqc-readiness.md)
 before importing its playbooks into an owned AAP project.
 
+## Fleet Reporting reference pack
+
+The Fleet Reporting add-on validates a local, reviewable asset pack for a
+dedicated reporting node, Grafana dashboards, evidence reporting, bounded EDA
+triage, and a synthetic-event demonstration. It does not provision a node,
+connect telemetry, create an EDA activation, invoke a model, or change a host:
+
+```bash
+aap-demo enable fleet-reporting
+```
+
+See [Fleet reporting reference architecture](../fleet-reporting-architecture.md)
+before selecting a reporting inventory, certificate, endpoint, data-retention,
+network, and rollback boundary.
+
 `aap-demo disable product-demos` drops the addon from this computer's settings. The job templates stay
 in AAP until you delete them in the UI.
 
@@ -296,6 +311,18 @@ This shared-key policy is only for local disposable labs; see the
 [SSH details](../../satellite-lab/README.md#shared-lab-ssh-access).
 OpenSCAP still needs version-appropriate policy
 content; the local profile does not import the upstream RHEL7/RHEL8 tailoring files.
+`aap-demo wire` creates a separate **SATELLITE | SCAP Profile Selection Request**
+template whose survey is refreshed from Satellite's imported RHEL9/RHEL10
+profiles. It requires a profile choice, change/approval ID, baseline or
+tailoring reference, and explicit acknowledgement, then records a no-change
+request. It does not download content, create or assign a policy, configure a
+client, or scan a host; each of those remains separately reviewed work.
+The same local Satellite reconciliation adds non-deploying AAP request surveys
+for general-node images, bootc source-manifest review, and custom-catalog
+platform/trust patterns. They capture only bounded non-secret choices and change
+evidence; absent images, external endpoints, credentials, and trust decisions
+remain actionable prerequisites, not free-form survey inputs. Insights readiness
+is automatic because there is no operator selection to record.
 See the [Satellite demo guide](../../addons/product-demo-satellite/README.md)
 for local versus external Satellite behavior.
 
@@ -395,3 +422,5 @@ is the way to install them. Nothing you already run with the older command is be
   create scenario — Synopsis: Clarified automatic idempotent Grafana reconciliation and the
   separate retry command.
 - `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
+- `2026-12-15T17:12:11Z` — Requested by: user — Change: make SCAP profile selection surveyed rather than unattended — Synopsis: Documented the refreshed, acknowledgement-gated no-change SCAP selection request.
+- `2026-12-15T17:22:20Z` — Requested by: user — Change: make blockers requiring approval or selection into surveys — Synopsis: Documented the bounded Satellite request surveys and the boundary for external prerequisites.

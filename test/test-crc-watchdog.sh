@@ -74,6 +74,33 @@ grep -q 'recovered after daemon restart' <<<"$out"
 out=$(run_real Stopped down)
 grep -q 'VM not running' <<<"$out"
 
+# A live DHCP/Wi-Fi handoff must restart only Fleet nodes whose QEMU forward
+# is stale, then retry the existing AAP inventory update.  Use a narrow fake
+# Fleet module so this remains a watchdog test rather than an AAP integration
+# test.
+fleet_dir="$TEST_DIR/home/.aap-demo/fleet/node-1"
+mkdir -p "$fleet_dir"
+# Use this test process rather than PID 1: some isolated test runners expose
+# a PID 1 that is intentionally outside the child process's signal namespace.
+printf 'PID=%s\nPORT=2201\n' "$$" >"$fleet_dir/meta"
+fake_fleet="$TEST_DIR/fake-fleet.sh"
+cat >"$fake_fleet" <<'EOF'
+FLEET_DIR="${AAP_DEMO_DIR}/fleet"
+_fleet_ssh_forward_is_current() { [ "${FLEET_FORWARD_STATE:-current}" = current ]; }
+fleet_start_all() { printf 'restart\n' >>"${FLEET_WATCHDOG_LOG}"; }
+fleet_reconcile_existing_inventory() { printf 'inventory-sync\n' >>"${FLEET_WATCHDOG_LOG}"; }
+EOF
+: >"$TEST_DIR/fleet-watchdog.log"
+out=$(env -i HOME="$TEST_DIR/home" PATH="$stub_bin:/usr/bin:/bin" \
+  AAP_DEMO_DIR="$TEST_DIR/home/.aap-demo" \
+  AAP_DEMO_FLEET_SCRIPT="$fake_fleet" FLEET_FORWARD_STATE=stale \
+  FLEET_WATCHDOG_LOG="$TEST_DIR/fleet-watchdog.log" \
+  bash "$WATCHDOG" check 2>&1)
+grep -q 'stale Fleet host-network forward detected' <<<"$out"
+test "$(cat "$TEST_DIR/fleet-watchdog.log")" = "$(printf 'restart\ninventory-sync\n')"
+test ! -e "$TEST_DIR/home/.aap-demo/fleet-network-sync.pending"
+echo "PASS: watchdog repairs a stale roaming Fleet forward and refreshes AAP inventory"
+
 unit_dir="$TEST_DIR/home/.config/systemd/user"
 mkdir -p "$unit_dir"
 touch "$unit_dir/aap-demo-crc-watchdog.timer" "$unit_dir/aap-demo-crc-watchdog.service"

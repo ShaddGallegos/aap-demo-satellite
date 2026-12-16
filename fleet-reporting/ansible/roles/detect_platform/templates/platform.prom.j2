@@ -1,0 +1,2 @@
+# Managed by Ansible. This file contains normalized platform labels only.
+fleet_platform_info{platform_type="{{ platform_type | regex_replace('[^A-Za-z0-9_.:-]', '_') }}",hypervisor_or_region="{{ hypervisor_or_region | regex_replace('[^A-Za-z0-9_.:-]', '_') }}",cluster_role="{{ cluster_role | regex_replace('[^A-Za-z0-9_.:-]', '_') }}",node_tier="{{ node_tier | regex_replace('[^A-Za-z0-9_.:-]', '_') }}"} 1

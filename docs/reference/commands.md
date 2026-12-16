@@ -20,6 +20,7 @@ still run with [the older command](../guides/older-command.md).
 | `create` | Build the local MicroShift cluster. |
 | `create --satellite` | Build and configure only the managed local Red Hat Satellite lab. It does not create or change CRC, AAP, Fleet, Product Demos, or Lightwell. It prompts once for the scoped Satellite-manifest consent when needed, then creates or reuses the manifest and Satellite VM. |
 | `create --ansible --satellite` | Build the complete AAP demo plus the Satellite lab and Satellite Demo content. |
+| `create --lightwell --sno` | Build the reviewed Lightwell learning foundation on Single-node OpenShift. It includes the AAP demo, Satellite, local-model Lightspeed, retained Gitea, and a retained local Grafana VM. Grafana has no data source until its owner adds an approved one. The command still requires the documented local credentials, feature acknowledgements, KVM/libvirt host, and SNO capacity. |
 | `deploy` | Install AAP. Default channel is `stable-2.7`. See [Choose a version](../guides/choose-a-version.md) and [Subscription](../guides/subscription.md). |
 | `status` | Show the web address, the admin password, and whether things are up. |
 | `readiness [--json]` | Summarize local cluster state and configured add-ons with next commands. It reports its UTC observation time, local-only scope, and checks deliberately omitted. It never runs jobs or checks external credentials; **Configured** means saved local configuration, not a verified end-to-end scenario. |

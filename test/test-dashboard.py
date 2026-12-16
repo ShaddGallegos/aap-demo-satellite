@@ -1037,6 +1037,8 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertIn('data-view="platform-plans"', markup)
         self.assertIn('id="blueprint-builder"', markup)
         self.assertIn('id="open-blueprint-builder"', markup)
+        self.assertIn('aria-controls="addons-view" aria-pressed="false">Add-Ons</button>', markup)
+        self.assertIn('<h2 id="addons-heading">Add-Ons</h2>', markup)
         self.assertIn("workbooks, glossary, and connection maps", markup)
         self.assertIn("Host OS:", script)
         self.assertIn("CRC guest OS:", script)
@@ -1059,11 +1061,23 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertIn("ADVISORY-ONLY, local model request", markup)
         self.assertIn("AI Triage Chat", markup)
         self.assertIn('id="notification-logs"', markup)
+        self.assertIn('id="logs-export"', markup)
+        self.assertIn("Export visible logs (.txt)", markup)
         self.assertNotIn('data-view="logs"', markup)
         self.assertNotIn('id="logs-view"', markup)
         self.assertIn("function openNotificationLogs()", script)
+        self.assertIn("function exportVisibleLogs()", script)
+        self.assertIn("aap-demo-live-local-diagnostics-", script)
+        self.assertIn("text/plain;charset=utf-8", script)
         self.assertIn("function securityComponentVersion", script)
         self.assertIn("security-component-version", script)
+        self.assertIn('const configured = ["running", "enabled"].includes(addon.state);', script)
+        self.assertIn('status_pending: "Live status pending"', script)
+        self.assertIn("Runtime version not reported", script)
+        self.assertIn('class="addon-content"', script)
+        self.assertIn("function renderAddonCatalog()", script)
+        self.assertNotIn("temporarily unavailable during demo recovery", script)
+        self.assertIn("unless that probe actually", script)
         self.assertLess(markup.index('id="logs-list"'), markup.index('id="ai-triage-panel"'))
         self.assertLess(markup.index('id="ai-triage-panel"'), markup.index('Weekly reports and supported project notices'))
 
@@ -1224,6 +1238,34 @@ class DashboardHttpTests(unittest.TestCase):
         portal = next(addon for addon in payload["addons"] if addon["id"] == "portal")
         self.assertEqual(portal["projected_vm_disk_gib"], 170)
         self.assertEqual(portal["capacity_estimate"]["vm_gib"], 8)
+
+    def test_addon_catalog_is_available_before_live_status(self) -> None:
+        status, payload = self.request("/api/addons")
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["addons"])
+        self.assertTrue(all(addon["status_pending"] for addon in payload["addons"]))
+        self.assertTrue(all(addon["state"] == "unknown" for addon in payload["addons"]))
+
+    def test_bootstrap_state_is_available_before_live_status(self) -> None:
+        readiness = {
+            "generated_at": "2026-12-11T14:00:00Z",
+            "checks": [
+                {"id": "cluster", "state": "ready"},
+                {"id": "addon-mcp-server", "state": "configured"},
+            ],
+        }
+        completed = subprocess.CompletedProcess(
+            ["aap-demo", "readiness", "--json"], 0, json.dumps(readiness), "",
+        )
+        with patch.object(self.app, "run_cli", return_value=completed) as run_cli:
+            status, payload = self.request("/api/bootstrap")
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["observation"]["fallback"])
+        self.assertEqual(payload["observation"]["collector"], "aap-demo readiness --json (configuration only)")
+        self.assertEqual(payload["inventory"]["cluster"]["state"], "running")
+        self.assertTrue(next(addon for addon in payload["addons"] if addon["id"] == "mcp-server")["enabled"])
+        self.assertTrue(all(addon["status_pending"] for addon in payload["addons"]))
+        run_cli.assert_called_once_with("readiness", "--json", timeout=10)
 
     def test_security_status_is_read_only_and_explicitly_refreshed(self) -> None:
         with patch.object(self.app, "security_status_payload", return_value={"state": "not_checked"}) as status_payload:

@@ -31,6 +31,15 @@ Mailbox with the safe retry command.
 The panel uses the dashboard's live redacted inventory for its counts; it does
 not claim that Grafana has telemetry simply because the VM is reachable.
 
+For the reviewed Lightwell Single-node OpenShift foundation, use:
+
+```bash
+aap-demo create --lightwell --sno
+```
+
+That profile reconciles this retained Grafana VM before the cluster workflow.
+It does not configure a data source, telemetry retention, or external delivery.
+
 ## Telemetry boundary
 
 No Prometheus, Loki, cloud service, user account, or external data source is

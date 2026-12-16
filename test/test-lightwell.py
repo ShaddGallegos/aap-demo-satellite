@@ -173,9 +173,10 @@ class LightwellTests(unittest.TestCase):
         self.assertEqual(agent["parameters"]["tool_selection_strategy"], "NONE")
         self.assertNotIn("integration_connections", agent["parameters"])
         self.assertEqual(agent["parameters"]["llm_model_id"], "agent_model_id")
-        trigger = document["triggers"][0]["parameters"]
-        self.assertEqual(trigger["authorized_service_account_ids"], ["caller"])
-        self.assertFalse(trigger["input_schema"]["additionalProperties"])
+        trigger = document["triggers"][0]
+        self.assertEqual(trigger["type"], "manual_trigger")
+        self.assertEqual(trigger["parameters"], {})
+        self.assertNotIn("${trigger.", json.dumps(document["nodes"]))
         self.assertEqual(self.ao.workflows[0]["labels"]["upstream_ref"], lightwell.REF)
         self.assertEqual(
             len([key for key in self.api.records if key[0] == "job_templates"]),
@@ -234,10 +235,7 @@ class LightwellTests(unittest.TestCase):
 
     def test_native_activation_publishes_only_the_reviewed_safe_version(self) -> None:
         document = workflow()
-        document["triggers"][0]["parameters"].update(
-            authorized_service_account_ids=["caller"],
-            input_schema={"additionalProperties": False},
-        )
+        lightwell.configure_manual_trigger(document)
         summary = {
             "id": "owned",
             "name": lightwell.WORKFLOW,
@@ -251,15 +249,15 @@ class LightwellTests(unittest.TestCase):
             {},
             {**draft, "is_enabled": True, "published_version_number": 3},
         ]
-        lightwell.activate_workflow(ao, "caller")
+        lightwell.activate_workflow(ao)
         publication = ao.request.call_args_list[2]
         self.assertEqual(publication.args[:2], ("/workflows/owned/versions/3/publish", "POST"))
         self.assertEqual(publication.args[2]["expected_version"], 3)
-        document["triggers"][0]["parameters"]["authorized_service_account_ids"] = ["other"]
+        document["triggers"][0]["type"] = "webhook_trigger"
         ao.reset_mock()
         ao.request.side_effect = [{"resources": [summary]}, draft]
-        with self.assertRaisesRegex(RuntimeError, "incorrectly authorized"):
-            lightwell.activate_workflow(ao, "caller")
+        with self.assertRaisesRegex(RuntimeError, "manual trigger"):
+            lightwell.activate_workflow(ao)
         self.assertEqual(ao.request.call_count, 2)
 
     def test_shared_or_core_inventory_is_rejected(self) -> None:
@@ -493,23 +491,11 @@ class PreparationTests(unittest.TestCase):
             self.module.prepare_repository(self.config)
         self.assertEqual(git.call_count, 1)
 
-    def test_existing_ci_identity_is_reused_with_native_secret_payloads(self) -> None:
-        self.config["ao_account_id"] = "dedicated-caller"
-        self.config["ao_credential_id"] = "retained-credential"
-        self.module.save(self.config)
-        ao = Mock()
-        ao.request.side_effect = [
-            {
-                "resources": [
-                    {"id": "dedicated-caller", "name": "aap-demo Lightwell CI"},
-                ]
-            },
-            {"status": "active", "expires_at": None},
-        ]
+    def test_ci_context_is_synced_without_ao_credentials_or_webhook(self) -> None:
         writes = []
 
         def git(config, path, payload=None, method="GET"):
-            if method == "PUT":
+            if method == "POST":
                 writes.append((path, payload))
                 return {}
             name = path.split("/contents/")[1].partition("?")[0]
@@ -519,30 +505,28 @@ class PreparationTests(unittest.TestCase):
                 ).decode()
             }
 
-        with (
-            patch.object(self.module.gitea, "vault", return_value="retained"),
-            patch.object(self.module, "git_api", side_effect=git),
-        ):
-            self.module.configure_ci(ao)
-        self.assertEqual(ao.request.call_count, 2)
-        self.assertEqual(len(writes), 3)
-        self.assertTrue(all(set(payload) == {"data"} for _, payload in writes))
+        with patch.object(self.module, "git_api", side_effect=git):
+            self.module.configure_manual_ci()
+        self.assertEqual(writes, [])
+        workflow = (self.module.HERE / "seed/.gitea/workflows/ci.yml").read_text()
+        self.assertIn("Display manual AO demonstration inputs", workflow)
+        self.assertNotIn("AO_CLIENT_SECRET", workflow)
 
-    def test_expired_ci_credential_is_not_silently_reissued(self) -> None:
-        self.module.save({**self.config, "ao_account_id": "caller", "ao_credential_id": "expired"})
-        ao = Mock()
-        ao.request.side_effect = [
-            {"resources": [{"id": "caller", "name": "aap-demo Lightwell CI"}]},
-            {"status": "active", "expires_at": "2000-01-01T00:00:00Z"},
-        ]
+    def test_seed_demo_change_uses_only_the_managed_local_itsm_service(self) -> None:
+        calls = []
+
+        def request(origin, path, authorization, payload=None, method="GET"):
+            calls.append((origin, path, authorization, payload, method))
+            return {"result": {"number": "CHG0000042"}}
+
         with (
-            patch.object(self.module.gitea, "vault", return_value="retained"),
-            patch.object(self.module, "git_api") as git,
-            self.assertRaisesRegex(RuntimeError, "expired"),
+            patch.object(self.module.gitea, "vault", return_value="local-password"),
+            patch.object(self.module, "request", side_effect=request),
         ):
-            self.module.configure_ci(ao)
-        git.assert_not_called()
-        self.assertTrue(all(len(call.args) == 1 for call in ao.request.call_args_list))
+            self.assertEqual(self.module.seed_demo_change(), "CHG0000042")
+        self.assertEqual(calls[0][1], "/api/flake/table/change_request")
+        self.assertEqual(calls[0][4], "POST")
+        self.assertIn("never contacts ServiceNow", calls[0][3]["description"])
 
     def test_full_demo_reuses_only_marked_host_or_reconstructs_one(self) -> None:
         source = (ROOT / "aap-demo.sh").read_text()

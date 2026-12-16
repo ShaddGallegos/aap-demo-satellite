@@ -67,7 +67,8 @@ required components are included automatically:
 aap-demo create --ansible              # AAP, product demos, Ollama, EDA, AO, Fleet
 aap-demo create --satellite --sno      # --ansible plus the Satellite lab and demo
 aap-demo create --lightspeed           # --ansible plus local-model Lightspeed
-aap-demo create --lightwell --microshift # Satellite, Lightspeed, Gitea, and Lightwell
+aap-demo create --lightwell --sno        # Lightwell on Single-node OpenShift; Satellite, Lightspeed, Gitea, Grafana
+aap-demo create --lightwell --microshift # Same Lightwell profile on the smaller MicroShift cluster
 aap-demo --gitea                       # Start only the retained Gitea VM outside CRC
 ```
 

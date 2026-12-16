@@ -26,6 +26,8 @@ The [project home page](../README.md) is the short start. These pages are the re
   experimental/preview confirmation, and non-interactive consent boundaries.
 - [Scenario matrix harness](scenario-harness.md) - Bounded non-live combination
   planning, contract-gap reporting, and isolated regression evidence.
+- [Scenario-driven platform design](scenario-platform.md) - Phase-1 non-live profiles,
+  private state evidence, and boundaries for demo, PoC, consulting, service, delivery, and education use cases.
 - [OpenShift delivery proof of concept](openshift-delivery.md) - Opt-in GitOps and
   Pipelines operators without creating customer workloads.
 - [OpenShift security proof of concept](openshift-security.md) - Opt-in RHACS
@@ -78,6 +80,8 @@ The [project home page](../README.md) is the short start. These pages are the re
   Fedora 45 outside CRC, host-backed NFS, trusted Git access and dashboard controls.
 - [Local Grafana observability](grafana.md) - Retained Fedora 45 Grafana OSS VM,
   dashboard inventory visualization, and explicit telemetry-source boundary.
+- [Fleet reporting reference architecture](fleet-reporting-architecture.md) - Phased,
+  opt-in Fleet Reporting Node, platform labels, self-hosted portal, advisory triage, and observability boundaries.
 - [Complete local learning and observability lab](guides/complete-local-learning-lab.md) - Ordered
   local Lightwell, Grafana, PQC, and ServiceNow demonstration preparation with Dashboard destinations.
 - [Satellite lab](../satellite-lab/README.md) -
@@ -107,6 +111,19 @@ The [project home page](../README.md) is the short start. These pages are the re
 
 ## Edit history
 
+- `2026-12-14T00:00:00-07:00` — Requested by: user — Change: make Fleet
+  Reporting a guarded add-on asset pack — Synopsis: Added lifecycle contract,
+  CLI and dashboard catalog entry, local-only validation, and regression tests.
+- `2026-12-14T00:00:00-07:00` — Requested by: user — Change: add the Fleet
+  Reporting Node Phase 1 reference architecture — Synopsis: Indexed the
+  phased reporting foundation, normalized platform-label role, and explicit
+  observability boundaries.
+- `2026-12-14T00:00:00-07:00` — Requested by: user — Change: implement Fleet
+  Reporting Phase 2 — Synopsis: Indexed the local portal, report export path,
+  Grafana definitions, and opt-in collection boundary.
+- `2026-12-14T00:00:00-07:00` — Requested by: user — Change: implement Fleet
+  Reporting Phase 3 — Synopsis: Indexed advisory triage, EDA event intake,
+  no-change remediation planning, and the synthetic demonstration boundary.
 - `2026-12-04T16:01:07Z` — Requested by: user — Change: route all project notifications and email to the Local Capture Mailbox with a unified name — Synopsis: Updated the guide index label and description for the unified local inbox.
 - `2026-12-07T22:21:04Z` — Requested by: user — Change: add a Red Hat PQC proof of concept
   operated through Ansible, AO, Satellite, and Lightspeed — Synopsis: Added the PQC readiness
@@ -119,3 +136,4 @@ The [project home page](../README.md) is the short start. These pages are the re
 - `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Wrapped the index entry and preserved the complete audit trail without weakening content linting.
 - `2026-12-10T14:20:15Z` — Requested by: user — Change: create a use case with documentation diagrams similar to the Lightwell setup for centralized enterprise software delivery — Synopsis: Indexed the enterprise solution-delivery reference guide.
 - `2026-12-10T14:44:11Z` — Requested by: user — Change: document Community of Practice consulting, education, partner-service, and outreach scenarios — Synopsis: Indexed the non-production scenario guide and clarified the reference-only enterprise model.
+- `2026-12-15T18:29:37Z` — Requested by: user — Change: design six scenario profiles and begin Phase 1 — Synopsis: Indexed the non-live scenario platform architecture and profile guide.

@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "retention_days": 14,
+  "metrics": {
+    "endpoint": "https://prometheus.lab.example",
+    "ca_file": "/etc/pki/ca-trust/source/anchors/observability-ca.pem",
+    "authentication": {"mode": "vault_reference", "vault_key": "aap_demo.fleet_reporting.prometheus_bearer_token"},
+    "required_labels": ["platform_type", "cluster_role", "node_tier"]
+  },
+  "logs": {
+    "enabled": false,
+    "endpoint": "https://loki.lab.example",
+    "ca_file": "/etc/pki/ca-trust/source/anchors/observability-ca.pem",
+    "authentication": {"mode": "vault_reference", "vault_key": "aap_demo.fleet_reporting.loki_bearer_token"},
+    "retain_raw_lines": false,
+    "activity_query": "{job=\"audit\"} |= \"sudo\""
+  },
+  "grafana": {"datasource_uid_prometheus": "prometheus", "datasource_uid_loki": "loki"}
+}

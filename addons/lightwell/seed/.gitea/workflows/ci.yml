@@ -25,9 +25,5 @@ jobs:
           PY
       - name: Check simulation inputs without installing vulnerable packages
         run: python3 -m unittest -v test_simulation
-      - name: Notify the authenticated approval-gated AO workflow
-        env:
-          AO_ORIGIN: ${{ secrets.AO_ORIGIN }}
-          AO_CLIENT_ID: ${{ secrets.AO_CLIENT_ID }}
-          AO_CLIENT_SECRET: ${{ secrets.AO_CLIENT_SECRET }}
+      - name: Display manual AO demonstration inputs
         run: python3 notify.py

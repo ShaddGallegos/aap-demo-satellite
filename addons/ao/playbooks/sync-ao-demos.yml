@@ -155,11 +155,30 @@
 
     - name: Keep only AO workflow exports
       ansible.builtin.set_fact:
-        __ao_sources: >-
+        __ao_upstream_sources: >-
           {{ __ao_workflow_files.files
              | selectattr('path', 'search', '/ao/')
              | sort(attribute='path')
              | list }}
+
+    - name: Locate reviewed local AO workflow exports
+      ansible.builtin.find:
+        paths: "{{ playbook_dir }}/../../product-demo-satellite/ao"
+        patterns: "*.json"
+        recurse: false
+        file_type: file
+      register: __ao_local_workflow_files
+
+    - name: Combine upstream and local AO workflow exports
+      ansible.builtin.set_fact:
+        __ao_sources: >-
+          {{ (__ao_upstream_sources
+              | map('combine', {'ao_source_label': 'ansible-tmm/aap-orchestrator-demos'})
+              | list)
+             + (__ao_local_workflow_files.files
+                | sort(attribute='path')
+                | map('combine', {'ao_source_label': 'aap-demo/product-demo-satellite'})
+                | list) }}
 
     - name: Ensure upstream exports were found
       ansible.builtin.assert:
@@ -185,6 +204,7 @@
         groups: ao_workflow_workers
         ansible_connection: local
         ao_sync_source: "{{ __ao_worker_source }}"
+        ao_sync_source_label: "{{ __ao_worker_source.ao_source_label }}"
         ao_sync_source_names: "{{ __ao_source_names }}"
         ao_api_url: "{{ ao_api_url }}"
         ao_api_host: "{{ ao_api_host }}"
@@ -215,6 +235,7 @@
       ansible.builtin.include_tasks: tasks/sync_workflow.yml
       vars:
         __ao_source: "{{ ao_sync_source }}"
+        __ao_source_label: "{{ ao_sync_source_label }}"
         __ao_source_names: "{{ ao_sync_source_names }}"
 
 - name: Remove temporary AO workflow source directory

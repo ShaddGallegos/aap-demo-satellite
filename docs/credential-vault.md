@@ -36,6 +36,7 @@ entry is not an error until its feature is enabled.
 | Satellite lab | `aap_demo.satellite.admin_password`, `aap_demo.satellite.root_password`, `aap_demo.satellite.provisioning_root_password` |
 | Automation Orchestrator | `aap_demo.ao.initial_admin_password` |
 | Optional GitHub integration | `aap_demo.github.token` |
+| Scenario intake | `aap_demo.scenario.<scenario>.intake.*` for every interactive intake value, plus `aap_demo.scenario.<scenario>.git_credential` and `aap_demo.scenario.<scenario>.telemetry_credential` for a separately approved adapter |
 | Safety acknowledgement metadata | `aap_demo.safety.feature_consents` (non-secret, saved only after an interactive scoped acknowledgement and reused by profile or standalone retries) |
 | One-time installer choices | `aap_demo.install.crc_cpus`, `aap_demo.install.crc_memory_mb`, `aap_demo.install.crc_disk`, `aap_demo.install.crc_pv_size`, `aap_demo.install.temp_swap_enabled`, `aap_demo.install.temp_swap_size_gb`, `aap_demo.install.ollama_storage_size` |
 | Future cloud adapters | Reserved `aap_demo.cloud.<provider>.*` namespace; no cloud secret is collected by the current planning command |
@@ -131,3 +132,7 @@ identity fail closed; they do not qualify a customer integration.
 - `2026-12-10T14:10:28Z` — Requested by: user — Change: make install prompts one-time and reuse their stored values — Synopsis: Documented the encrypted Vault ownership and reuse boundary for scoped safety acknowledgement metadata.
 <!-- markdownlint-disable-next-line MD013 -->
 - `2026-12-10T14:22:48Z` — Requested by: user — Change: collect prompts at the beginning of installation and retain their values — Synopsis: Documented the encrypted Vault namespace for validated one-time installer choices.
+<!-- markdownlint-disable-next-line MD013 -->
+- `2026-12-15T19:04:58Z` — Requested by: user — Change: prompt for missing scenario setup details on the fly — Synopsis: Declared the Vault-owned Git and telemetry credential references used by the interactive scenario intake without collecting secret values.
+<!-- markdownlint-disable-next-line MD013 -->
+- `2026-12-15T19:14:46Z` — Requested by: user — Change: store every prompted value in the encrypted Vault — Synopsis: Declared the scenario-intake namespace for all confirmed interactive values and retained local references only.

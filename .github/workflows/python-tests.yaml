@@ -48,7 +48,9 @@ jobs:
       - name: Run unit tests
         # The default marker selection excludes `integration` and `slow`, so no
         # cluster and no network are required.
-        run: python -m pytest tests/unit -q
+        run: |
+          python -m pytest tests/unit fleet-reporting/reporting fleet-reporting/triage -q
+          python test/test-fleet-reporting.py
 
       - name: Verify the CLI entry point starts
         run: python -m aap_demo --help

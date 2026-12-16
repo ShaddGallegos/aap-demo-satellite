@@ -149,6 +149,7 @@ aap-demo enable product-demo-infrastructure # Imports Infrastructure templates o
 PRODUCT_DEMOS_ENABLE_EDA=true aap-demo enable product-demo-eda # Guarded EDA scenario
 RHEL_LEAPP_UPGRADE_PREPARE=true aap-demo enable rhel-leapp-upgrade # Prepare Leapp assets only; no host is changed
 aap-demo enable pqc-readiness # Prepare read-only PQC readiness assets; no host cryptography is changed
+aap-demo enable fleet-reporting # Prepare reporting, dashboard, triage, and simulator assets; no host is changed
 
 # Satellite lab
 aap-demo enable satellite-manifest   # Attach eligible subscriptions, create + download a manifest
@@ -286,6 +287,7 @@ the unmet requirements when the host is too small):
 
 ```bash
 aap-demo create --ansible --satellite --sno        # hands-free SNO plus Satellite Demo
+aap-demo create --lightwell --sno                  # Lightwell, Satellite, Lightspeed, Gitea, and local Grafana on SNO
 aap-demo create --ansible --satellite --microshift # hands-free MicroShift plus Satellite Demo
 ```
 

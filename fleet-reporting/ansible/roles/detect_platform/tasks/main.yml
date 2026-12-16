@@ -1,0 +1,106 @@
+---
+- name: Validate the optional node exporter textfile collector path
+  ansible.builtin.assert:
+    that:
+      - detect_platform_prometheus_textfile_collector_path is match('^/')
+    fail_msg: The node exporter textfile collector path must be absolute.
+  when: detect_platform_write_prometheus_labels | bool
+
+- name: Collect service facts used for local platform detection
+  ansible.builtin.service_facts:
+
+- name: Check local Kubernetes and virtualization markers without changing them
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - /usr/bin/microshift
+    - /usr/bin/kubelet
+    - /usr/bin/virt-handler
+    - /etc/kubernetes/kubelet.conf
+  register: detect_platform_marker_stats
+  changed_when: false
+
+- name: Derive local Kubernetes platform markers
+  ansible.builtin.set_fact:
+    detect_platform_is_microshift: >-
+      {{ (detect_platform_marker_stats.results | selectattr('item', 'equalto', '/usr/bin/microshift') |
+          map(attribute='stat.exists') | first | default(false)) or
+         ('microshift.service' in ansible_facts.services) }}
+    detect_platform_is_kubernetes: >-
+      {{ (detect_platform_marker_stats.results | selectattr('item', 'equalto', '/usr/bin/kubelet') |
+          map(attribute='stat.exists') | first | default(false)) or
+         (detect_platform_marker_stats.results | selectattr('item', 'equalto', '/etc/kubernetes/kubelet.conf') |
+          map(attribute='stat.exists') | first | default(false)) or
+         ('kubelet.service' in ansible_facts.services) }}
+    detect_platform_is_openshift_virt: >-
+      {{ (detect_platform_marker_stats.results | selectattr('item', 'equalto', '/usr/bin/virt-handler') |
+          map(attribute='stat.exists') | first | default(false)) or
+         ('virt-handler.service' in ansible_facts.services) }}
+
+- name: Check approved cloud instance metadata endpoints
+  ansible.builtin.include_tasks: cloud_metadata.yml
+  when: detect_platform_enable_cloud_metadata | bool
+
+- name: Use no cloud provider when metadata inspection was not approved
+  ansible.builtin.set_fact:
+    detect_platform_cloud_provider: none
+    detect_platform_cloud_location: unknown
+  when: not (detect_platform_enable_cloud_metadata | bool)
+
+- name: Normalize platform facts and labels
+  ansible.builtin.set_fact:
+    detect_platform_normalized_type: >-
+      {{ 'openshift-virt' if detect_platform_is_openshift_virt | bool else
+         'microshift' if detect_platform_is_microshift | bool else
+         'openshift' if detect_platform_is_kubernetes | bool else
+         detect_platform_cloud_provider if detect_platform_cloud_provider != 'none' else
+         ({'kvm': 'libvirt', 'qemu': 'libvirt', 'vmware': 'vmware', 'xen': 'xen',
+            'virtualbox': 'virtualbox', 'docker': 'container', 'podman': 'container',
+            'container': 'container'}.get(ansible_facts.virtualization_type | default('') | lower,
+            'baremetal')) }}
+    detect_platform_normalized_hypervisor_or_region: >-
+      {{ detect_platform_cloud_location if detect_platform_cloud_provider != 'none' else
+         (ansible_facts.virtualization_type | default('baremetal') | lower) }}
+    detect_platform_normalized_cluster_role: >-
+      {{ 'openshift-virtualization-node' if detect_platform_is_openshift_virt | bool else
+         'microshift-node' if detect_platform_is_microshift | bool else
+         'openshift-node' if detect_platform_is_kubernetes | bool else 'standalone' }}
+    detect_platform_normalized_node_tier: >-
+      {{ detect_platform_node_tier if detect_platform_node_tier | length > 0 else
+         ('infrastructure' if inventory_hostname in groups.get('fleet_reporting', []) else 'registered') }}
+
+- name: Publish normalized platform facts to the current Ansible run  # noqa var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    platform_type: "{{ detect_platform_normalized_type }}"
+    hypervisor_or_region: "{{ detect_platform_normalized_hypervisor_or_region }}"
+    cluster_role: "{{ detect_platform_normalized_cluster_role }}"
+    node_tier: "{{ detect_platform_normalized_node_tier }}"
+    cacheable: true
+
+- name: Publish a per-host platform summary for AAP job artifacts
+  ansible.builtin.set_stats:
+    per_host: true
+    data:
+      fleet_platform:
+        platform_type: "{{ platform_type }}"
+        hypervisor_or_region: "{{ hypervisor_or_region }}"
+        cluster_role: "{{ cluster_role }}"
+        node_tier: "{{ node_tier }}"
+
+- name: Ensure the approved node exporter collector directory exists
+  ansible.builtin.file:
+    path: "{{ detect_platform_prometheus_textfile_collector_path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when: detect_platform_write_prometheus_labels | bool
+
+- name: Export normalized labels for a pre-existing node exporter
+  ansible.builtin.template:
+    src: platform.prom.j2
+    dest: "{{ detect_platform_prometheus_textfile_collector_path }}/fleet_platform.prom"
+    owner: root
+    group: root
+    mode: '0644'
+  when: detect_platform_write_prometheus_labels | bool

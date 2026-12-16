@@ -29,6 +29,65 @@ echo "PASS: local Satellite installer creates APD resources before wiring creden
 
 satellite_lib="$REPO_ROOT/addons/product-demo-satellite/lib.sh"
 satellite_deploy="$REPO_ROOT/addons/product-demo-satellite/deploy.sh"
+if grep -Fq 'apd_configure_satellite_canary_patch_workflow' "$satellite_lib" \
+  && grep -Fq 'LINUX | Patching (DEV Canary Apply)' "$satellite_lib" \
+  && grep -Fq 'aap-fleet-node-1' "$satellite_lib" \
+  && grep -Fq 'DEV Canary Apply Target' "$satellite_lib" \
+  && grep -Fq 'identifier == "Check for Updates"' "$satellite_lib" \
+  && grep -Fq 'workflow approval node' "$satellite_lib"; then
+  echo "PASS: Satellite Patch Dev is configured as a surveyed one-host canary"
+else
+  echo "FAIL: Satellite Patch Dev lacks the surveyed one-host canary guard" >&2
+  exit 1
+fi
+
+scap_request_playbook="$REPO_ROOT/addons/product-demo-satellite/playbooks/scap-profile-selection-request.yml"
+if grep -Fq 'apd_configure_satellite_scap_profile_request' "$satellite_lib" \
+  && grep -Fq 'apd_satellite_scap_profile_survey_choices' "$satellite_lib" \
+  && grep -Fq 'scap-content-profile list --per-page all' "$satellite_lib" \
+  && grep -Fq 'SATELLITE | SCAP Profile Selection Request' "$satellite_lib" \
+  && grep -Fq 'No eligible RHEL 9 or RHEL 10 profile' "$satellite_lib" \
+  && grep -Fq 'No Satellite policy was created or assigned' "$scap_request_playbook" \
+  && ! grep -Eq '(^|[^[:alpha:]_])(redhat\.satellite|ansible\.builtin\.uri|ansible\.builtin\.command|ansible\.builtin\.dnf)([^[:alpha:]_]|$)' "$scap_request_playbook"; then
+  echo "PASS: Satellite SCAP profile selection is surveyed and non-deploying"
+else
+  echo "FAIL: Satellite SCAP profile selection must be surveyed, discovered, and non-deploying" >&2
+  exit 1
+fi
+
+satellite_request_playbook="$REPO_ROOT/addons/product-demo-satellite/playbooks/satellite-nondeploying-request.yml"
+bootc_ao_workflow="$REPO_ROOT/addons/product-demo-satellite/ao/bootc-lifecycle-intake.json"
+if grep -Fq 'apd_configure_satellite_next_stage_requests' "$satellite_lib" \
+  && grep -Fq 'compute-resource images --name "KVM-Host"' "$satellite_lib" \
+  && grep -Fq 'PXE fallback is prohibited' "$satellite_lib" \
+  && grep -Fq 'SATELLITE | General Node Provisioning Request' "$satellite_lib" \
+  && grep -Fq 'SATELLITE | Bootc Image Mode Request' "$satellite_lib" \
+  && grep -Fq 'SATELLITE | Custom Content Catalog Request' "$satellite_lib" \
+  && grep -Fq 'Insights readiness remains automatic' "$satellite_lib" \
+  && grep -Fq 'No Satellite resource, repository, image' "$satellite_request_playbook" \
+  && ! grep -Eq '(^|[^[:alpha:]_])(redhat\.satellite|ansible\.builtin\.uri|ansible\.builtin\.command|ansible\.builtin\.dnf)([^[:alpha:]_]|$)' "$satellite_request_playbook"; then
+  echo "PASS: remaining Satellite selections are bounded non-deploying surveys"
+else
+  echo "FAIL: remaining Satellite selection blockers need bounded non-deploying surveys" >&2
+  exit 1
+fi
+
+if jq -e '
+  .name == "Satellite Bootc Lifecycle Intake"
+  and ([.triggers[].type] | index("manual_trigger"))
+  and ([.nodes[] | select(.type == "aap_job_template") | .parameters.job_template_name]
+       == ["SATELLITE | Bootc Image Mode Request"])
+  and ([.nodes[].type] | index("approval"))
+  and (.description | test("never builds, publishes, provisions, switches, or rolls back"))
+' "$bootc_ao_workflow" >/dev/null \
+  && grep -Fq -- '--local-source-dir' "$REPO_ROOT/addons/ao/deploy.sh" \
+  && grep -Fq 'aap-demo/product-demo-satellite' "$REPO_ROOT/addons/ao/playbooks/sync-ao-demos.yml"; then
+  echo "PASS: bootc intake is a manually triggered AO workflow with an AAP survey and approval boundary"
+else
+  echo "FAIL: bootc AO intake must remain survey-driven, approval-gated, and non-deploying" >&2
+  exit 1
+fi
+
 if grep -Fq 'APD_SATELLITE_LAB_PLAYBOOKS_STAGED=false' "$satellite_lib" \
   && grep -Fq 'APD_SATELLITE_LAB_PLAYBOOKS_STAGED=true' "$satellite_lib" \
   && [ "$(grep -Fc 'credentials were not changed' "$satellite_deploy")" -ge 2 ]; then
@@ -122,6 +181,31 @@ else
   exit 1
 fi
 unset -f apd_apd_org_id apd_satellite_overlay_repository apd_satellite_overlay_ref curl
+
+# A project update can fail while OpenShift DNS is still recovering after a
+# restart. Its owned SCM project may safely retry, while other failures remain
+# terminal and preserve the managed credentials.
+curl() {
+  case "${*: -1}" in
+    *'/project_updates/73/stdout/?format=json') printf '%s\n' '{"content":"fatal: Could not resolve host: github.com"}' ;;
+    *'/project_updates/73/') printf '%s\n' '{"status":"failed"}' ;;
+    *)
+      echo "Unexpected transient-sync API call: ${*: -1}" >&2
+      return 1
+      ;;
+  esac
+}
+if apd_wait_for_project_update 73 >/dev/null 2>&1; then
+  echo "FAIL: transient Satellite overlay DNS failure was accepted as success" >&2
+  exit 1
+else
+  [ "$?" -eq 75 ] || {
+    echo "FAIL: transient Satellite overlay DNS failure did not request a safe retry" >&2
+    exit 1
+  }
+fi
+unset -f curl
+echo "PASS: transient Satellite overlay DNS failures request a bounded retry"
 
 # An interrupted invocation can leave the owned SCM update running. A retry
 # must wait for it, not patch the project or start a competing update.
@@ -335,6 +419,8 @@ TEST_DIR=$(mktemp -d)
 trap 'rm -rf "$TEST_DIR"' EXIT
 DEFAULT_ORG_ID=1
 apd_apd_org_id() { printf '2'; }
+CANARY_CONFIGURED=0
+apd_configure_satellite_canary_patch_workflow() { CANARY_CONFIGURED=$((CANARY_CONFIGURED + 1)); }
 curl() {
   local url="" payload="" previous="" argument
   for argument in "$@"; do
@@ -381,6 +467,10 @@ curl() {
   esac
 }
 apd_sync_satellite_lab_inventory >/dev/null
+[ "$CANARY_CONFIGURED" -eq 1 ] || {
+  echo "FAIL: Satellite inventory sync did not restore the canary workflow guard" >&2
+  exit 1
+}
 jq -e '.update_on_launch == true and
   (.source_vars | fromjson | .compose.ansible_host | contains("192.0.2.1")) and
   (.source_vars | fromjson | .compose.ansible_port | contains("2201"))' "$TEST_DIR/source.json" >/dev/null
@@ -410,3 +500,24 @@ else
   echo "SKIP: Ansible inventory composition runtime check (ansible-inventory is not installed)"
 fi
 echo "PASS: Satellite inventory preserves QEMU SSH forwarding without copying secrets and updates workflow targets"
+
+# A missing compute image is a normal blocking prerequisite. It must render as
+# a bounded image-import request in the survey flow, never turn into a PXE
+# fallback or an arbitrary image prompt.
+source "$satellite_lib"
+REQUEST_LOG="$TEST_DIR/requests.log"
+lab_ssh_satellite() { printf '%s' '[]'; }
+apd_configure_satellite_nondeploying_request() {
+  printf '%s|%s|%s|%s\n' "$1" "$2" "$3" "$4" >>"$REQUEST_LOG"
+}
+apd_configure_satellite_next_stage_requests >/dev/null
+if [ "$(wc -l <"$REQUEST_LOG")" -eq 3 ] \
+  && grep -Fq 'General Node Provisioning Request|general-node image provisioning' "$REQUEST_LOG" \
+  && grep -Fq 'No image is registered on KVM-Host' "$REQUEST_LOG" \
+  && grep -Fq 'Bootc Image Mode Request|bootc image-mode onboarding' "$REQUEST_LOG" \
+  && grep -Fq 'Custom Content Catalog Request|custom content catalog onboarding' "$REQUEST_LOG"; then
+  echo "PASS: missing Satellite images become a bounded survey request, not a PXE fallback"
+else
+  echo "FAIL: next-stage Satellite request surveys did not preserve their safe choices" >&2
+  exit 1
+fi

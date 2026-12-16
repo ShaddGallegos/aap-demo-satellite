@@ -75,6 +75,11 @@ See [The older command](older-command.md).
 If both are installed and the bash one still runs, the new command will offer to rename it.
 Set `AAP_DEMO_KEEP_BASH=1` if you want that prompt skipped.
 
+The checkout launcher directly delegates the supported scenario workflow to the
+Python implementation, so a checkout installation can use `aap-demo scenario
+configure` and `aap-demo scenario bindings` without a separate `aap-demo v2`
+prefix. Other commands still follow the implementation named in their help.
+
 ## Remove the command
 
 ```bash
@@ -89,3 +94,4 @@ Your cluster files stay on disk until you delete them with `aap-demo destroy` fi
 
 - `2026-12-08T17:39:26Z` — Requested by: user — Change: add Red Hat and project exit codes to the glossary and install readmes — Synopsis: Added installer-facing guidance for successful, deferred, and fatal outcomes with a link to the authoritative exit-status reference.
 - `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
+- `2026-12-16T02:40:46Z` — Requested by: user — Change: make the scenario commands work from the installed aap-demo launcher — Synopsis: Documented direct delegation from the retained checkout launcher to the supported Python scenario workflow.

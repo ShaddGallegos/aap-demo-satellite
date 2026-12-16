@@ -6,7 +6,7 @@ description: Forward-looking work that requires a decision, approved live enviro
 
 # aap-demo Remaining Roadmap
 
-**Last updated:** 2026-11-29
+**Last updated:** 2026-12-15
 
 This is a forward-looking backlog. Historical handoffs and superseded plans
 belong in Git history, tests, changelog entries, and their owning
@@ -32,7 +32,26 @@ publication authority. No item is permission to make that change.
 - Do not commit, push, merge, publish, schedule actions, create provider
   resources, or incur charges without separate explicit approval.
 
-## Deferred work
+## Highest-value unfinished work
+
+The guarded **Satellite Bootc Lifecycle Intake** workflow is now a real AO
+entry point: a manual AO launch opens the existing bounded AAP survey and then
+stops at an AO approval. That is intentionally only the intake and evidence
+stage. The ranked work below is what remains before it can safely automate an
+immutable-image lifecycle. It is ordered by value and dependency, not by ease.
+
+| ID | Outcome | Unblock condition | Evidence required before completion |
+|----|---------|-------------------|-------------------------------------|
+| RM-BOOTC-01 | A reviewable bootc implementation contract | Owner approves the supported RHEL 9/10 image source, dedicated builder, destination registry/repository, signing/verification authority, retention, and rollback window | Signed approved manifest; architecture review; explicit owner and recovery boundary; no secret appears in a survey, export, log, or Git |
+| RM-BOOTC-02 | Read-only AAP bootc preflight stage after the AO intake | RM-BOOTC-01 and a scoped AAP-to-builder/Satellite connectivity design | Validates immutable digest, manifest schema, source signature, destination push-only repository, Satellite version/capability, storage, and rollback reference; negative tests reject mutable tags, unsafe registry paths, absent signature evidence, and unavailable prerequisites |
+| RM-BOOTC-03 | Isolated reproducible image build and artifact attestation | RM-BOOTC-02 plus an approved disposable builder and registry write authority | Build occurs on the isolated builder with Vault-backed short-lived registry access; SBOM, provenance, digest, signature verification, image scan, and redacted build evidence are retained |
+| RM-BOOTC-04 | Satellite publication and lifecycle promotion adapter | RM-BOOTC-03 plus Satellite owner approval for one dedicated product/repository/content-view path | One immutable image is published and promoted DEV → TEST → PROD through native Satellite evidence; failure leaves existing content untouched and proves cleanup/retention behavior |
+| RM-BOOTC-05 | One disposable canary provision, registration, and validation | RM-BOOTC-04 plus an approved Satellite compute template/image and disposable canary authority | AO approval gates build/publication and canary provision separately; the canary registers into DEV, reports inventory/Insights facts, passes read-only health/compliance evidence, and has an approved delete/recovery path |
+| RM-BOOTC-06 | Controlled bootc switch, post-change evidence, and rollback adapter | RM-BOOTC-05 plus documented supported bootc update/rollback semantics for the exact image and platform | AAP captures preflight state, performs one approved canary switch, waits/reboots only when approved, validates the running digest and workload health, and demonstrates a tested rollback or rebuild recovery path |
+| RM-BOOTC-07 | AO lifecycle completion and re-synchronization | RM-BOOTC-02 through RM-BOOTC-06 templates exist and the reviewed source revision is available to the AAP control-plane project | AO invokes only named, tested AAP templates; each mutating transition has its own native AO approval; rejection, expiry, duplicate request, and recovery paths are proven; enabling either required add-on re-synchronizes the local workflow without a manual import |
+| RM-BOOTC-08 | Disposable RHEL integration validation | RM-BOOTC-07 plus explicit live-lab authority | Automated validation covers Nginx/systemd workload, SELinux labels, narrowly scoped firewalld, certificate rotation, Satellite registration, portal access, report generation, Grafana import, and cleanup on a disposable reporting/canary node |
+
+## Other deferred work
 
 | ID | Outcome | Unblock condition | Evidence required before completion |
 |----|---------|-------------------|-------------------------------------|
@@ -51,6 +70,20 @@ publication authority. No item is permission to make that change.
 | RM-09 | External-tool failure-injection matrix | Owner selects supported provider/tool response policies | Focused timeout, permission, malformed-response, and retry tests that match the approved contract |
 | RM-10 | Credential rotation and recovery execution | Credential owner, target environment, consumer-update plan, and rollback authority | Readback verification, consumer update, rollback result, and redacted evidence bundle |
 | RM-11 | Firewall, SELinux, and access safeguards | Enabled environment and owner-approved flow matrix | Enforcing-mode positive/negative access tests, persistence, rollback, and scoped cleanup evidence |
+
+## Follow-on improvements discussed for the lab
+
+These items are valuable after the bootc foundation because they depend on the
+same explicit ownership, telemetry, and evidence boundaries.
+
+| ID | Outcome | Unblock condition | Evidence required before completion |
+|----|---------|-------------------|-------------------------------------|
+| RM-FLEET-01 | Fleet Reporting as a first-class tested add-on | Agreement on add-on lifecycle, dashboard readiness checks, and disable/zero behavior | `enable`, `disable`, scenario contract, dashboard/API smoke, shell/Python/Ansible/schema checks, and CI coverage all pass |
+| RM-FLEET-02 | Approved live telemetry profile | Owners supply Prometheus/Loki endpoints, authentication, retention, labels, Grafana data-source provisioning, and audit-minimization requirements | Reviewable opt-in profile with redacted status, negative access tests, and a repeatable lab deployment |
+| RM-FLEET-03 | Durable bounded triage evidence | Owner approves local persistence, retention, and any off-host EDA integration | Locked transactional store, concurrent-write tests, expiry/cleanup behavior, and authenticated mTLS path with narrow SELinux/firewalld policy where external transport is used |
+| RM-FLEET-04 | Separately reviewed remediation adapters | One disposable canary platform and signed approval-record format are approved | One adapter at a time with preflight, native approval, rollback, post-change evidence, and no-change rejection tests |
+| RM-DOC-01 | Resolve remaining documentation/implementation drift | Maintainer review of claimed phase status and supported-version scope | Architecture pages describe delivered behavior accurately, have no empty phase sections, and link to the governing tests |
+| RM-RELEASE-01 | Release/supply-chain readiness for reporting and bootc components | Release owner, signing identity, dependency policy, and supported-version scope | SBOM/provenance, hash-locked optional dependencies, version matrix, tested upgrade/rollback path, and publication approval |
 
 ## Resuming an item
 
@@ -72,3 +105,9 @@ backup, entitlement, or recovery evidence is missing.
   validation, host-key validation, or operator ownership.
 - Creating provider resources faster than their security, qualification, backup,
   cost, and teardown controls can support.
+
+## Edit history
+
+- `2026-12-15T17:59:24Z` — Requested by: user — Change: capture unfinished work from
+  our discussions in priority order — Synopsis: Added the dependency-ordered bootc lifecycle
+  completion plan and the remaining Fleet Reporting, documentation, remediation, and release work.

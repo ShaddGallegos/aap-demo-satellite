@@ -1,0 +1,1 @@
+{"event_type":"fleet.pqc_drift","correlation_id":"demo-pqc-drift","node":"app-01.lab","affected_nodes":["app-01.lab"],"observed_at":"OBSERVED_AT"}

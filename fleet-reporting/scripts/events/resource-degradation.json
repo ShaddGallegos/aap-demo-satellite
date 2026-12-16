@@ -1,0 +1,1 @@
+{"event_type":"fleet.resource_degradation","correlation_id":"demo-resource-degradation","node":"report-fleet.lab","affected_nodes":["app-01.lab","microshift-01.lab"],"observed_at":"OBSERVED_AT"}

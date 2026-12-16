@@ -37,6 +37,16 @@ curl() { cat "$TMPDIR/ca.pem"; }
 # shellcheck source=includes/fleet-satellite.sh
 source "${REPO_ROOT}/includes/fleet-satellite.sh"
 
+# Loading Fleet support must not make an implicit organization choice.  During
+# full-demo this helper is loaded before addon wiring discovers the published
+# Satellite content profile; a default here would be treated as a caller's
+# explicit SAT_ORG filter and hide the actual local-lab profile.
+if [ -z "${SAT_ORG:-}" ] && [ -z "${SAT_ORG_LABEL:-}" ]; then
+  _pass "sourcing_preserves_automatic_content_organization_discovery"
+else
+  _fail "sourcing_preserves_automatic_content_organization_discovery"
+fi
+
 # Stub AFTER sourcing: fleet-satellite.sh sources fleet-access.sh, which defines
 # the real fleet_access_inventory/fleet_stack_ssh. Override them here so the test
 # drives two fake running nodes and never touches real SSH/Vault/fleet state.

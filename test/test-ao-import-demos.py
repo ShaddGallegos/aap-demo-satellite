@@ -1,8 +1,10 @@
 """Focused normalization tests for the AO demo importer."""
 
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 from unittest import mock
 from types import SimpleNamespace
@@ -204,6 +206,73 @@ class ImportSelectionTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Ambiguous AO workflow name"):
                 IMPORT_DEMOS.import_workflows(self.args())
         self.assertEqual(request.call_count, 3)
+
+
+class LocalCatalogImportTests(unittest.TestCase):
+    def test_appends_the_local_satellite_catalog_with_a_distinct_source_label(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            upstream = root / "upstream"
+            local = root / "local"
+            upstream.mkdir()
+            local.mkdir()
+            (upstream / "upstream.json").write_text(json.dumps({"name": "Upstream"}))
+            (local / "bootc-lifecycle-intake.json").write_text(json.dumps({
+                "name": "Satellite Bootc Lifecycle Intake",
+                "nodes": [{
+                    "type": "aap_job_template",
+                    "parameters": {"job_template_name": "SATELLITE | Bootc Image Mode Request"},
+                }],
+            }))
+            args = SimpleNamespace(
+                route="ao.example.test",
+                token="synthetic",
+                project_id=None,
+                webhook_service_account_name="aap-demo webhook caller",
+                source_dir=str(upstream),
+                local_source_dir=str(local),
+                repository="unused",
+                ref="unused",
+                aap_credential_id="aap-credential",
+                aap_integration_id="aap-integration",
+                agent_credential_id=None,
+                agent_integration_id=None,
+                agent_model_id=None,
+                mcp_integration_id=None,
+                mcp_credential_id=None,
+            )
+            created = []
+
+            def request(_base, _token, method, path, body=None):
+                if method == "GET" and path == "/projects?limit=100":
+                    return {"resources": [{"id": "project", "is_default": True}]}
+                if method == "GET" and path == "/service_accounts?limit=100":
+                    return {"resources": [{
+                        "id": "caller",
+                        "name": "aap-demo webhook caller",
+                        "project_id": "project",
+                    }]}
+                if method == "GET" and path == "/workflows?limit=100":
+                    return {"resources": []}
+                if method == "POST" and path == "/workflows":
+                    created.append(body)
+                    return {"id": body["name"]}
+                self.fail(f"unexpected AO API call: {method} {path}")
+
+            with mock.patch.object(IMPORT_DEMOS, "request", side_effect=request):
+                IMPORT_DEMOS.import_workflows(args)
+
+        labels = {record["name"]: record["labels"]["source"] for record in created}
+        self.assertEqual(labels["Upstream"], "ansible-tmm/aap-orchestrator-demos")
+        self.assertEqual(
+            labels["Satellite Bootc Lifecycle Intake"],
+            "aap-demo/product-demo-satellite",
+        )
+        local_node = next(
+            record for record in created if record["name"] == "Satellite Bootc Lifecycle Intake"
+        )["workflow_definition"]["nodes"][0]
+        self.assertEqual(local_node["parameters"]["credential_id"], "aap-credential")
+        self.assertEqual(local_node["parameters"]["integration_id"], "aap-integration")
 
 
 class DownloadArchiveTests(unittest.TestCase):

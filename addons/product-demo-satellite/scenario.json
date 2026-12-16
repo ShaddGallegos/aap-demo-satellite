@@ -56,11 +56,17 @@
     "playbooks": [
       "install-satellite-lab.yml",
       "setup-satellite-lab.yml",
-      "register-satellite-lab.yml"
+      "register-satellite-lab.yml",
+      "scap-profile-selection-request.yml",
+      "satellite-nondeploying-request.yml"
     ],
     "templates": [
       "SETUP | Satellite",
-      "LINUX | Register with Satellite"
+      "LINUX | Register with Satellite",
+      "SATELLITE | SCAP Profile Selection Request",
+      "SATELLITE | General Node Provisioning Request",
+      "SATELLITE | Bootc Image Mode Request",
+      "SATELLITE | Custom Content Catalog Request"
     ],
     "credentials": ["Satellite Credential", "Satellite Inventory"],
     "inventory_sources": ["Satellite Inventory"]
