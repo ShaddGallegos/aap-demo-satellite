@@ -84,6 +84,7 @@ _fleet_satellite_register_node() {
 set -euo pipefail
 # Registration parameters and the public CA arrive on stdin, not in argv.
 IFS=$'\t' read -r ak_name sat_host sat_ip org_label expected_major
+[ "$org_label" = __AAP_DEMO_DEFAULT_ORG_LABEL__ ] && org_label=""
 # Validate the host is a bare FQDN/IP before it is used in URLs and rpm names.
 case "$sat_host" in
   *[!a-zA-Z0-9.-]* | "" | .* | *..*)
@@ -183,7 +184,8 @@ subscription-manager config --list | awk -v expected="$sat_host" '
 REMOTE
   )
   {
-    printf '%s\t%s\t%s\t%s\t%s\n' "$ak_name" "$SAT_HOST" "$SAT_IP" "$SAT_ORG_LABEL" \
+    printf '%s\t%s\t%s\t%s\t%s\n' "$ak_name" "$SAT_HOST" "$SAT_IP" \
+      "${SAT_ORG_LABEL:-__AAP_DEMO_DEFAULT_ORG_LABEL__}" \
       "$expected_major"
     printf '%s\n' "$ca"
   } \
