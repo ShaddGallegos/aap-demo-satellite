@@ -59,7 +59,8 @@
       "register-satellite-lab.yml",
       "scap-profile-selection-request.yml",
       "satellite-nondeploying-request.yml",
-      "bootc-read-only-preflight.yml"
+      "bootc-read-only-preflight.yml",
+      "bootc-build-design-request.yml"
     ],
     "templates": [
       "SETUP | Satellite",
@@ -68,6 +69,7 @@
       "SATELLITE | General Node Provisioning Request",
       "SATELLITE | Bootc Image Mode Request",
       "SATELLITE | Bootc Read-Only Preflight",
+      "SATELLITE | Bootc Build Design Request",
       "SATELLITE | Custom Content Catalog Request"
     ],
     "credentials": ["Satellite Credential", "Satellite Inventory"],

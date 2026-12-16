@@ -549,7 +549,7 @@ apd_configure_satellite_nondeploying_request() {
   local playbook="${6:-addons/product-demo-satellite/playbooks/satellite-nondeploying-request.yml}"
   local org_id source request request_id payload survey
   case "$survey_kind" in
-    standard | bootc_implementation_contract | bootc_read_only_preflight) ;;
+    standard | bootc_implementation_contract | bootc_read_only_preflight | bootc_build_design) ;;
     *)
       echo "ERROR: Unknown Satellite request survey kind '$survey_kind'" >&2
       return 2
@@ -638,6 +638,23 @@ apd_configure_satellite_nondeploying_request() {
            {question_name: "Read-only preflight acknowledged", question_description: "Selecting this records that all external verification remains separately authorized and no build, publication, provision, switch, or rollback will run.", required: true, type: "multiplechoice", variable: "satellite_bootc_preflight_acknowledged", choices: "yes — record this read-only preflight evidence only; do not change Satellite or a host"}
          ]}') || return 1
       ;;
+    bootc_build_design)
+      survey=$(jq -cn --arg name "$name" --arg choices "$choices" '
+        {name: ($name + " controls"),
+         description: "Record the separately reviewed Bootc build-design inputs. This stage validates only bounded non-secret references; it never resolves a credential, creates a builder, pulls or pushes an image, signs an artifact, scans content, or changes Satellite or a host.",
+         spec: [
+           {question_name: "Approved immutable RHEL image source", question_description: "Choose only a reviewed RHEL 9/10 manifest with a sha256 digest. Free-form image references, URLs, credentials, and trust exceptions are not accepted.", required: true, type: "multiplechoice", variable: "satellite_bootc_build_manifest", choices: $choices},
+           {question_name: "Disposable builder approval reference", question_description: "Reference the approved disposable builder and execution boundary; do not enter a builder endpoint, credential, token, key, or command.", required: true, type: "text", variable: "satellite_bootc_build_builder_reference", min: 1, max: 256},
+           {question_name: "Scoped AAP registry credential object reference", question_description: "Enter only the reviewed AAP credential object name or reference. Do not enter a registry URL, username, password, token, pull secret, or credential value.", required: true, type: "text", variable: "satellite_bootc_build_registry_credential_reference", min: 1, max: 128},
+           {question_name: "Registry write-authority approval reference", question_description: "Reference the approved least-privilege destination write authority; do not enter an endpoint or credential.", required: true, type: "text", variable: "satellite_bootc_build_registry_authority_reference", min: 1, max: 256},
+           {question_name: "Scoped AAP signing credential object reference", question_description: "Enter only the reviewed AAP credential object name or reference. Do not enter a signing key, certificate, token, or credential value.", required: true, type: "text", variable: "satellite_bootc_build_signing_credential_reference", min: 1, max: 128},
+           {question_name: "SBOM / provenance publication reference", question_description: "Reference the approved SBOM and provenance format, storage, and retention decision; do not enter an endpoint or credential.", required: true, type: "text", variable: "satellite_bootc_build_provenance_reference", min: 1, max: 256},
+           {question_name: "Image scan policy reference", question_description: "Reference the approved immutable-image scan policy and disposition owner; do not enter scanner credentials or an endpoint.", required: true, type: "text", variable: "satellite_bootc_build_scan_reference", min: 1, max: 256},
+           {question_name: "Artifact cleanup / retention reference", question_description: "Reference the approved artifact cleanup and retention policy; do not enter a credential or a destructive command.", required: true, type: "text", variable: "satellite_bootc_build_retention_reference", min: 1, max: 256},
+           {question_name: "Change / approval ID", question_description: "Approved change or lab reference; never enter credentials.", required: true, type: "text", variable: "satellite_bootc_build_change_id", min: 1, max: 128},
+           {question_name: "Build design acknowledged", question_description: "Selecting this records that this is a design-only request. A separate native AO approval and an implementation adapter are required before any build action.", required: true, type: "multiplechoice", variable: "satellite_bootc_build_acknowledged", choices: "yes — record this Bootc build design only; do not resolve credentials or build an image"}
+         ]}') || return 1
+      ;;
   esac
   curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
     -H "Content-Type: application/json" -d "$survey" \
@@ -669,6 +686,10 @@ apd_configure_satellite_next_stage_requests() {
     'SATELLITE | Bootc Read-Only Preflight' 'bootc read-only preflight' \
     'Approved immutable RHEL image source' "$bootc_choices" bootc_read_only_preflight \
     'addons/product-demo-satellite/playbooks/bootc-read-only-preflight.yml' || return 1
+  apd_configure_satellite_nondeploying_request \
+    'SATELLITE | Bootc Build Design Request' 'bootc build design' \
+    'Approved immutable RHEL image source' "$bootc_choices" bootc_build_design \
+    'addons/product-demo-satellite/playbooks/bootc-build-design-request.yml' || return 1
   apd_configure_satellite_nondeploying_request \
     'SATELLITE | Custom Content Catalog Request' 'custom content catalog onboarding' \
     'Approved catalog platform and authority pattern' \

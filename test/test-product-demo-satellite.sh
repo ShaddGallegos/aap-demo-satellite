@@ -59,6 +59,8 @@ satellite_request_playbook="$REPO_ROOT/addons/product-demo-satellite/playbooks/s
 bootc_preflight_playbook="$REPO_ROOT/addons/product-demo-satellite/playbooks/bootc-read-only-preflight.yml"
 bootc_ao_workflow="$REPO_ROOT/addons/product-demo-satellite/ao/bootc-lifecycle-intake.json"
 bootc_preflight_ao_workflow="$REPO_ROOT/addons/product-demo-satellite/ao/bootc-read-only-preflight.json"
+bootc_build_design_ao_workflow="$REPO_ROOT/addons/product-demo-satellite/ao/bootc-build-design.json"
+bootc_build_design_playbook="$REPO_ROOT/addons/product-demo-satellite/playbooks/bootc-build-design-request.yml"
 if grep -Fq 'apd_configure_satellite_next_stage_requests' "$satellite_lib" \
   && grep -Fq 'compute-resource images --name "KVM-Host"' "$satellite_lib" \
   && grep -Fq 'PXE fallback is prohibited' "$satellite_lib" \
@@ -71,6 +73,22 @@ if grep -Fq 'apd_configure_satellite_next_stage_requests' "$satellite_lib" \
   echo "PASS: remaining Satellite selections are bounded non-deploying surveys"
 else
   echo "FAIL: remaining Satellite selection blockers need bounded non-deploying surveys" >&2
+  exit 1
+fi
+
+if jq -e '
+  .name == "Satellite Bootc Build Design Review"
+  and ([.triggers[].type] | index("manual_trigger"))
+  and ([.nodes[] | select(.type == "aap_job_template") | .parameters.job_template_name]
+       == ["SATELLITE | Bootc Build Design Request"])
+  and ([.nodes[].type] | index("approval"))
+  and (.description | test("never resolves a credential"))
+' "$bootc_build_design_ao_workflow" >/dev/null \
+  && grep -Fq 'satellite_bootc_build_registry_credential_reference' "$bootc_build_design_playbook" \
+  && grep -Fq 'no_log: true' "$bootc_build_design_playbook"; then
+  echo "PASS: Bootc build design is manual, approval-gated, and credential-reference-only"
+else
+  echo "FAIL: Bootc build design must remain manual, approval-gated, and credential-safe" >&2
   exit 1
 fi
 
@@ -528,11 +546,12 @@ apd_configure_satellite_nondeploying_request() {
   printf '%s|%s|%s|%s\n' "$1" "$2" "$3" "$4" >>"$REQUEST_LOG"
 }
 apd_configure_satellite_next_stage_requests >/dev/null
-if [ "$(wc -l <"$REQUEST_LOG")" -eq 4 ] \
+if [ "$(wc -l <"$REQUEST_LOG")" -eq 5 ] \
   && grep -Fq 'General Node Provisioning Request|general-node image provisioning' "$REQUEST_LOG" \
   && grep -Fq 'No image is registered on KVM-Host' "$REQUEST_LOG" \
   && grep -Fq 'Bootc Image Mode Request|bootc image-mode onboarding' "$REQUEST_LOG" \
   && grep -Fq 'Bootc Read-Only Preflight|bootc read-only preflight' "$REQUEST_LOG" \
+  && grep -Fq 'Bootc Build Design Request|bootc build design' "$REQUEST_LOG" \
   && grep -Fq 'Custom Content Catalog Request|custom content catalog onboarding' "$REQUEST_LOG"; then
   echo "PASS: missing Satellite images become a bounded survey request, not a PXE fallback"
 else
