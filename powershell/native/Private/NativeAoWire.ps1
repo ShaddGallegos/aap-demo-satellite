@@ -13,6 +13,18 @@ function Get-AapAoRouteHost {
   return $null
 }
 
+function Get-AapAoIngressCaCertificate {
+  $caPath = if ($env:AAP_DEMO_AO_CA_FILE) { $env:AAP_DEMO_AO_CA_FILE } else { Get-AapIngressCaCertPath }
+  if (-not (Test-Path -LiteralPath $caPath -PathType Leaf)) {
+    throw "AO integration TLS requires the ingress CA at $caPath. Run 'aap-demo trust-ca' or set AAP_DEMO_AO_CA_FILE to a PEM CA bundle."
+  }
+  $ca = Get-Content -LiteralPath $caPath -Raw
+  if ($ca -notmatch '-----BEGIN CERTIFICATE-----' -or $ca -notmatch '-----END CERTIFICATE-----') {
+    throw "AO integration CA file is not a PEM certificate bundle: $caPath"
+  }
+  return $ca
+}
+
 function Get-AapAoAdminPassword {
   param([string]$Namespace = 'automation-orchestrator')
   $secretResult = Invoke-AapKubectlNative -Arguments @('get', 'secret', 'automation-orchestrator-initial-admin-password', '-n', $Namespace, '-o', 'json') -AllowFailure
@@ -257,12 +269,13 @@ function Invoke-AapAoWire {
   $aapRouteResult = Invoke-AapKubectlNative -Arguments @('get', 'route', 'aap', '-n', $Script:AapDemoDefaultNamespace, '-o', 'jsonpath={.spec.host}') -AllowFailure
   if (-not $aapRouteResult.Success -or -not $aapRouteResult.Stdout.Trim()) { Write-AapWarn 'AAP route not ready; wiring skipped'; return }
   $aapRoute = $aapRouteResult.Stdout.Trim()
+  $routeCa = Get-AapAoIngressCaCertificate
 
   $aoToken = Get-AapAoWireToken -Route $aoRoute
   $projectId = Get-AapAoDefaultProjectId -Route $aoRoute -Token $aoToken
   $aapToken = Get-AapGatewayToken -Route $aapRoute
   $aapCredentialId = Ensure-AapAoCredential -Route $aoRoute -Token $aoToken -Name 'aap-demo AAP Token' -TypeName 'Ansible Automation Platform' -Inputs @{ oauth_token = $aapToken } -ProjectId $projectId
-  $aapIntegrationId = Ensure-AapAoIntegration -Route $aoRoute -Token $aoToken -Name 'aap-demo AAP' -Type 'ansible_automation_platform' -Configuration @{ integration_type = 'ansible_automation_platform'; base_url = "https://$aapRoute"; allow_http = $true; insecure_skip_tls_verify = $true } -CredentialId $aapCredentialId
+  $aapIntegrationId = Ensure-AapAoIntegration -Route $aoRoute -Token $aoToken -Name 'aap-demo AAP' -Type 'ansible_automation_platform' -Configuration @{ integration_type = 'ansible_automation_platform'; base_url = "https://$aapRoute"; allow_http = $false; insecure_skip_tls_verify = $false; ca_certificate = $routeCa } -CredentialId $aapCredentialId
 
   $mcpDeployment = Invoke-AapKubectlNative -Arguments @('get', 'deployment', 'aap-mcp-server', '-n', $Script:AapDemoDefaultNamespace) -AllowFailure
   $mcpCredentialId = $null; $mcpIntegrationId = $null
@@ -271,7 +284,7 @@ function Invoke-AapAoWire {
     $mcpHost = if ($mcpRouteResult.Success) { ($mcpRouteResult.Stdout -split '\s+' | Where-Object { $_ -match 'mcp' } | Select-Object -First 1) } else { $null }
     if ($mcpHost) {
       $mcpCredentialId = Ensure-AapAoCredential -Route $aoRoute -Token $aoToken -Name 'aap-demo MCP Token' -TypeName 'HTTP Bearer Token' -Inputs @{ token = $aapToken } -ProjectId $projectId
-      $mcpIntegrationId = Ensure-AapAoIntegration -Route $aoRoute -Token $aoToken -Name 'aap-demo MCP Server' -Type 'mcp_server' -Configuration @{ integration_type = 'mcp_server'; base_url = "https://$mcpHost/mcp"; allow_http = $true; insecure_skip_tls_verify = $true } -CredentialId $mcpCredentialId -DiscoverTools
+      $mcpIntegrationId = Ensure-AapAoIntegration -Route $aoRoute -Token $aoToken -Name 'aap-demo MCP Server' -Type 'mcp_server' -Configuration @{ integration_type = 'mcp_server'; base_url = "https://$mcpHost/mcp"; allow_http = $false; insecure_skip_tls_verify = $false; ca_certificate = $routeCa } -CredentialId $mcpCredentialId -DiscoverTools
     }
   }
 
@@ -283,7 +296,7 @@ function Invoke-AapAoWire {
   if ($provider -eq 'ollama' -and $ollamaRouteResult.Success -and $ollamaRouteResult.Stdout.Trim()) {
     $ollamaHost = $ollamaRouteResult.Stdout.Trim()
     $agentCredentialId = Ensure-AapAoCredential -Route $aoRoute -Token $aoToken -Name 'aap-demo Ollama' -TypeName 'LLM Provider' -Inputs @{ api_key = 'ollama' } -ProjectId $projectId
-    $agentIntegrationId = Ensure-AapAoIntegration -Route $aoRoute -Token $aoToken -Name 'aap-demo Ollama' -Type 'llm_provider' -Configuration @{ integration_type = 'llm_provider'; provider_hint = 'custom'; base_url = "https://$ollamaHost/v1"; allow_http = $true; insecure_skip_tls_verify = $true } -CredentialId $agentCredentialId
+    $agentIntegrationId = Ensure-AapAoIntegration -Route $aoRoute -Token $aoToken -Name 'aap-demo Ollama' -Type 'llm_provider' -Configuration @{ integration_type = 'llm_provider'; provider_hint = 'custom'; base_url = "https://$ollamaHost/v1"; allow_http = $false; insecure_skip_tls_verify = $false; ca_certificate = $routeCa } -CredentialId $agentCredentialId
     $model = if ($env:OLLAMA_MODEL) { $env:OLLAMA_MODEL } else { 'qwen2.5:3b' }
     $agentModelId = Invoke-AapAoRefreshAndSelectModel -Route $aoRoute -Token $aoToken -IntegrationId $agentIntegrationId -Model $model
   }

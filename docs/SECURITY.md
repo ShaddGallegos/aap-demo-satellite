@@ -58,10 +58,11 @@ environment:
 - The first CRC SSH connection uses a component-specific known-hosts file with
   `accept-new`; later host-key changes are rejected. Use the fingerprint-pinned
   `verify` mode or `strict` mode for every non-disposable peer.
-- Some AO integrations for private, self-signed local routes retain
-  `insecure_skip_tls_verify`. They are limited to the local lab's allow-listed
-  routes. They must be replaced by a trusted CA bundle before an integration is
-  exposed beyond that boundary.
+- AO integrations for local AAP, MCP, and Ollama routes require a PEM ingress
+  CA and keep certificate verification enabled. `aap-demo trust-ca` saves the
+  local CA; set `AAP_DEMO_AO_CA_FILE` only when a different reviewed CA bundle
+  is required. Wiring stops rather than disabling TLS verification when neither
+  source is available.
 - The local CRC kubeconfig and local registry/catalog workarounds may not use
   the same TLS/signature policy as a managed OpenShift environment. Do not
   reuse them for a remote cluster or registry.
@@ -74,3 +75,9 @@ found; it is not a production-security certification.
 
 Once a fix has been developed and tested, we will coordinate disclosure with the reporter. We aim to release
 patches as quickly as possible depending on the complexity of the fix.
+
+## Edit history
+
+- `2026-12-16T14:47:48Z` — Requested by: user — Change: proceed with the
+  remaining security hardening — Synopsis: Replaced the obsolete AO TLS-bypass
+  exception with trusted ingress-CA and fail-closed wiring requirements.

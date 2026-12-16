@@ -27,6 +27,8 @@ source "${_WIRE_SCRIPT_DIR}/aap-demo-paths.sh"
 source "${_WIRE_SCRIPT_DIR}/preset.sh"
 # shellcheck source=ao-llm.sh
 source "${_WIRE_SCRIPT_DIR}/ao-llm.sh"
+# shellcheck source=ingress-ca-trust.sh
+source "${_WIRE_SCRIPT_DIR}/ingress-ca-trust.sh"
 
 NAMESPACE="${NAMESPACE:-aap-operator}"
 AO_NAMESPACE="${AO_NAMESPACE:-automation-orchestrator}"
@@ -683,17 +685,32 @@ wire_ao_find_integration_by_name() {
     | jq -r --arg n "$name" '[.[] | select(.name == $n)] | .[0].id // empty' 2>/dev/null
 }
 
+wire_ao_route_ca_file() {
+  local ca_file="${AAP_DEMO_AO_CA_FILE:-$(get_ingress_ca_cert_path)}"
+
+  if [ ! -s "$ca_file" ] || ! grep -q 'BEGIN CERTIFICATE' "$ca_file" 2>/dev/null; then
+    wire_warn "AO integration TLS requires the ingress CA at ${ca_file}; run 'aap-demo trust-ca' or set AAP_DEMO_AO_CA_FILE to a PEM CA bundle"
+    return 1
+  fi
+  printf '%s' "$ca_file"
+}
+
 wire_ao_integration_config_json() {
   local integration_type="$1"
   local base_url="$2"
+  local ca_file
+
+  ca_file=$(wire_ao_route_ca_file) || return 1
   jq -n \
     --arg type "$integration_type" \
     --arg url "$base_url" \
+    --rawfile ca "$ca_file" \
     '{
       integration_type: $type,
       base_url: $url,
-      allow_http: true,
-      insecure_skip_tls_verify: true
+      allow_http: false,
+      insecure_skip_tls_verify: false,
+      ca_certificate: $ca
     }'
 }
 
@@ -1175,7 +1192,7 @@ wire_ao_llm() {
 }
 
 wire_ao_ollama() {
-  local ollama_url cred_id config_json
+  local ollama_url cred_id config_json ca_file
 
   if ! wire_ollama_deployed || ! wire_ao_deployed; then
     return 0
@@ -1196,16 +1213,19 @@ wire_ao_ollama() {
       "$(jq -n '{api_key: "ollama"}')"
   ) || return 1
 
-  # llm_provider requires provider_hint — build config directly instead of
-  # using wire_ao_integration_config_json which doesn't know about this field.
+  # llm_provider requires provider_hint — build its secure configuration
+  # directly instead of using wire_ao_integration_config_json.
+  ca_file=$(wire_ao_route_ca_file) || return 1
   config_json=$(jq -n \
     --arg url "$ollama_url" \
+    --rawfile ca "$ca_file" \
     '{
       integration_type: "llm_provider",
       provider_hint: "custom",
       base_url: $url,
-      allow_http: true,
-      insecure_skip_tls_verify: true
+      allow_http: false,
+      insecure_skip_tls_verify: false,
+      ca_certificate: $ca
     }')
 
   local name="aap-demo Ollama"
