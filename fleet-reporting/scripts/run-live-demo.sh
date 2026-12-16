@@ -18,16 +18,28 @@ while (($#)); do
   case "$1" in
     --apply) mode="apply" ;;
     --restore) mode="restore" ;;
-    --triage-url) shift; triage_url="${1:?--triage-url requires a URL}" ;;
-    --help|-h) usage; exit 0 ;;
-    *) usage >&2; exit 2 ;;
+    --triage-url)
+      shift
+      triage_url="${1:?--triage-url requires a URL}"
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    *)
+      usage >&2
+      exit 2
+      ;;
   esac
   shift
 done
 
 case "$triage_url" in
-  http://127.0.0.1:*|https://*) ;;
-  *) printf '%s\n' 'Refusing an unencrypted non-loopback triage URL.' >&2; exit 2 ;;
+  http://127.0.0.1:* | https://*) ;;
+  *)
+    printf '%s\n' 'Refusing an unencrypted non-loopback triage URL.' >&2
+    exit 2
+    ;;
 esac
 
 if [[ "$mode" == "preview" ]]; then
@@ -44,8 +56,8 @@ fi
 
 for event_file in "$script_root"/events/*.json; do
   observed_at="$(date --utc +%Y-%m-%dT%H:%M:%SZ)"
-  sed "s/OBSERVED_AT/$observed_at/" "$event_file" | \
-    curl --fail --silent --show-error --request POST --header 'Content-Type: application/json' \
+  sed "s/OBSERVED_AT/$observed_at/" "$event_file" \
+    | curl --fail --silent --show-error --request POST --header 'Content-Type: application/json' \
       --data-binary @- "$triage_url/v1/triage" >/dev/null
   printf 'Published %s\n' "$(basename "$event_file" .json)"
 done

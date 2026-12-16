@@ -8,11 +8,11 @@ asset_root="$(cd "${addon_dir}/../.." && pwd)/fleet-reporting"
 action="${1:-deploy}"
 
 case "$action" in
-  --delete|delete)
+  --delete | delete)
     printf '%s\n' 'Fleet Reporting assets remain checked in; no reporting node, telemetry source, EDA activation, model endpoint, or managed host was created by this addon.'
     exit 0
     ;;
-  deploy|--prepare) ;;
+  deploy | --prepare) ;;
   *)
     printf '%s\n' 'ERROR: Usage: deploy.sh [--prepare|--delete]' >&2
     exit 2

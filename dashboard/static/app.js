@@ -1947,14 +1947,17 @@ function renderRoutes(routes, fleet = [], fleetV2 = [], externalServices = []) {
           <span class="pill ${route.admitted ? "running" : "degraded"}">${route.admitted ? "Admitted" : "Pending"}</span>
         </div>`,
     )
-    .join("") + externalServices.map((service) => `
+    .join("") + externalServices.map((service) => {
+      const action = service.name.startsWith("Local Grafana") ? "Open Grafana" : "Open Gitea";
+      return `
       <div class="route-row">
         <div class="route-main">
-          <a href="${escapeHtml(service.url)}" target="_blank" rel="noopener noreferrer">Open Gitea</a>
+          <a href="${escapeHtml(service.url)}" target="_blank" rel="noopener noreferrer">${action}</a>
           <span class="route-name">${escapeHtml(service.name)}</span>
         </div>
         <span class="pill">External VM</span>
-      </div>`).join("") + fleet.map((node) => `
+      </div>`;
+    }).join("") + fleet.map((node) => `
       <div class="route-row">
         <div class="route-main">
           <a href="/terminal?node=${encodeURIComponent(node.index)}" target="_blank" rel="noopener noreferrer">

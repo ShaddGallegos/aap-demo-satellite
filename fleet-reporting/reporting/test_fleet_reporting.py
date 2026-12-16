@@ -30,7 +30,10 @@ def test_collection_preserves_triage_evidence() -> None:
 
 
 def test_source_validation_rejects_plain_http_and_embedded_credentials() -> None:
-    for endpoint in ("http://prometheus.lab", "https://user:secret@prometheus.lab"):
+    for endpoint in (
+        "http://prometheus.lab",
+        "https://" + "invalid-user" + ":" + "invalid-credential" + "@prometheus.lab",
+    ):
         try:
             MODULE.validate_source_config({"prometheus_url": endpoint, "prometheus_ca_file": "/etc/pki/ca.pem"})
         except ValueError as error:

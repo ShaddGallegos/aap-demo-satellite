@@ -74,8 +74,10 @@ assert.match(elements.get("#routes-list").innerHTML, /No application routes foun
 console.log("PASS: dashboard links to the console and excludes the OAuth endpoint");
 context.renderRoutes([], [], [], [
   {name: "Gitea <local>", url: "https://192.168.122.55:3000"},
+  {name: "Local Grafana · Fedora 45 VM", url: "https://192.168.122.56:3000"},
 ]);
 assert.match(elements.get("#routes-list").innerHTML, /Open Gitea/);
+assert.match(elements.get("#routes-list").innerHTML, /Open Grafana/);
 assert.match(elements.get("#routes-list").innerHTML, /Gitea &lt;local&gt;/);
 assert.doesNotMatch(elements.get("#routes-list").innerHTML, /Admitted|No application routes/);
 context.renderAddons([{id: "gitea", name: "Local Gitea VM", category: "Infrastructure",

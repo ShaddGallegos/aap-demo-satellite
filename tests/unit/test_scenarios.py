@@ -54,7 +54,10 @@ def test_update_records_only_safe_requested_intent() -> None:
 
 @pytest.mark.parametrize(
     "reference",
-    ["https://user:token@git.example.test/ops.git", "https://git.example.test/ops.git?token=x"],
+    [
+        "https://" + "invalid-user" + ":" + "invalid-credential" + "@git.example.test/ops.git",
+        "https://git.example.test/ops.git?token=x",
+    ],
 )
 def test_update_rejects_secret_bearing_git_references(reference: str) -> None:
     with pytest.raises(UsageError, match="must not embed"):

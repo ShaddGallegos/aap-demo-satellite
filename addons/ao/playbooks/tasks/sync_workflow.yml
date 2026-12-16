@@ -129,7 +129,6 @@
     headers:
       Authorization: "Bearer {{ ao_api_token }}"
       Host: "{{ ao_api_host }}"
-    validate_certs: false
     use_proxy: false
     return_content: true
   register: __ao_existing_workflows
@@ -154,7 +153,6 @@
     body_format: json
     body: "{{ __ao_payload }}"
     status_code: [200, 201]
-    validate_certs: false
     use_proxy: false
   when: __ao_existing | length == 0
   no_log: true
@@ -177,7 +175,6 @@
           workflow_definition: "{{ __ao_payload.workflow_definition }}"
           change_description: "Synchronized from {{ __ao_source_label }} by AAP"
         status_code: [200, 202]
-        validate_certs: false
         use_proxy: false
       register: __ao_update_result
       no_log: true
