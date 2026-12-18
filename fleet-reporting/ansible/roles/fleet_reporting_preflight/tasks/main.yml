@@ -44,8 +44,12 @@
       - fleet_reporting_preflight_firewalld.rc == 0
       - "'firewalld.service' in ansible_facts.services"
       - ansible_facts.services['firewalld.service'].state == 'running'
-      - fleet_reporting_preflight_storage_mount.size_available | int >= fleet_reporting_preflight_minimum_free_gib | int * 1024 * 1024 * 1024
-      - fleet_reporting_preflight_allow_existing_https_listener | bool or fleet_reporting_preflight_https_listener.stdout | trim | length == 0
+      - >-
+        fleet_reporting_preflight_storage_mount.size_available | int >=
+        fleet_reporting_preflight_minimum_free_gib | int * 1024 * 1024 * 1024
+      - >-
+        fleet_reporting_preflight_allow_existing_https_listener | bool or
+        fleet_reporting_preflight_https_listener.stdout | trim | length == 0
     fail_msg: >-
       Preflight failed. Keep SELinux enforcing and firewalld active; free the
       scoped HTTPS port or explicitly document its approved owner; and provide
@@ -57,9 +61,11 @@
     data:
       fleet_reporting_preflight:
         selinux: "{{ fleet_reporting_preflight_selinux.stdout | trim }}"
-        firewalld: "{{ 'active' if fleet_reporting_preflight_firewalld.rc == 0 else 'inactive-or-unavailable' }}"
+        firewalld: >-
+          {{ 'active' if fleet_reporting_preflight_firewalld.rc == 0 else 'inactive-or-unavailable' }}
         storage_mount: "{{ fleet_reporting_preflight_storage_mount.mount }}"
-        storage_available_gib: "{{ (fleet_reporting_preflight_storage_mount.size_available | int / 1024 / 1024 / 1024) | round(1) }}"
+        storage_available_gib: >-
+          {{ (fleet_reporting_preflight_storage_mount.size_available | int / 1024 / 1024 / 1024) | round(1) }}
         https_port: "{{ fleet_reporting_preflight_https_port }}"
         https_listener_detected: "{{ fleet_reporting_preflight_https_listener.stdout | trim | length > 0 }}"
         mutation_performed: false

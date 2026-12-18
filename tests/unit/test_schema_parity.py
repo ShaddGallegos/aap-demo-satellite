@@ -20,7 +20,15 @@ from aap_demo.core import config as config_mod
 from aap_demo.core import schema
 
 PROPERTIES = list(schema.iter_properties())
-FLAGGED = [(s, k, p) for s, k, p in PROPERTIES if schema.cli_flag(p, k) is not None]
+# These compatibility-only sections remain in the shared configuration schema,
+# but their placeholder v2 commands were deliberately removed from the normal
+# command surface. Their flags belong to the supported older command instead.
+UNEXPOSED_V2_SECTIONS = frozenset({"gui", "playbooks"})
+FLAGGED = [
+    (section, key, prop)
+    for section, key, prop in PROPERTIES
+    if section not in UNEXPOSED_V2_SECTIONS and schema.cli_flag(prop, key) is not None
+]
 
 
 def _walk_parsers(parser: argparse.ArgumentParser) -> Iterator[Tuple[str, argparse.ArgumentParser]]:

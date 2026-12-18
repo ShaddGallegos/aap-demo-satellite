@@ -659,7 +659,9 @@ grep -Fq -- "--lightspeed is supported only by create (it enables --ansible)" /t
 rm -f /tmp/aap-demo-lightspeed-error
 
 unconfigured_home=$(mktemp -d)
+printf '%s' '{"auths":{"registry.redhat.io":{"auth":"test"}}}' >"$unconfigured_home/pull-secret.json"
 if HOME="$unconfigured_home" QUIET=true AAP_DEMO_DISABLE_LOCK=true \
+  AAP_DEMO_FEATURE_CONSENT=full-demo-local-create PULL_SECRET_PATH="$unconfigured_home/pull-secret.json" \
   CRC_CPUS=8 CRC_MEMORY=32768 CRC_DISK=120 CRC_PV_SIZE=70 OLLAMA_STORAGE_SIZE=10Gi \
   "$AAP_DEMO_SH" create --full-demo >"$unconfigured_home/output" 2>&1; then
   echo "FAIL: full demo accepted missing Fleet credentials"

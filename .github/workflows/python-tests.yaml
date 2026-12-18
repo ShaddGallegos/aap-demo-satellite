@@ -79,3 +79,30 @@ jobs:
 
       - name: Mypy
         run: python -m mypy src
+
+  package-quality:
+    name: Coverage and isolated package smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+
+      - name: Install package, test, and packaging dependencies
+        run: python -m pip install --upgrade pip build pipx -e ".[dev]"
+
+      - name: Report the coverage baseline
+        run: python -m pytest tests/unit --cov=aap_demo --cov-report=term
+
+      - name: Build and smoke-test an isolated wheel installation
+        run: |
+          python -m build
+          export PIPX_HOME="$RUNNER_TEMP/pipx-home"
+          export PIPX_BIN_DIR="$RUNNER_TEMP/pipx-bin"
+          python -m pipx install --force dist/*.whl
+          "$PIPX_BIN_DIR/aap-demo" --help

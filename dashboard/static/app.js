@@ -28,6 +28,8 @@ const state = {
   aiTriageBusy: false,
   blueprintDraft: null,
   draggingBlueprintAddon: null,
+  esdCatalogDecisions: {},
+  esdImageDecision: "",
 };
 
 const elements = {
@@ -126,6 +128,20 @@ const elements = {
   serviceDetail: document.querySelector("#service-detail"),
   servicesList: document.querySelector("#services-list"),
   summaryGrid: document.querySelector("#summary-grid"),
+  scenarioPanel: document.querySelector("#scenario-panel"),
+  scenarioHeading: document.querySelector("#scenario-heading"),
+  scenarioMessage: document.querySelector("#scenario-message"),
+  scenarioStatus: document.querySelector("#scenario-status"),
+  brandProduct: document.querySelector("#brand-product"),
+  dashboardTitle: document.querySelector("#dashboard-title"),
+  dashboardContext: document.querySelector("#dashboard-context"),
+  esdOverviewPanel: document.querySelector("#esd-overview-panel"),
+  esdOverviewStatus: document.querySelector("#esd-overview-status"),
+  esdOverviewMessage: document.querySelector("#esd-overview-message"),
+  esdOverviewGrid: document.querySelector("#esd-overview-grid"),
+  esdCatalogStatus: document.querySelector("#esd-catalog-status"),
+  esdCatalogMessage: document.querySelector("#esd-catalog-message"),
+  esdCatalogGrid: document.querySelector("#esd-catalog-grid"),
 };
 
 function escapeHtml(value) {
@@ -265,6 +281,10 @@ function renderSummary(inventory) {
   const diskTone = diskPercent >= 90 ? "critical" : diskPercent >= 80 ? "warning" : "";
   const fleetV2Count = (inventory.fleet_v2 || []).length;
   const fleetTotal = (inventory.fleet || []).length + fleetV2Count;
+  const serviceState = (id) => {
+    const service = (state.payload?.services || []).find((item) => item.id === id);
+    return service?.state === "healthy" ? "Installed" : service ? "Attention" : "Not installed";
+  };
   elements.summaryGrid.innerHTML = [
     summaryCard("Namespaces ready", `${healthyNamespaces}/${inventory.namespaces.length}`),
     summaryCard("Pods ready", `${readyPods}/${inventory.pods.length}`),
@@ -272,6 +292,8 @@ function renderSummary(inventory) {
     summaryCard("Fleet nodes", fleetTotal || "0"),
     summaryCard("Disk usage", disk, diskTone),
     summaryCard("Blueprints", state.payload?.environment_blueprints?.length || "0"),
+    summaryCard("Local Gitea", serviceState("gitea"), serviceState("gitea") === "Installed" ? "" : "warning"),
+    summaryCard("Local Grafana", serviceState("grafana"), serviceState("grafana") === "Installed" ? "" : "warning"),
     summaryCard("Python v2 CLI", inventory.tool?.v2_available ? "Available" : "Not installed"),
   ].join("");
 }
@@ -1013,7 +1035,7 @@ function renderCategories(addons) {
 }
 
 function selectView(view) {
-  if (!["overview", "platform-plans", "demos", "howto", "patch-labs", "readiness", "observability", "addons", "capabilities", "access", "mail"].includes(view)) {
+  if (!["overview", "platform-plans", "demos", "howto", "patch-labs", "readiness", "observability", "install", "addons", "capabilities", "access", "mail"].includes(view)) {
     return;
   }
   state.activeView = view;
@@ -1747,6 +1769,18 @@ function stateLabel(addonState) {
   }[addonState] || "Unknown";
 }
 
+function evidenceLabel(category) {
+  return {
+    configured: "Configured only",
+    reachable: "Reachable",
+    authenticated: "Authenticated",
+    "operation-verified": "Operation verified",
+    simulated: "Simulated",
+    deferred: "Deferred",
+    failed: "Failed",
+  }[category] || "Deferred";
+}
+
 function safetyLabel(safety) {
   return {
     stable: "Standard",
@@ -1856,11 +1890,12 @@ function renderAddons(addons) {
         <article class="addon-card">
           <div class="addon-heading">
             <h3>${escapeHtml(addon.name)}</h3>
-            <span class="pill ${escapeHtml(addon.state)}">${escapeHtml(addon.status_pending ? "Status pending" : stateLabel(addon.state))}</span>
+            <span class="pill ${escapeHtml(addon.evidence_category || "deferred")}">${escapeHtml(addon.status_pending ? "Status pending" : evidenceLabel(addon.evidence_category))}</span>
           </div>
           <div class="addon-content">
             <p class="category">${escapeHtml(addon.category)}</p>
             <p class="description">${escapeHtml(addon.description)}</p>
+            <p class="addon-meta"><strong>Evidence:</strong> ${escapeHtml(evidenceLabel(addon.evidence_category))}. ${addon.evidence_category === "configured" ? "Saved configuration is not end-to-end verification." : ""}</p>
             <p class="addon-safety ${escapeHtml(safetyTone(safety))}"><strong>${escapeHtml(safetyLabel(safety))}:</strong> ${escapeHtml(safety.notice || "Review the add-on contract before enabling.")}</p>
             <p class="addon-meta">${escapeHtml(dependencies + availability)}</p>
             <p class="addon-capacity">${escapeHtml(addon.id === "gitea"
@@ -1915,7 +1950,7 @@ function renderCapabilities(capabilities) {
     <article class="capability-card">
       <div class="addon-heading"><h3>${escapeHtml(capability.name)}</h3><span class="pill ${capability.dashboard_action ? "enabled" : "disabled"}">${capability.dashboard_action ? "Dashboard ready" : "Read-only"}</span></div>
       <div class="capability-content">
-        <p class="category">${escapeHtml(capability.category)}</p>
+        <p class="category">${escapeHtml(capability.category)} · ${escapeHtml(capability.command_surface || "unavailable")}</p>
         <p class="description">${escapeHtml(capability.summary)}</p>
         <p class="addon-safety ${["preview", "experimental"].includes(capability.maturity) ? "warning" : ""}"><strong>${escapeHtml(capability.maturity)}:</strong> ${escapeHtml(capability.notice)}</p>
         ${featureGuidanceMarkup(capability.id)}
@@ -2072,6 +2107,71 @@ function renderOperation(operation) {
   }
 }
 
+function isEsdScenario(scenario) {
+  return scenario?.id === "esd";
+}
+
+function renderEsdWorkspace(scenario, catalog = {}) {
+  const isEsd = isEsdScenario(scenario);
+  document.body.classList.toggle("esd-dashboard", isEsd);
+  elements.esdOverviewPanel.hidden = !isEsd;
+  if (!isEsd) {
+    elements.brandProduct.textContent = "Red Hat OpenDemo";
+    elements.dashboardTitle.textContent = "Red Hat Community of Practice Console";
+    elements.dashboardContext.textContent = "Red Hat CoP Platform learning environment";
+    return;
+  }
+  elements.brandProduct.textContent = "Red Hat OpenDemo · ESD";
+  elements.dashboardTitle.textContent = "Enterprise Software Delivery";
+  elements.dashboardContext.textContent = "RHIS installation planning workspace";
+  elements.esdOverviewStatus.textContent = "Simulated";
+  elements.esdOverviewMessage.textContent = "A role-focused delivery view for a reviewed RHIS container catalog, installation planning, local observability, and redacted notifications.";
+  const imageApproval = catalog.installed ? `<fieldset class="esd-radio-group"><legend>Approve pinned image</legend><label><input type="radio" name="esd-image-approval" value="approved" data-esd-image-approval ${state.esdImageDecision === "approved" ? "checked" : ""}> Approve</label><label><input type="radio" name="esd-image-approval" value="disapproved" data-esd-image-approval ${state.esdImageDecision === "disapproved" ? "checked" : ""}> Disapprove</label></fieldset>` : `<p class="muted">A reviewed image must be installed before an approval decision can be recorded.</p>`;
+  elements.esdOverviewGrid.innerHTML = [
+    summaryCard("Scenario", "Enterprise Software Delivery"),
+    summaryCard("Container catalog", catalog.installed ? "Installed" : "Not installed", catalog.installed ? "success" : "warning"),
+    summaryCard("Execution mode", "Simulated only"),
+    `<article class="summary-card warning esd-next-control ${catalog.installed && !state.esdImageDecision ? "esd-approval-pending" : ""}"><span>Next control</span>${imageApproval}<p class="muted" data-esd-image-status>${state.esdImageDecision ? `Image ${state.esdImageDecision}; no browser action will run.` : "Approval required: choose approve or disapprove before selecting a catalog action."}</p></article>`,
+  ].join("");
+  elements.esdOverviewGrid.querySelectorAll("[data-esd-image-approval]").forEach((input) => input.addEventListener("change", () => {
+    state.esdImageDecision = input.value;
+    renderEsdWorkspace(scenario, catalog);
+  }));
+}
+
+function renderEsdCatalog(scenario, catalog = {}) {
+  if (!isEsdScenario(scenario)) return;
+  if (!catalog.installed) {
+    elements.esdCatalogStatus.textContent = "Not installed";
+    elements.esdCatalogMessage.textContent = catalog.message || "No approved RHIS provisioner image is installed locally.";
+    elements.esdCatalogGrid.innerHTML = `<article class="esd-catalog-empty"><h3>Container catalog unavailable</h3><p>The dashboard will inspect only its allow-listed local RHIS image. It never pulls or runs a container from the browser.</p></article>`;
+    return;
+  }
+  elements.esdCatalogStatus.textContent = "Installed";
+  elements.esdCatalogMessage.textContent = `${catalog.message} Image: ${catalog.image}.`;
+  elements.esdCatalogGrid.innerHTML = (catalog.items || []).map((item) => {
+    const decision = state.esdCatalogDecisions[item.id] || {};
+    const itemId = escapeHtml(item.id);
+    return `<article class="esd-catalog-item"><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.summary)}</p><p class="muted"><code>${escapeHtml(item.script)}</code></p><fieldset class="esd-radio-group"><legend>Approval decision</legend><label><input type="radio" name="esd-approval-${itemId}" value="approved" data-esd-item="${itemId}" data-esd-decision="approval" ${decision.approval === "approved" ? "checked" : ""}> Approve</label><label><input type="radio" name="esd-approval-${itemId}" value="disapproved" data-esd-item="${itemId}" data-esd-decision="approval" ${decision.approval === "disapproved" ? "checked" : ""}> Disapprove</label></fieldset><fieldset class="esd-radio-group"><legend>Requested action</legend><label><input type="radio" name="esd-action-${itemId}" value="install" data-esd-item="${itemId}" data-esd-decision="action" ${decision.action === "install" ? "checked" : ""}> Install</label><label><input type="radio" name="esd-action-${itemId}" value="configure" data-esd-item="${itemId}" data-esd-decision="action" ${decision.action === "configure" ? "checked" : ""}> Configure</label></fieldset><p class="muted" data-esd-selection-status="${itemId}">${decision.approval && decision.action ? `${escapeHtml(decision.approval)}; ${escapeHtml(decision.action)} selected. No browser action will run.` : "Select an approval decision and an install or configure intent."}</p></article>`;
+  }).join("");
+  elements.esdCatalogGrid.querySelectorAll("[data-esd-decision]").forEach((input) => input.addEventListener("change", () => {
+    const itemId = input.dataset.esdItem;
+    const decision = input.dataset.esdDecision;
+    state.esdCatalogDecisions[itemId] = {...(state.esdCatalogDecisions[itemId] || {}), [decision]: input.value};
+    renderEsdCatalog(scenario, catalog);
+  }));
+}
+
+function renderScenario(scenario, catalog) {
+  renderEsdWorkspace(scenario, catalog);
+  renderEsdCatalog(scenario, catalog);
+  if (!scenario || isEsdScenario(scenario)) { elements.scenarioPanel.classList.add("hidden"); return; }
+  elements.scenarioPanel.classList.remove("hidden");
+  elements.scenarioHeading.textContent = scenario.name;
+  elements.scenarioStatus.textContent = scenario.phase;
+  elements.scenarioMessage.textContent = "Installed as a local simulated design profile. No RHIS connection, infrastructure, credentials, or Git changes were created.";
+}
+
 function render(payload) {
   state.payload = payload;
   renderSummary(payload.inventory);
@@ -2097,6 +2197,7 @@ function render(payload) {
   renderNamespaces(payload.inventory.namespaces);
   renderMail(state.mail);
   renderOperation(payload.operation);
+  renderScenario(payload.scenario, payload.rhis_catalog);
   const observation = payload.observation || {};
   const freshness = observation.fresh ? " (fresh probe)" : "";
   elements.lastUpdated.textContent = `Updated ${new Date().toLocaleTimeString()}${freshness}`;

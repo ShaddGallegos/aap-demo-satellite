@@ -58,6 +58,7 @@ def test_status_json_output_is_well_formed(app_ctx: AppContext, fake_runner: Fak
     payload = json.loads(app_ctx.console.stdout)
     assert payload["cluster_state"] == "not_created"
     assert payload["tool_version"] == "1.2.3 (abc1234)"
+    assert payload["evidence"] == [{"subject": "cluster", "category": "deferred"}]
     assert "credentials" not in payload
 
 

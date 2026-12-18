@@ -17,12 +17,16 @@ still run with [the older command](../guides/older-command.md).
 
 | Command | What it does |
 | --- | --- |
-| `create` | Build the local MicroShift cluster. |
+| `create` | Build the local MicroShift cluster. Every create profile records the invoking user's exact scoped approval in the encrypted Vault and checks its known prerequisites before its first state-changing phase. |
 | `create --satellite` | Build and configure only the managed local Red Hat Satellite lab. It does not create or change CRC, AAP, Fleet, Product Demos, or Lightwell. It prompts once for the scoped Satellite-manifest consent when needed, then creates or reuses the manifest and Satellite VM. |
 | `create --ansible --satellite` | Build the complete AAP demo plus the Satellite lab and Satellite Demo content. |
+| `create --esd` / `create --rhis` | Build the local Enterprise Software Delivery foundation (AAP, local Gitea, Satellite, and dashboard). Before any workflow phase, it collects the scoped ESD consent plus known Red Hat, Fleet, Automation Hub, and registry prerequisites through the encrypted Vault. It does not request, retain, or use remote-RHIS target credentials. Uppercase `scenario --RHIS` remains the non-live ESD dashboard shortcut. |
 | `create --lightwell --sno` | Build the reviewed Lightwell learning foundation on Single-node OpenShift. It includes the AAP demo, Satellite, local-model Lightspeed, retained Gitea, and a retained local Grafana VM. Grafana has no data source until its owner adds an approved one. The command still requires the documented local credentials, feature acknowledgements, KVM/libvirt host, and SNO capacity. |
 | `deploy` | Install AAP. Default channel is `stable-2.7`. See [Choose a version](../guides/choose-a-version.md) and [Subscription](../guides/subscription.md). |
-| `status` | Show the web address, the admin password, and whether things are up. |
+| `status` | Show the web address, the admin password, and whether things are up. `status --json` also returns a validated, redacted `operation` summary when a local dashboard operation record exists; it is `null` when no safe record is available. |
+| `dashboard [--port PORT] [--no-open]` | Start or reuse a localhost dashboard. The default port is `8765`; a different port runs alongside it with an independent health endpoint and local log. |
+| `scenario --RHIS [--port PORT]` | Record the simulated-only Enterprise Software Delivery scenario, then open its dashboard on the selected localhost port. It does not connect to RHIS or make infrastructure, credential, or Git changes. |
+| `dependencies check TARGET` / `dependencies install TARGET` | Inspect or explicitly install the supported local package prerequisites for `dashboard`, `status`, `preflight`, lifecycle commands, or `addon:NAME`. It uses only named host packages; CRC, `oc`, and external service clients remain vendor-installed and are never downloaded automatically. |
 | `readiness [--json]` | Summarize local cluster state and configured add-ons with next commands. It reports its UTC observation time, local-only scope, and checks deliberately omitted. It never runs jobs or checks external credentials; **Configured** means saved local configuration, not a verified end-to-end scenario. |
 | `check-integrations [--json]` | Inspect saved validation records, selected authenticated APIs, and the most recent Pulp task when Private Automation Hub is enabled—without executing jobs or tools. JSON output separates passed, failed, disabled, and not-tested evidence; it does not prove end-to-end health. |
 | `start` / `stop` | Turn the cluster on or off. |
@@ -61,15 +65,30 @@ still run with [the older command](../guides/older-command.md).
 | `config …` | Read and write settings. See [Settings](settings.md). |
 | `redhat-status` | Show public Red Hat service incidents. `rh-status` is the short name. |
 
-## Accepted, then refused
+## Features not yet in this command
 
-These names exist so old habits are not a mystery, and they stop with "not implemented" rather than doing the old work:
-
-`addon`, `playbooks`, `gui`, `completion`
+`addon`, `playbooks`, `gui`, and `completion` are deliberately absent from the
+new command until they have supported behavior. Use
+`aap-demo-v1 --help` or [the older command](../guides/older-command.md) when it
+provides the feature you need.
 
 `enable` and `disable` accept `fleet` and the product demo addons (`product-demos`,
 `product-demo-satellite`, and a single domain such as `product-demo-linux`). Any other name stops
 with the list of implemented addons. `enable` with no name prints that list.
+
+## Add-on capability modes
+
+The versioned capability registry is the source of truth for the v2 CLI,
+dashboard, and `aap-demo capabilities` output. `v2-native` runs a native Python
+implementation, `v2-legacy` uses a bundled supported installer, and
+`legacy-only` is available through `aap-demo-v1`, not through the v2 command.
+The mode says how the add-on is exposed; it is not operational health evidence.
+
+Operational evidence is explicitly categorized as **configured**, **reachable**,
+**authenticated**, **operation-verified**, **simulated**, **deferred**, or
+**failed**. A configured item is never presented as a verified integration.
+`status --json` and the dashboard report only evidence they hold locally;
+`check-integrations --json` is the read-only authenticated-evidence path.
 
 Use the older command for portal, Automation Orchestrator, and the image cache.
 
@@ -79,3 +98,13 @@ Use the older command for portal, Automation Orchestrator, and the image cache.
 
 - `2026-12-07T18:35:34Z` — Requested by: user — Change: make `aap-demo create --satellite` create and configure only Red Hat Satellite — Synopsis: Documented the focused Satellite-only command and the explicit full-demo alternative.
 - `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
+- `2026-12-17T18:53:40Z` — Requested by: user — Change: approve the operation-state contract and proceed — Synopsis: Documented the read-only, validated operation summary returned by JSON status.
+- `2026-12-17T19:07:30Z` — Requested by: user — Change: resolve or install service dependencies — Synopsis: Documented the explicit dependency inspection and host-package installation command and its vendor-client boundary.
+- `2026-12-17T19:38:27Z` — Requested by: user — Change: allow multiple dashboards and open the ESD dashboard when complete — Synopsis: Documented the parallel dashboard port option and the matching simulated ESD launch form.
+- `2026-12-17T21:29:41Z` — Requested by: user — Change: collect ESD approvals and credentials before create —
+  Synopsis: Documented the local ESD create aliases, upfront Vault-backed intake, and simulated-dashboard boundary.
+- `2026-12-17T21:34:09Z` — Requested by: user — Change: use the same approval action for all scenarios —
+  Synopsis: Documented the shared per-profile create consent and prerequisite boundary.
+- `2026-12-17T22:29:54Z` — Requested by: user — Change: run the next five roadmap components —
+  Synopsis: Documented unavailable v2 commands, the supported older-command path, and the shared
+  add-on capability modes.

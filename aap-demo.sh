@@ -56,6 +56,8 @@ source "${SCRIPT_DIR}/includes/aap-demo-paths.sh"
 source "${SCRIPT_DIR}/includes/config-load.sh"
 # shellcheck source=includes/host-prerequisites.sh
 source "${SCRIPT_DIR}/includes/host-prerequisites.sh"
+# shellcheck source=includes/dependency-resolver.sh
+source "${SCRIPT_DIR}/includes/dependency-resolver.sh"
 # shellcheck source=includes/addon-state.sh
 source "${SCRIPT_DIR}/includes/addon-state.sh"
 # shellcheck source=includes/preset.sh
@@ -90,6 +92,8 @@ source "${SCRIPT_DIR}/includes/help.sh"
 source "${SCRIPT_DIR}/includes/cmd-fleet.sh"
 # shellcheck source=includes/operation-lock.sh
 source "${SCRIPT_DIR}/includes/operation-lock.sh"
+# shellcheck source=includes/operation-state.sh
+source "${SCRIPT_DIR}/includes/operation-state.sh"
 # shellcheck source=includes/kubernetes-readiness.sh
 source "${SCRIPT_DIR}/includes/kubernetes-readiness.sh"
 # shellcheck source=includes/resource-preflight.sh
@@ -100,6 +104,8 @@ source "${SCRIPT_DIR}/includes/host-security.sh"
 source "${SCRIPT_DIR}/includes/ao-llm.sh"
 # shellcheck source=includes/credential-vault.sh
 source "${SCRIPT_DIR}/includes/credential-vault.sh"
+# shellcheck source=includes/rhis-gitea.sh
+source "${SCRIPT_DIR}/includes/rhis-gitea.sh"
 # shellcheck source=includes/github-auth.sh
 source "${SCRIPT_DIR}/includes/github-auth.sh"
 # shellcheck source=includes/addon-restore.sh
@@ -187,6 +193,8 @@ OUTPUT_JSON=false
 REDACT=false
 SYSTEM_INFO_OUTPUT=""
 DASHBOARD_NO_OPEN=false
+DASHBOARD_PORT="${AAP_DEMO_DASHBOARD_PORT:-8765}"
+DASHBOARD_PORT_EXPLICIT=false
 MAINTENANCE_APPLY=false
 PATCH_LAB_APPLY=false
 MAINTENANCE_RECONFIGURE=false
@@ -201,6 +209,8 @@ FULL_DEMO_LIGHTWELL=false
 FULL_DEMO_GITEA=false
 FULL_DEMO_GRAFANA=false
 SHOW_SECRETS=false
+RHIS_SCENARIO=false
+ESD_CREATE=false
 
 for arg in "$@"; do
   if [ "$V2_MODE" = true ]; then
@@ -212,6 +222,12 @@ for arg in "$@"; do
   # top-level command, which can fall through into an unrelated lifecycle
   # action when invoked by addon wiring.
   if [ "$COMMAND" = fleet ] && [ "$arg" != --backend ] && [[ "$arg" != --backend=* ]]; then
+    EXTRA_ARGS+=("$arg")
+    continue
+  fi
+  # The dependency command owns its action and target arguments.  Several
+  # valid targets share top-level command names (for example, "dashboard").
+  if [ "$COMMAND" = dependencies ]; then
     EXTRA_ARGS+=("$arg")
     continue
   fi
@@ -236,6 +252,10 @@ for arg in "$@"; do
         ;;
       backend)
         FLEET_BACKEND="$arg"
+        ;;
+      dashboard-port)
+        DASHBOARD_PORT="$arg"
+        DASHBOARD_PORT_EXPLICIT=true
         ;;
     esac
     PENDING_FLAG=""
@@ -315,6 +335,12 @@ for arg in "$@"; do
     --show-secrets)
       SHOW_SECRETS=true
       ;;
+    --RHIS)
+      RHIS_SCENARIO=true
+      ;;
+    --esd | --rhis)
+      ESD_CREATE=true
+      ;;
     status)
       if [ "$COMMAND" = "cloud" ]; then
         EXTRA_ARGS+=("$arg")
@@ -352,6 +378,13 @@ for arg in "$@"; do
     --backend)
       PENDING_FLAG="backend"
       ;;
+    --port)
+      PENDING_FLAG="dashboard-port"
+      ;;
+    --port=*)
+      DASHBOARD_PORT="${arg#*=}"
+      DASHBOARD_PORT_EXPLICIT=true
+      ;;
     create)
       if [ "$COMMAND" = "support-bundle" ]; then
         EXTRA_ARGS+=("$arg")
@@ -359,7 +392,7 @@ for arg in "$@"; do
         COMMAND="$arg"
       fi
       ;;
-    deploy | deploy-all | repair | trust-ca | clean | maintenance | credentials | stop | restart | service | setup | storage | watch | update | config | redeploy | redeploy-all | redhat-status | rh-status | kubeconfig | idle | preflight | capabilities | diagnose | check-integrations | readiness | steward | reports | support-bundle | cloud | environment | patch-lab | must-gather | enable | disable | wire | system-info | dashboard | console | keycloak | gpu | scenario | v2 | version | help | --help | -h | --version | -V)
+    deploy | deploy-all | repair | trust-ca | clean | maintenance | credentials | stop | restart | service | setup | storage | watch | update | config | redeploy | redeploy-all | redhat-status | rh-status | kubeconfig | idle | preflight | capabilities | dependencies | diagnose | check-integrations | readiness | steward | reports | support-bundle | cloud | environment | patch-lab | must-gather | enable | disable | wire | system-info | dashboard | console | keycloak | gpu | scenario | rhis-sync | v2 | version | help | --help | -h | --version | -V)
       if [ "$COMMAND" = "cloud" ]; then
         EXTRA_ARGS+=("$arg")
       elif [ "$COMMAND" = "gpu" ]; then
@@ -377,14 +410,14 @@ for arg in "$@"; do
             if [ -z "$COMMAND" ]; then COMMAND="keycloak"; else EXTRA_ARGS+=("$arg"); fi
             ;;
           --help | -h)
-            if [ "$COMMAND" = "enable" ] || [ "$COMMAND" = "steward" ] || [ "$COMMAND" = "reports" ] || [ "$COMMAND" = "support-bundle" ] || [ "$COMMAND" = "cloud" ] || [ "$COMMAND" = "environment" ] || [ "$COMMAND" = "patch-lab" ] || [ "$COMMAND" = "scenario" ]; then
+            if [ "$COMMAND" = "enable" ] || [ "$COMMAND" = "steward" ] || [ "$COMMAND" = "reports" ] || [ "$COMMAND" = "support-bundle" ] || [ "$COMMAND" = "cloud" ] || [ "$COMMAND" = "environment" ] || [ "$COMMAND" = "patch-lab" ] || [ "$COMMAND" = "scenario" ] || [ "$COMMAND" = "rhis-sync" ] || [ "$COMMAND" = "dependencies" ]; then
               EXTRA_ARGS+=("$arg")
             else
               COMMAND="help"
             fi
             ;;
           help)
-            if [ "$COMMAND" = "steward" ] || [ "$COMMAND" = "reports" ] || [ "$COMMAND" = "support-bundle" ] || [ "$COMMAND" = "cloud" ] || [ "$COMMAND" = "environment" ] || [ "$COMMAND" = "patch-lab" ] || [ "$COMMAND" = "scenario" ]; then
+            if [ "$COMMAND" = "steward" ] || [ "$COMMAND" = "reports" ] || [ "$COMMAND" = "support-bundle" ] || [ "$COMMAND" = "cloud" ] || [ "$COMMAND" = "environment" ] || [ "$COMMAND" = "patch-lab" ] || [ "$COMMAND" = "scenario" ] || [ "$COMMAND" = "rhis-sync" ] || [ "$COMMAND" = "dependencies" ]; then
               EXTRA_ARGS+=("$arg")
             else
               COMMAND="help"
@@ -470,7 +503,7 @@ for arg in "$@"; do
       if [ "$COMMAND" = "must-gather" ] || [ "$COMMAND" = "clean" ] \
         || [ "$COMMAND" = "fleet" ] || [ "$COMMAND" = "maintenance" ] \
         || [ "$COMMAND" = "credentials" ] || [ "$COMMAND" = "keycloak" ] \
-        || [ "$COMMAND" = "storage" ] || [ "$COMMAND" = "steward" ] || [ "$COMMAND" = "reports" ] || [ "$COMMAND" = "support-bundle" ] || [ "$COMMAND" = "cloud" ] || [ "$COMMAND" = "environment" ] || [ "$COMMAND" = "patch-lab" ] || [ "$COMMAND" = "scenario" ]; then
+        || [ "$COMMAND" = "storage" ] || [ "$COMMAND" = "steward" ] || [ "$COMMAND" = "reports" ] || [ "$COMMAND" = "support-bundle" ] || [ "$COMMAND" = "cloud" ] || [ "$COMMAND" = "environment" ] || [ "$COMMAND" = "patch-lab" ] || [ "$COMMAND" = "scenario" ] || [ "$COMMAND" = "rhis-sync" ] || [ "$COMMAND" = "dependencies" ]; then
         EXTRA_ARGS+=("$arg")
       elif [ -n "$COMMAND" ]; then
         echo "Unknown argument for '$COMMAND': $arg"
@@ -512,6 +545,30 @@ elif [ -z "$COMMAND" ] && { [ "$FULL_DEMO_GITEA" = true ] || [ "$FULL_DEMO_GRAFA
   if [ "$FULL_DEMO_GITEA" = true ]; then EXTRA_ARGS=(gitea); else EXTRA_ARGS=(grafana); fi
 fi
 
+# Lowercase --rhis is the installable local ESD profile. Keep uppercase --RHIS
+# as the existing simulated dashboard shortcut so scripts cannot accidentally
+# gain a live RHIS path. The ESD profile collects all known prerequisites before
+# its first workflow phase and never accepts remote RHIS target credentials.
+if [ "$ESD_CREATE" = true ]; then
+  if [ -n "$COMMAND" ] && [ "$COMMAND" != create ]; then
+    echo "ERROR: --esd/--rhis is supported only with 'aap-demo create'" >&2
+    exit 2
+  fi
+  COMMAND=create
+  FULL_DEMO=true
+  FULL_DEMO_SATELLITE=true
+  FULL_DEMO_GITEA=true
+fi
+
+if [ "$RHIS_SCENARIO" = true ]; then
+  if [ -n "$COMMAND" ] && [ "$COMMAND" != scenario ]; then
+    echo "ERROR: --RHIS is supported only with 'aap-demo scenario'" >&2
+    exit 2
+  fi
+  COMMAND=scenario
+  EXTRA_ARGS=(record --scenario esd --yes)
+fi
+
 # Check for unprocessed pending flag
 if [ -n "$PENDING_FLAG" ]; then
   echo "ERROR: --$PENDING_FLAG requires a value"
@@ -541,8 +598,13 @@ if [ -n "$SYSTEM_INFO_OUTPUT" ] && [ "$COMMAND" != system-info ] && [ "$COMMAND"
   exit 1
 fi
 if [ "$DASHBOARD_NO_OPEN" = true ] \
-  && ! { [ "$COMMAND" = dashboard ] || [ "$COMMAND" = console ] || { [ "$COMMAND" = create ] && [ "$FULL_DEMO" = true ]; }; }; then
+  && ! { [ "$COMMAND" = dashboard ] || [ "$COMMAND" = console ] || { [ "$COMMAND" = scenario ] && [ "$RHIS_SCENARIO" = true ]; } || { [ "$COMMAND" = create ] && [ "$FULL_DEMO" = true ]; }; }; then
   echo "ERROR: --no-open is supported only by dashboard and console" >&2
+  exit 1
+fi
+if [ "$DASHBOARD_PORT_EXPLICIT" = true ] \
+  && ! { [ "$COMMAND" = dashboard ] || { [ "$COMMAND" = scenario ] && [ "$RHIS_SCENARIO" = true ]; }; }; then
+  echo "ERROR: --port is supported only by dashboard and scenario --RHIS" >&2
   exit 1
 fi
 if [ "$FULL_DEMO" = true ] && [ "$COMMAND" != create ]; then
@@ -1410,6 +1472,17 @@ as_json = sys.argv[2] == "true"
 try:
     catalog = json.loads((root / "config/addons-dashboard.json").read_text(encoding="utf-8"))
     configured = {item["id"]: item for item in catalog.get("addons", []) if isinstance(item, dict)}
+    registry = json.loads((root / "src/aap_demo/addons/capability-registry.json").read_text(encoding="utf-8"))
+    modes = registry["modes"]
+    if registry.get("schema_version") != 1 or not isinstance(modes, dict):
+        raise ValueError("unsupported capability registry schema")
+    capability_modes = {
+        identifier: mode
+        for mode, identifiers in modes.items()
+        if mode in {"v2-native", "v2-legacy", "legacy-only"} and isinstance(identifiers, list)
+        for identifier in identifiers
+        if isinstance(identifier, str)
+    }
 except (OSError, ValueError, TypeError) as error:
     raise SystemExit(f"ERROR: Cannot read the dashboard capability catalog: {error}")
 
@@ -1429,6 +1502,7 @@ for path in sorted((root / "addons").glob("*/scenario.json")):
         "id": identifier,
         "name": entry.get("name", identifier.replace("-", " ").title()),
         "category": entry.get("category", "Additional capability"),
+        "command_surface": capability_modes.get(identifier, "unavailable"),
         "maturity": maturity,
         "dashboard_action": identifier in configured,
         "summary": summary,
@@ -1439,7 +1513,7 @@ else:
     print("Project capabilities (read-only; dashboard controls are separately allow-listed):")
     for item in items:
         mode = "dashboard ready" if item["dashboard_action"] else "read-only"
-        print(f"  {item['id']:<28} {mode:<16} {item['maturity']:<12} {item['summary']}")
+        print(f"  {item['id']:<28} {mode:<16} {item['command_surface']:<13} {item['maturity']:<12} {item['summary']}")
 PY
 }
 
@@ -1695,7 +1769,7 @@ cmd_kubeconfig() {
 # cmd_status moved to includes/cmd-status.sh
 
 cmd_status_json() {
-  local cluster_state
+  local cluster_state inventory operation
   cluster_state=$(infra_get_state 2>/dev/null || echo "not_created")
   if [ "$cluster_state" = running ]; then
     if ! setup_kubeconfig >/dev/null; then
@@ -1703,7 +1777,9 @@ cmd_status_json() {
       return 1
     fi
   fi
-  aap_demo_collect_system_inventory omit | jq .
+  inventory=$(aap_demo_collect_system_inventory omit) || return 1
+  operation=$(aap_demo_operation_state_json) || return 1
+  jq --argjson operation "$operation" '. + {operation: $operation}' <<<"$inventory"
 }
 
 # A deliberately conservative summary of local status. It never launches jobs,
@@ -2203,6 +2279,38 @@ cmd_create() {
   if [ "${AAP_DEMO_GRAFANA_WORKFLOW_MANAGED:-false}" != true ]; then
     _aap_demo_require_grafana_observability
   fi
+}
+
+# Every create profile records the invoking user's exact scope before the first
+# state-changing phase. The consent is durable, non-secret metadata in the
+# encrypted Vault; it is not a global bypass. CRC-backed profiles also verify
+# that their existing Vault-backed pull secret is ready before CRC starts.
+_aap_demo_create_scenario_intake() {
+  local feature notice pull_secret
+  if [ "${ESD_CREATE:-false}" = true ]; then
+    feature=esd-local-create
+    notice="Creates the local ESD foundation (AAP, local Gitea, Satellite, and supporting demo services). Known approvals and Vault-backed prerequisites are collected before workflow phases. No remote RHIS target or target credential is used."
+  elif [ "${SATELLITE_ONLY:-false}" = true ]; then
+    feature=satellite-local-create
+    notice="Creates or reuses the managed local Satellite lab. Its required manifest consent and prerequisites are collected before the builder starts."
+  elif [ "${FULL_DEMO:-false}" = true ]; then
+    feature=full-demo-local-create
+    notice="Creates the selected local AAP demo profile. Known approvals and Vault-backed prerequisites are collected before workflow phases."
+  else
+    feature=local-create
+    notice="Creates the local OpenShift foundation. The required pull secret must already be available from the encrypted Vault or an explicit local import path."
+  fi
+  aap_demo_feature_gate "$feature" guarded "$notice" || return 1
+  [ "${SATELLITE_ONLY:-false}" = true ] && return 0
+  pull_secret=$(aap_demo_pull_secret_get 2>/dev/null || true)
+  if [ -z "$pull_secret" ] && aap_demo_vault_get 'aap_demo.redhat.offline_token' >/dev/null 2>&1; then
+    pull_secret=$(aap_demo_pull_secret_fetch_redhat) || return 1
+  fi
+  if [ -z "$pull_secret" ]; then
+    _err "A local create profile requires an OpenShift pull secret before it starts. Import it into the encrypted Vault, then rerun."
+    return 1
+  fi
+  unset pull_secret
 }
 
 _full_demo_prepare_satellite_manifest() {
@@ -2838,6 +2946,9 @@ cmd_full_demo() {
     profile='aap-demo create --satellite'
   elif [ "${FULL_DEMO_LIGHTSPEED:-false}" = true ]; then
     profile='aap-demo create --lightspeed'
+  fi
+  if [ "${ESD_CREATE:-false}" = true ]; then
+    profile='aap-demo create --esd'
   fi
 
   # The full demo (AAP + AO + Ollama + Fleet + product demos) does not fit in
@@ -4335,6 +4446,7 @@ cmd_enable() {
     || _aap_demo_local_asset_addon "$addon"; then
     _skip_cluster_verify=true
   fi
+  aap_demo_dependency_require "addon:${addon}" || return 1
   if [ "$addon" = "local-cache" ]; then
     case "$subcmd" in
       load)
@@ -4674,8 +4786,14 @@ if { aap_demo_command_requires_lock "$COMMAND" \
   aap_demo_acquire_operation_lock "$COMMAND" || exit 1
 fi
 
+# Gather the exact create-profile approval and its known Vault-backed
+# prerequisites before kubeconfig setup or any profile implementation work.
+if [ "$COMMAND" = create ]; then
+  _aap_demo_create_scenario_intake || exit $?
+fi
+
 case "$COMMAND" in
-  help | --help | -h | config | update | version | scenario | v2 | "" | destroy | status | readiness | storage | system-info | dashboard | console | service | credentials | cloud | environment | patch-lab | gpu | capabilities)
+  help | --help | -h | config | update | version | scenario | rhis-sync | v2 | "" | destroy | status | readiness | storage | system-info | dashboard | console | service | credentials | cloud | environment | patch-lab | gpu | capabilities | dependencies)
     # These commands don't need cluster access
     ;;
   enable)
@@ -4825,7 +4943,15 @@ case "$COMMAND" in
     # commands have their own private state/Vault contract, so they must not
     # migrate unrelated legacy launcher configuration as a side effect.
     AAP_DEMO_SKIP_MIGRATION=true AAP_DEMO_CONFIG='' AAP_DEMO_CONFIG_FILE='' \
-      _fleet_delegate_v2 scenario "${EXTRA_ARGS[@]}"
+      _fleet_delegate_v2 scenario "${EXTRA_ARGS[@]}" || exit $?
+    if [ "$RHIS_SCENARIO" = true ]; then
+      cmd_dashboard
+      echo "Simulated ESD dashboard: http://127.0.0.1:${DASHBOARD_PORT}"
+      echo "No RHIS connection, infrastructure, credential, or Git change was created."
+    fi
+    ;;
+  rhis-sync)
+    aap_demo_rhis_gitea_sync "${EXTRA_ARGS[@]}"
     ;;
   config)
     cmd_config "${EXTRA_ARGS[@]}"
@@ -4853,6 +4979,9 @@ case "$COMMAND" in
     ;;
   capabilities)
     cmd_capabilities
+    ;;
+  dependencies)
+    cmd_dependencies "${EXTRA_ARGS[@]}"
     ;;
   diagnose)
     # Check for --ai flag

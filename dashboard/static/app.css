@@ -46,6 +46,100 @@
   overflow-x: visible;
 }
 
+/* The ESD scenario is a focused delivery workspace, not a relabeled general
+ * dashboard. Keep only the scenario's reviewed navigation and content visible. */
+.esd-only-view {
+  display: none;
+}
+
+body.esd-dashboard .view-menu > .filter-button:not([data-view="overview"]):not([data-view="observability"]):not([data-view="install"]):not([data-view="mail"]),
+body.esd-dashboard .role-switcher,
+body.esd-dashboard #restart-button {
+  display: none;
+}
+
+body.esd-dashboard .view-menu > .esd-only-view {
+  display: inline-flex;
+}
+
+body.esd-dashboard #overview-view > :not(#esd-overview-panel) {
+  display: none;
+}
+
+.esd-overview-panel,
+.esd-install-panel {
+  margin-top: var(--pf-t--global--spacer--lg);
+}
+
+.esd-overview-grid,
+.esd-catalog-grid {
+  display: grid;
+  gap: var(--pf-t--global--spacer--md);
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+
+.esd-catalog-empty {
+  grid-column: 1 / -1;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  padding: var(--pf-t--global--spacer--lg);
+}
+
+.esd-catalog-item {
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface);
+  padding: 1rem;
+}
+
+.esd-radio-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pf-t--global--spacer--sm);
+  margin: var(--pf-t--global--spacer--md) 0;
+  padding: var(--pf-t--global--spacer--sm);
+  border: 1px solid var(--pf-t--global--border--color--default);
+}
+
+.esd-radio-group legend {
+  padding: 0 var(--pf-t--global--spacer--xs);
+  font-weight: 600;
+}
+
+.esd-radio-group label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pf-t--global--spacer--xs);
+}
+
+.esd-approval-pending .esd-radio-group {
+  border-color: var(--red);
+  background: #fff3cd;
+  animation: esd-approval-pulse 1.3s ease-in-out infinite;
+}
+
+.esd-approval-pending input[type="radio"] {
+  accent-color: var(--red);
+  transform: scale(1.25);
+}
+
+@keyframes esd-approval-pulse {
+  50% {
+    box-shadow: 0 0 0 0.28rem rgb(238 0 0 / 35%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .esd-approval-pending .esd-radio-group {
+    animation: none;
+    box-shadow: 0 0 0 0.2rem rgb(238 0 0 / 35%);
+  }
+}
+
+.esd-boundary {
+  margin: var(--pf-t--global--spacer--lg) 0 0;
+  color: var(--pf-t--global--text--color--subtle);
+}
+
 .demo-actions {
   display: flex;
   flex-wrap: wrap;

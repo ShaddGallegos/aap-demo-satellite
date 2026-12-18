@@ -15,9 +15,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from aap_demo import scenarios as scenarios_mod
 from aap_demo.cli import addons as addons_cli
-from aap_demo.cli import completion as completion_cli
-from aap_demo.cli import day2, lifecycle, observe, ops
-from aap_demo.cli import gui as gui_cli
+from aap_demo.cli import lifecycle, observe, ops
 from aap_demo.cli._schema_args import add_schema_arguments, collect_overrides
 from aap_demo.cluster import preflight
 from aap_demo.cluster import pull_secret as pull_secret_mod
@@ -67,6 +65,10 @@ REQUIREMENTS:
       Or pass --pull-secret PATH, or: aap-demo config set pull-secret PATH
       One command can override that with AAP_DEMO_PULL_SECRET.
       XDG_CONFIG_HOME, XDG_STATE_HOME, or AAP_DEMO_DIR moves those directories.
+
+COMPATIBILITY:
+    Features not shown above are not available in this command yet. Use
+    aap-demo-v1 --help when it is installed; see docs/guides/older-command.md.
 """
 
 WELCOME = """\
@@ -315,7 +317,7 @@ def build_parser(
     _add_config_command(add, sub)
 
     # -- addons -------------------------------------------------------------
-    p = add("enable", "Enable an addon (fleet or product-demos)")
+    p = add("enable", "Enable a v2 capability (omit the name to list supported modes)")
     p.add_argument("addon", nargs="?", help="Addon name; omit to list available addons")
     p.add_argument("addon_args", nargs="*", metavar="ARGS", help="Addon-specific arguments")
     p.add_argument(
@@ -369,52 +371,6 @@ def build_parser(
     )
     fleet_destroy.set_defaults(func=_fleet_destroy)
     p.set_defaults(func=_fleet_list)
-
-    p = add("addon", "Not yet implemented (use aap-demo-v1): list, inspect, and scaffold addons")
-    addon_sub = p.add_subparsers(dest="addon_action", metavar="<ACTION>")
-    addon_sub.add_parser("list", help="List discovered addons", parents=[globals_parser])
-    info = addon_sub.add_parser("info", help="Show an addon's manifest", parents=[globals_parser])
-    info.add_argument("name")
-    create_addon = addon_sub.add_parser(
-        "create", help="Scaffold a new addon package", parents=[globals_parser]
-    )
-    create_addon.add_argument("name")
-    p.set_defaults(func=addons_cli.addon)
-
-    # -- day-2 playbooks ----------------------------------------------------
-    p = add(
-        "playbooks",
-        "Not yet implemented (use aap-demo-v1): run day-2 playbooks",
-    )
-    pb_sub = p.add_subparsers(dest="playbooks_action", metavar="<ACTION>")
-    pb_sub.add_parser("list", help="List available playbooks", parents=[globals_parser])
-    pb_info = pb_sub.add_parser("info", help="Show a playbook's manifest", parents=[globals_parser])
-    pb_info.add_argument("name")
-    pb_run = pb_sub.add_parser("run", help="Run a playbook", parents=[globals_parser])
-    pb_run.add_argument("name")
-    pb_run.add_argument("-e", "--extra-vars", action="append", metavar="KEY=VALUE", default=[])
-    pb_run.add_argument("--check", action="store_true", help="Run in check mode")
-    pb_create = pb_sub.add_parser(
-        "create", help="Scaffold a new playbook", parents=[globals_parser]
-    )
-    pb_create.add_argument("name")
-    pb_update = pb_sub.add_parser(
-        "update", help="Fetch and pin the playbooks repo", parents=[globals_parser]
-    )
-    add_schema_arguments(
-        pb_update, "playbooks", resolved=values.get("playbooks", {}), suppress=suppress
-    )
-    p.set_defaults(func=day2.playbooks)
-
-    # -- gui ----------------------------------------------------------------
-    p = add("gui", "Not yet implemented (use aap-demo-v1): start the web GUI")
-    add_schema_arguments(p, "gui", resolved=values.get("gui", {}), suppress=suppress)
-    p.set_defaults(func=gui_cli.gui)
-
-    # -- completion / help --------------------------------------------------
-    p = add("completion", "Not yet implemented (use aap-demo-v1): emit a shell completion script")
-    p.add_argument("shell", nargs="?", choices=("bash", "zsh", "fish", "powershell"))
-    p.set_defaults(func=completion_cli.completion)
 
     add("help", "Show this help").set_defaults(func=None, command="help")
 

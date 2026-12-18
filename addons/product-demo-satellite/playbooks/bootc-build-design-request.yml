@@ -29,8 +29,12 @@
           - satellite_bootc_build_scan_reference | length > 0
           - satellite_bootc_build_retention_reference | length > 0
           - satellite_bootc_build_change_id | length > 0
-          - satellite_bootc_build_registry_credential_reference is regex(satellite_bootc_build_credential_reference_pattern)
-          - satellite_bootc_build_signing_credential_reference is regex(satellite_bootc_build_credential_reference_pattern)
+          - >-
+            satellite_bootc_build_registry_credential_reference
+            is regex(satellite_bootc_build_credential_reference_pattern)
+          - >-
+            satellite_bootc_build_signing_credential_reference
+            is regex(satellite_bootc_build_credential_reference_pattern)
           - >-
             satellite_bootc_build_builder_reference
             is not regex(satellite_bootc_build_disallowed_pattern)

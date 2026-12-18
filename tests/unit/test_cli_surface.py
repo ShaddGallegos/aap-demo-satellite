@@ -47,8 +47,9 @@ BASH_COMMANDS = [
 #: Aliases the bash dispatch case accepts.
 BASH_ALIASES = {"rh-status": "redhat-status", "deploy-all": "deploy"}
 
-#: New in the rewrite.
-NEW_COMMANDS = ["addon", "playbooks", "gui", "completion", "oc", "fleet"]
+#: New supported commands in the rewrite. Unimplemented placeholders are kept
+#: out of this list and the parser's normal help until they have behavior.
+NEW_COMMANDS = ["oc", "fleet"]
 
 
 @pytest.fixture(scope="module")
@@ -221,21 +222,6 @@ def test_version_command_supports_json(tmp_path, capsys) -> None:
     assert rc == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["version"]
-
-
-@pytest.mark.parametrize(
-    "command",
-    # deploy/redeploy/clean/setup left this list; they now reach a
-    # real cluster and are covered by tests/unit/test_cluster_deploy.py.
-    ["gui"],
-)
-def test_unported_commands_fail_cleanly(command: str, tmp_path, capsys) -> None:
-    """A skeleton command must say so, not pretend to succeed."""
-    from aap_demo.cli.main import main
-
-    rc = main([command, "--config", str(tmp_path / "c.yaml")])
-    assert rc == 1
-    assert "not yet implemented" in capsys.readouterr().err
 
 
 def test_set_requires_key_value(tmp_path, capsys) -> None:

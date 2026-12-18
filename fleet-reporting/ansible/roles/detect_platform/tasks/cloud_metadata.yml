@@ -62,13 +62,15 @@
 - name: Record normalized AWS platform metadata
   ansible.builtin.set_fact:
     detect_platform_cloud_provider: aws
-    detect_platform_cloud_location: "{{ (detect_platform_aws_identity.content | from_json).region | default('unknown') }}"
+    detect_platform_cloud_location: >-
+      {{ (detect_platform_aws_identity.content | from_json).region | default('unknown') }}
   when: detect_platform_aws_identity.status | default(0) == 200
 
 - name: Record normalized GCP platform metadata
   ansible.builtin.set_fact:
     detect_platform_cloud_provider: gcp
-    detect_platform_cloud_location: "{{ detect_platform_gcp_identity.content | default('unknown') | trim | regex_replace('.*/', '') }}"
+    detect_platform_cloud_location: >-
+      {{ detect_platform_gcp_identity.content | default('unknown') | trim | regex_replace('.*/', '') }}
   when:
     - detect_platform_aws_identity.status | default(0) != 200
     - detect_platform_gcp_identity.status | default(0) == 200
@@ -76,7 +78,8 @@
 - name: Record normalized Azure platform metadata
   ansible.builtin.set_fact:
     detect_platform_cloud_provider: azure
-    detect_platform_cloud_location: "{{ (detect_platform_azure_identity.content | from_json).location | default('unknown') }}"
+    detect_platform_cloud_location: >-
+      {{ (detect_platform_azure_identity.content | from_json).location | default('unknown') }}
   when:
     - detect_platform_aws_identity.status | default(0) != 200
     - detect_platform_gcp_identity.status | default(0) != 200

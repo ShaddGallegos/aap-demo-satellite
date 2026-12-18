@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from aap_demo.addons import get, names, needs_cluster, registry
+from aap_demo.addons import capability_mode, capability_modes, get, names, needs_cluster, registry
 from aap_demo.addons.base import Addon
 from aap_demo.addons.common import playbook_job
 from aap_demo.core.errors import AddonError
@@ -25,6 +25,15 @@ def test_every_registered_addon_meets_the_protocol() -> None:
         assert addon.kind in ("native", "legacy")
         assert isinstance(addon.public, bool)
         assert isinstance(addon.needs_cluster, bool)
+        assert capability_mode(name) == ("v2-native" if addon.kind == "native" else "v2-legacy")
+
+
+def test_capability_registry_has_unique_versioned_modes() -> None:
+    modes = capability_modes()
+    assert modes["fleet"] == "v2-native"
+    assert modes["product-demos"] == "v2-legacy"
+    assert modes["portal"] == "legacy-only"
+    assert set(registry()).issubset(modes)
 
 
 def test_kinds_and_listed_names() -> None:
@@ -53,7 +62,13 @@ def test_needs_cluster_is_false_for_no_name_or_an_unknown_one(name) -> None:
 
 def test_unknown_addon_lists_what_is_implemented() -> None:
     with pytest.raises(AddonError, match="implemented addons: eda, fleet, product-demo-eda"):
+        get("not-a-real-addon")
+
+
+def test_legacy_only_addon_points_to_the_supported_command() -> None:
+    with pytest.raises(AddonError, match="supported only by the older command") as excinfo:
         get("portal")
+    assert "aap-demo-v1 enable portal" in (excinfo.value.hint or "")
 
 
 def test_common_does_not_import_any_one_addon() -> None:

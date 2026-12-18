@@ -191,6 +191,8 @@ Addons
 
 Other
   config            Configure aap-demo settings
+  dependencies check|install TARGET
+                    Inspect or explicitly install supported local host-tool prerequisites
   capabilities [--json]
                     List every valid project feature contract; only reviewed entries have dashboard actions
   credentials       Manage the optional offline-token keepalive
@@ -198,6 +200,7 @@ Other
   environment       Review a declarative local platform environment blueprint
   patch-lab         Plan an opt-in RHEL Leapp, Windows, Oracle Linux, Ubuntu, or SUSE patch lab
   scenario          Plan or interactively record a non-live scenario intake
+  rhis-sync          Create a private local Gitea repo and synchronize an RHIS source checkout
   update            Pull latest code and reinstall
   v2 [args...]      Run the Python v2 CLI (for example: aap-demo v2 deploy)
   version           Show version and build timestamp
@@ -212,6 +215,9 @@ Options
   --full-demo         Compatibility alias for --ansible
   --satellite         With create: build and configure only the local Satellite lab
                       (does not create CRC, AAP, Fleet, Product Demos, or Lightwell)
+  --esd, --rhis       With create: build the local ESD foundation (AAP, local Gitea,
+                      Satellite, and dashboard) after collecting all known approvals and prerequisites
+  --RHIS              With scenario: open the simulated ESD dashboard only; no install or target access
   --lightspeed        With create: enable Ansible Lightspeed with local Ollama (implies --ansible)
   --lightwell         With create: prepare the Lightwell CI/CD profile (implies --ansible,
                       --satellite, --lightspeed, and --gitea); pair with --sno for
@@ -286,6 +292,9 @@ Notes
                       Create and review a non-secret local platform blueprint.
                       These commands never contact infrastructure or apply changes.
   patch-lab list | requirements PLATFORM | plan PLATFORM
+  rhis-sync --source DIRECTORY --repo NAME [--branch NAME] [--message TEXT]
+                      Creates the repository when absent, then stages, commits, and pushes.
+                      Reads the local Gitea password only from encrypted Vault storage.
   patch-lab profile init PLATFORM FILE [--force]
   patch-lab profile validate FILE
   patch-lab prepare FILE --apply
@@ -296,8 +305,8 @@ Notes
                       Guide: docs/platform-patch-labs.md
   Cloud topology diagrams (AWS, GCP, Azure, VMware):
                         docs/cloud-provider-profiles.md
-  dashboard [--no-open]
-                      Start the localhost dashboard without opening a browser
+  dashboard [--port PORT] [--no-open]
+                      Start a localhost dashboard on the selected port (8765 by default)
   console [--no-open] Show the console URL without opening a browser
   service install [--keep N] [--force-stop] [--stop-timeout SECONDS]
                       Install demo shutdown and startup recovery
@@ -320,6 +329,8 @@ Notes
                       Kubernetes advertises nvidia.com/gpu. Default: status.
   create --ansible    Build AAP, Product Demos, AO/Ollama/EDA, Fleet, and dashboard
   create --satellite  Build and configure only the local Satellite lab
+  create --esd        Build the local ESD foundation after collecting known approvals and credentials
+                      Every create profile records its own scoped approval and checks prerequisites first.
   create --ansible --satellite
                       Build the AAP full demo plus Satellite Demo content
   create --lightwell  Adds Satellite, Satellite Demo content, Lightspeed, retained Gitea, and Lightwell

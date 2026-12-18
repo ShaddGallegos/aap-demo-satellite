@@ -29,8 +29,14 @@
     group: "{{ item.group }}"
     mode: "{{ item.mode }}"
   loop:
-    - {path: '{{ fleet_reporting_portal_install_root }}', owner: root, group: root, mode: '0755'}
-    - {path: '{{ fleet_reporting_portal_reports_directory }}', owner: '{{ fleet_reporting_node_service_user }}', group: '{{ fleet_reporting_node_service_user }}', mode: '0750'}
+    - path: "{{ fleet_reporting_portal_install_root }}"
+      owner: root
+      group: root
+      mode: '0755'
+    - path: "{{ fleet_reporting_portal_reports_directory }}"
+      owner: "{{ fleet_reporting_node_service_user }}"
+      group: "{{ fleet_reporting_node_service_user }}"
+      mode: '0750'
 
 - name: Install the self-hosted Fleet Reporting portal
   ansible.builtin.copy:

@@ -167,6 +167,7 @@ aap-demo deploy              # Deploy AAP 2.7
 aap-demo create --ansible    # AAP + Ollama/AO/MCP + three RHEL 9 Fleet nodes + boot recovery + dashboard
 aap-demo create --satellite  # Builds and configures only the local Satellite lab
 aap-demo create --ansible --satellite  # AAP demo plus Satellite and Satellite Demo content
+aap-demo create --esd                  # Local ESD foundation; collects known approvals/credentials first
 aap-demo create --lightspeed # Includes --ansible, then enables local-model Lightspeed
 aap-demo create --lightwell  # Includes Ansible, Satellite, Lightspeed, and local Gitea prerequisites
 aap-demo --gitea             # Start only the retained local Gitea VM outside CRC
@@ -245,9 +246,11 @@ The Guarded EDA Demo asks for an explicit confirmation before it imports its
 templates. That confirmation applies only to the current dashboard operation;
 it does not create or configure external event sources.
 
-The default address is `http://127.0.0.1:8765`; set `AAP_DEMO_DASHBOARD_PORT`
-to choose another port. Logs go to `~/.aap-demo/dashboard.log` (or
-`$AAP_DEMO_DIR/dashboard.log`). It also starts automatically after `aap-demo create`,
+The default address is `http://127.0.0.1:8765`. Start another local dashboard
+alongside it with `aap-demo dashboard --port 8766` (or set
+`AAP_DEMO_DASHBOARD_PORT`). The default logs go to `~/.aap-demo/dashboard.log`
+(or `$AAP_DEMO_DIR/dashboard.log`); another port uses its own
+`dashboard-PORT.log`. It also starts automatically after `aap-demo create`,
 `start` and `restart` (set `AAP_DEMO_DASHBOARD_AUTOSTART=false` to disable).
 On Linux the first run also adds a desktop login entry
 (`~/.config/autostart/aap-demo-dashboard.desktop`) so the dashboard opens after
@@ -372,3 +375,6 @@ for retention, security, recovery and disabling instructions.
   create scenario — Synopsis: Clarified that each create profile reconciles the retained local
   observability VM before continuing.
 - `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
+- `2026-12-17T19:38:27Z` — Requested by: user — Change: allow multiple dashboards and open the ESD dashboard when complete — Synopsis: Documented the friendly command for a parallel local dashboard and its independent log.
+- `2026-12-17T21:29:41Z` — Requested by: user — Change: collect ESD approvals and credentials before create —
+  Synopsis: Documented the local ESD create profile and its upfront Vault-backed intake.

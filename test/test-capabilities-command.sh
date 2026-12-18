@@ -19,6 +19,8 @@ assert payload["schema_version"] == 1
 items = {item["id"]: item for item in payload["capabilities"]}
 assert items["grafana"]["dashboard_action"] is True
 assert items["ao-eap"]["dashboard_action"] is False
+assert items["fleet"]["command_surface"] == "v2-native"
+assert items["grafana"]["command_surface"] == "legacy-only"
 ' <<<"${json_output}"
 
 echo "PASS: capabilities command exposes safe feature metadata"

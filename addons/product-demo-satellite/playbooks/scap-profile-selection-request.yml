@@ -16,8 +16,12 @@
           - not satellite_scap_profile_selection.startswith('No eligible RHEL')
           - satellite_scap_change_id | length > 0
           - satellite_scap_baseline_reference | length > 0
-          - satellite_scap_requested_action == 'prepare policy request only — no policy, deployment, or scan'
-          - satellite_scap_profile_acknowledged == 'yes — I reviewed the profile choice and accept this request is non-deploying'
+          - >-
+            satellite_scap_requested_action == 'prepare policy request only — no policy,
+            deployment, or scan'
+          - >-
+            satellite_scap_profile_acknowledged == 'yes — I reviewed the profile choice and
+            accept this request is non-deploying'
         fail_msg: >-
           Select a currently imported RHEL 9/10 profile, supply non-secret approval
           references, and acknowledge the non-deploying request. Refresh with

@@ -28,6 +28,9 @@ The [project home page](../README.md) is the short start. These pages are the re
   planning, contract-gap reporting, and isolated regression evidence.
 - [Scenario-driven platform design](scenario-platform.md) - Phase-1 non-live profiles,
   private state evidence, and boundaries for demo, PoC, consulting, service, delivery, and education use cases.
+- [RHIS scenario dashboard reference architecture](rhis-scenario-dashboard.md) - Proposed
+  role-scoped dashboard, configuration, observability, and simulated-demo design for RHIS,
+  AAP, AO, Satellite, Git, and Grafana.
 - [OpenShift delivery proof of concept](openshift-delivery.md) - Opt-in GitOps and
   Pipelines operators without creating customer workloads.
 - [OpenShift security proof of concept](openshift-security.md) - Opt-in RHACS
@@ -96,11 +99,15 @@ The [project home page](../README.md) is the short start. These pages are the re
 
 - [Commands](reference/commands.md) - What each command does.
 - [Settings](reference/settings.md) - Memory, disk, channels, and file locations.
+- [Proposed operation and state contract](operation-state-contract.md) - Draft CLI/dashboard authority,
+  state, locking, cancellation, retry, retention, and recovery semantics for owner review.
 - [Glossary](glossary.md) - Plain-language product, service, and lab-component
   terminology.
 - [Security policy and local trust controls](SECURITY.md) - Report issues and pin
   first-use SSH trust when the default local-lab model is not appropriate.
 - [Remaining roadmap](ROADMAP.md) - Deferred work, unblock conditions, and required evidence.
+- [Roadmap execution log](roadmap-execution-log.md) - Redacted outcomes, tests, failures, and blocks
+  from bounded roadmap-execution sessions.
 
 ## Examples
 
@@ -137,3 +144,6 @@ The [project home page](../README.md) is the short start. These pages are the re
 - `2026-12-10T14:20:15Z` — Requested by: user — Change: create a use case with documentation diagrams similar to the Lightwell setup for centralized enterprise software delivery — Synopsis: Indexed the enterprise solution-delivery reference guide.
 - `2026-12-10T14:44:11Z` — Requested by: user — Change: document Community of Practice consulting, education, partner-service, and outreach scenarios — Synopsis: Indexed the non-production scenario guide and clarified the reference-only enterprise model.
 - `2026-12-15T18:29:37Z` — Requested by: user — Change: design six scenario profiles and begin Phase 1 — Synopsis: Indexed the non-live scenario platform architecture and profile guide.
+- `2026-12-17T17:15:45Z` — Requested by: user — Change: design a multi-scenario RHIS, AAP, and AO automation platform with architecture, dashboard matrix, configuration schema, and mock mode — Synopsis: Indexed the non-production RHIS scenario dashboard reference architecture.
+- `2026-12-17T17:41:11Z` — Requested by: user — Change: create a skill and agent to cycle roadmap items with testing and failure logging — Synopsis: Indexed the redacted roadmap execution log.
+- `2026-12-17T18:41:30Z` — Requested by: user — Change: proceed with the authorized roadmap item — Synopsis: Indexed the proposed operation and state contract for owner review.

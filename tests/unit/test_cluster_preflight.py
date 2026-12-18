@@ -272,15 +272,16 @@ def test_run_warns_when_no_cluster_exists_for_redhat_status(
     assert "Run 'aap-demo create' first" in out
 
 
-def test_unported_commands_skip_the_preflight(
+def test_removed_placeholder_commands_fail_before_preflight(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ) -> None:
-    """A stub must still say "not yet implemented", not fail on kubectl."""
+    """An unavailable command must fail in parsing without probing the cluster."""
     monkeypatch.setattr(preflight.shutil, "which", lambda name: None)
     monkeypatch.setenv("AAP_DEMO_DIR", str(tmp_path / "home"))
-    rc = main_mod.main(["gui", "--config", str(tmp_path / "c.yaml")], runner=FakeRunner())
-    assert rc == 1
-    assert "not yet implemented" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as excinfo:
+        main_mod.main(["gui", "--config", str(tmp_path / "c.yaml")], runner=FakeRunner())
+    assert excinfo.value.code == 2
+    assert "invalid choice: 'gui'" in capsys.readouterr().err
 
 
 def test_a_vm_crc_cannot_answer_for_is_not_called_missing(

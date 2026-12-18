@@ -4,8 +4,8 @@
 # =============================================================================
 #
 # Extracted from aap-demo.sh. Expects the caller to have sourced
-# aap-demo-paths.sh and preset.sh, and to define SCRIPT_DIR and
-# DASHBOARD_NO_OPEN.
+# aap-demo-paths.sh and preset.sh, and to define SCRIPT_DIR,
+# DASHBOARD_NO_OPEN, and DASHBOARD_PORT.
 
 # Guard against double-sourcing
 if [ -n "${_AAP_DEMO_CMD_DASHBOARD_LOADED:-}" ]; then return 0; fi
@@ -13,7 +13,13 @@ _AAP_DEMO_CMD_DASHBOARD_LOADED=1
 
 cmd_dashboard() {
   local dashboard_script="${SCRIPT_DIR}/dashboard/server.py"
-  local args=(--repo-root "$SCRIPT_DIR" --background)
+  local dashboard_port="${DASHBOARD_PORT:-${AAP_DEMO_DASHBOARD_PORT:-8765}}"
+  local args=(--repo-root "$SCRIPT_DIR" --port "$dashboard_port" --background)
+  if ! [[ "$dashboard_port" =~ ^[1-9][0-9]*$ ]] || ((10#$dashboard_port > 65535)); then
+    echo "ERROR: Dashboard port must be between 1 and 65535" >&2
+    return 1
+  fi
+  aap_demo_dependency_require dashboard || return 1
   if [ ! -f "$dashboard_script" ]; then
     echo "ERROR: Dashboard server not found: $dashboard_script" >&2
     return 1

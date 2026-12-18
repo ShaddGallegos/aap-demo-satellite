@@ -39,9 +39,18 @@
     group: "{{ item.group }}"
     mode: "{{ item.mode }}"
   loop:
-    - {path: '{{ fleet_reporting_node_document_root }}', owner: root, group: root, mode: '0755'}
-    - {path: /etc/fleet-reporting, owner: root, group: '{{ fleet_reporting_node_service_user }}', mode: '0750'}
-    - {path: /var/lib/fleet-reporting, owner: '{{ fleet_reporting_node_service_user }}', group: '{{ fleet_reporting_node_service_user }}', mode: '0750'}
+    - path: "{{ fleet_reporting_node_document_root }}"
+      owner: root
+      group: root
+      mode: '0755'
+    - path: /etc/fleet-reporting
+      owner: root
+      group: "{{ fleet_reporting_node_service_user }}"
+      mode: '0750'
+    - path: /var/lib/fleet-reporting
+      owner: "{{ fleet_reporting_node_service_user }}"
+      group: "{{ fleet_reporting_node_service_user }}"
+      mode: '0750'
 
 - name: Generate a local TLS certificate only when explicitly selected
   ansible.builtin.command:

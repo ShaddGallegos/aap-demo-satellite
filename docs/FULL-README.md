@@ -436,8 +436,10 @@ instead of creating duplicates. Use `--no-open` to run the dashboard without
 opening a browser.
 
 `aap-demo dashboard` now starts in the background and returns after its localhost
-listener is ready. Repeating it reuses this checkout's running dashboard.
-Logs are written to `~/.aap-demo/dashboard.log` (or `$AAP_DEMO_DIR/dashboard.log`).
+listener is ready. Repeating it on the same port reuses this checkout's running
+dashboard. Use `aap-demo dashboard --port 8766` to run a second local instance;
+each non-default port writes to its own `dashboard-PORT.log` rather than the
+default `~/.aap-demo/dashboard.log` (or `$AAP_DEMO_DIR/dashboard.log`).
 The Environment Overview shows the host OS, CRC guest OS when available, and
 the AAP subscription selected during automatic licensing. Use the small
 **Restart dashboard** button to restart only the dashboard and reconnect the
@@ -667,3 +669,4 @@ For questions or contributions, open an issue or pull request on GitHub.
 
 - `2026-12-07T18:35:34Z` — Requested by: user — Change: make `aap-demo create --satellite` create and configure only Red Hat Satellite — Synopsis: Distinguished the focused Satellite-only workflow from the explicit AAP full-demo integration.
 - `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
+- `2026-12-17T19:38:27Z` — Requested by: user — Change: allow multiple dashboards and open the ESD dashboard when complete — Synopsis: Documented port-scoped dashboard instances and their separate local logs.

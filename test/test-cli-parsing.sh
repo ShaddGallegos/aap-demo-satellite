@@ -6,10 +6,12 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AAP_DEMO_SH="${SCRIPT_DIR}/../aap-demo.sh"
 test_home=$(mktemp -d)
-trap 'rm -rf "$test_home"' EXIT
-
 config_test_dir=$(mktemp -d)
-trap 'rm -rf "$config_test_dir"' EXIT
+test_bin=""
+cleanup() {
+  rm -rf "$test_home" "$config_test_dir" "${test_bin:-}"
+}
+trap cleanup EXIT
 
 output=""
 if output=$(AAP_DEMO_CONFIG="$config_test_dir/missing" QUIET=true "$AAP_DEMO_SH" version destroy 2>&1); then
@@ -40,6 +42,41 @@ if ! grep -q "aap-demo preflight" <<<"$output"; then
 fi
 
 echo "PASS: preflight is recognized as a top-level command"
+
+if ! output=$(HOME="$test_home" QUIET=true "$AAP_DEMO_SH" dependencies help 2>&1) \
+  || ! grep -Fq 'Usage: aap-demo dependencies check|install' <<<"$output"; then
+  echo "FAIL: dependency help should remain a local command" >&2
+  echo "$output" >&2
+  exit 1
+fi
+if output=$(HOME="$test_home" QUIET=true "$AAP_DEMO_SH" dependencies check no-such-target 2>&1); then
+  echo "FAIL: dependencies accepted an unknown target" >&2
+  exit 1
+fi
+grep -Fq 'ERROR: Unknown dependency target' <<<"$output"
+if ! output=$(HOME="$test_home" QUIET=true "$AAP_DEMO_SH" dependencies check dashboard 2>&1) \
+  || ! grep -Fq 'Dependencies for dashboard:' <<<"$output" \
+  || ! grep -Fq 'available: python3' <<<"$output"; then
+  echo "FAIL: dependencies check dashboard was not preserved as a nested target" >&2
+  echo "$output" >&2
+  exit 1
+fi
+echo "PASS: dependency resolution commands are parsed locally"
+
+test_bin=$(mktemp -d)
+ln -s "$(type -P echo)" "$test_bin/python3"
+if ! output=$(PATH="$test_bin:$PATH" HOME="$test_home" QUIET=true "$AAP_DEMO_SH" dashboard --port 8766 --no-open 2>&1) \
+  || ! grep -Fq -- '--port 8766' <<<"$output"; then
+  echo "FAIL: dashboard did not accept an explicit independent port" >&2
+  echo "$output" >&2
+  exit 1
+fi
+if output=$(HOME="$test_home" QUIET=true "$AAP_DEMO_SH" status --port 8766 2>&1); then
+  echo "FAIL: --port was accepted outside dashboard or scenario --RHIS" >&2
+  exit 1
+fi
+grep -Fq -- '--port is supported only by dashboard and scenario --RHIS' <<<"$output"
+echo "PASS: dashboard supports an explicit isolated local port"
 
 if ! output=$(HOME="$test_home" QUIET=true "$AAP_DEMO_SH" steward help 2>&1) \
   || ! grep -Fq 'Usage: aap-demo steward' <<<"$output"; then
@@ -153,6 +190,24 @@ fi
 
 echo "PASS: fleet start remains a nested subcommand"
 
+if ! grep -Fq -- '--esd | --rhis)' <<<"$parser" \
+  || ! grep -Fq -- '--RHIS)' <<<"$parser" \
+  || ! grep -Fq 'ESD_CREATE=true' <<<"$parser" \
+  || ! grep -Fq 'RHIS_SCENARIO=true' <<<"$parser"; then
+  echo "FAIL: ESD create and simulated RHIS flags are not distinct" >&2
+  exit 1
+fi
+if ! grep -Fq 'if [ "$COMMAND" = create ]; then' "$AAP_DEMO_SH" \
+  || ! grep -Fq '_aap_demo_create_scenario_intake || exit $?' "$AAP_DEMO_SH" \
+  || ! grep -Fq 'feature=esd-local-create' "$AAP_DEMO_SH" \
+  || ! grep -Fq 'feature=full-demo-local-create' "$AAP_DEMO_SH" \
+  || ! grep -Fq 'feature=satellite-local-create' "$AAP_DEMO_SH" \
+  || ! grep -Fq 'feature=local-create' "$AAP_DEMO_SH"; then
+  echo "FAIL: create scenarios do not share the upfront Vault-backed approval boundary" >&2
+  exit 1
+fi
+echo "PASS: create scenarios share an upfront Vault-backed approval boundary"
+
 if ! output=$(QUIET=true "$AAP_DEMO_SH" version --json 2>&1); then
   echo "FAIL: version --json did not succeed"
   echo "$output"
@@ -195,7 +250,7 @@ fi
 echo "PASS: structured-output options are validated"
 
 help_output=$(QUIET=true "$AAP_DEMO_SH" --help)
-for command in deploy status readiness watch clean redeploy redeploy-all idle preflight diagnose steward reports support-bundle cloud \
+for command in deploy status readiness watch clean redeploy redeploy-all idle preflight dependencies diagnose steward reports support-bundle cloud \
   patch-lab must-gather wire config redhat-status update version help create destroy stop start \
   repair setup ssh kubeconfig system-info dashboard maintenance; do
   if ! grep -Eq "^[[:space:]]+${command}([[:space:]|]|\$)" <<<"$help_output"; then
@@ -235,7 +290,7 @@ for text in \
   "reports [generate|send] [--reconfigure]" \
   "patch-lab list | requirements PLATFORM | plan PLATFORM" \
   "patch-lab prepare FILE --apply" \
-  "dashboard [--no-open]" \
+  "dashboard [--port PORT] [--no-open]" \
   "create --full-demo" \
   "create --lightwell" \
   "LIGHTWELL_APP_NODE=4 aap-demo enable lightwell --prepare" \
