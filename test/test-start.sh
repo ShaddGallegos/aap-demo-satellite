@@ -220,3 +220,63 @@ for timeout in 0 -1 abc 1m; do
   test ! -s "$START_LOG"
 done
 echo "PASS: invalid timeout fails before cluster mutations"
+
+# A stale CatalogSource after restart is repaired by restarting catalog-operator.
+# MicroShift and full OpenShift install that controller in different namespaces;
+# recovery must discover the installed controller instead of assuming MicroShift.
+catalog_recovery_function=$(sed -n '/^_recover_aap_catalog_after_start()/,/^}$/p' "$REPO_ROOT/aap-demo.sh")
+_test_catalog_recovery() (
+  local expected_namespace="$1"
+  local recovery_log="${TEST_DIR}/catalog-recovery-${expected_namespace}.log"
+  SCRIPT_DIR="$REPO_ROOT"
+  NAMESPACE=aap-operator
+  _OLM_CATALOG_SIGNATURE_LOADED=1
+  : >"$recovery_log"
+  eval "$catalog_recovery_function"
+  catalog_pod_is_ready() { return 0; }
+  aap_demo_wait_deployment() {
+    printf 'wait %s %s %s\n' "$@" >>"$recovery_log"
+  }
+  wait_for_catalog_ready() {
+    printf 'catalog-wait %s %s\n' "$@" >>"$recovery_log"
+  }
+  kubectl() {
+    printf '%s\n' "$*" >>"$recovery_log"
+    case "$*" in
+      'get catalogsource redhat-operators -n aap-operator -o jsonpath='*)
+        printf 'TRANSIENT\n'
+        ;;
+      'get catalogsource redhat-operators -n aap-operator')
+        ;;
+      'get deployment catalog-operator -n olm')
+        [ "$expected_namespace" = olm ]
+        ;;
+      'get deployment catalog-operator -n openshift-operator-lifecycle-manager')
+        [ "$expected_namespace" = openshift-operator-lifecycle-manager ]
+        ;;
+      "rollout restart deployment/catalog-operator -n ${expected_namespace}")
+        ;;
+      *)
+        echo "Unexpected kubectl call: $*" >&2
+        return 1
+        ;;
+    esac
+  }
+  _recover_aap_catalog_after_start
+)
+
+for catalog_operator_namespace in olm openshift-operator-lifecycle-manager; do
+  recovery_log="${TEST_DIR}/catalog-recovery-${catalog_operator_namespace}.log"
+  if ! _test_catalog_recovery "$catalog_operator_namespace" >"$TEST_DIR/output" 2>&1; then
+    cat "$TEST_DIR/output" >&2
+    echo "FAIL: catalog recovery failed for ${catalog_operator_namespace}" >&2
+    exit 1
+  fi
+  grep -Fxq "rollout restart deployment/catalog-operator -n ${catalog_operator_namespace}" "$recovery_log"
+  grep -Fxq "wait ${catalog_operator_namespace} catalog-operator 5m" "$recovery_log"
+done
+grep -Fxq 'get deployment catalog-operator -n olm' \
+  "${TEST_DIR}/catalog-recovery-openshift-operator-lifecycle-manager.log"
+grep -Fxq 'get deployment catalog-operator -n openshift-operator-lifecycle-manager' \
+  "${TEST_DIR}/catalog-recovery-openshift-operator-lifecycle-manager.log"
+echo "PASS: catalog recovery discovers the OLM controller for both CRC presets"

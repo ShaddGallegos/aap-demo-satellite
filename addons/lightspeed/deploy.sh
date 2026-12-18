@@ -25,7 +25,11 @@ MODEL_URL="${LIGHTSPEED_MODEL_URL:-http://ollama.aap-demo-ollama.svc.cluster.loc
 MODEL_ID="${LIGHTSPEED_MODEL_ID:-qwen2.5:3b}"
 # Ollama ignores the key but the operator requires a non-empty value.
 MODEL_API_KEY="${LIGHTSPEED_MODEL_API_KEY:-ollama}"
-ROLLOUT_TIMEOUT="${LIGHTSPEED_ROLLOUT_TIMEOUT:-600s}"
+# The chatbot image is roughly 5 GiB. A cold one-node cluster can spend more
+# than ten minutes pulling it and reconciling the replacement resource profile.
+# Keep the override for constrained CI, but avoid declaring that healthy work a
+# failed full-demo phase by default.
+ROLLOUT_TIMEOUT="${LIGHTSPEED_ROLLOUT_TIMEOUT:-1200s}"
 # The operator defaults allocate 500m CPU / 5Gi memory to both services. The
 # local model API only needs 200m / 2Gi, while the chatbot's RAG stack retains
 # its proven 500m / 5Gi request. This matters on a one-node AAP/Ollama demo.

@@ -1,0 +1,21 @@
+---
+fleet_reporting_node_site_name: Fleet reporting foundation
+fleet_reporting_node_listen_port: 443
+fleet_reporting_node_allowed_networks:
+  - 192.168.122.0/24
+
+# Set this to false and provide both paths when an organization-issued
+# certificate is available. Private keys must arrive from an approved secret
+# workflow, never from inventory or source control.
+fleet_reporting_node_generate_local_tls: true
+fleet_reporting_node_tls_certificate_path: /etc/pki/tls/certs/fleet-reporting.crt
+fleet_reporting_node_tls_key_path: /etc/pki/tls/private/fleet-reporting.key
+fleet_reporting_node_tls_common_name: report-fleet.lab
+
+fleet_reporting_node_document_root: /srv/fleet-reporting/site
+fleet_reporting_node_service_user: fleet-reporting
+fleet_reporting_node_base_packages:
+  - firewalld
+  - nginx
+  - openssl
+  - policycoreutils-python-utils

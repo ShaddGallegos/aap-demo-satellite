@@ -1,0 +1,7 @@
+---
+- name: Detect platform labels for approved managed nodes
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - role: detect_platform

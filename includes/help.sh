@@ -22,7 +22,7 @@ _help_addon_summary() {
       printf '%s\n' "Retained local Gitea VM with host-backed NFS repositories"
       ;;
     grafana)
-      printf '%s\n' "Retained local Grafana OSS VM for optional observability"
+      printf '%s\n' "Retained local Grafana OSS VM; reconciled automatically by every create profile"
       ;;
     mcp-server)
       printf '%s\n' "MCP server for AI assistants (required by ao)"
@@ -65,6 +65,9 @@ _help_addon_summary() {
       ;;
     pqc-readiness)
       printf '%s\n' "Read-only PQC readiness AAP/AO/Satellite asset pack (no crypto changes)"
+      ;;
+    fleet-reporting)
+      printf '%s\n' "Fleet Reporting portal, dashboard, triage, and synthetic-event asset pack (no host changes)"
       ;;
     windows-operations-lab)
       printf '%s\n' "Guarded Windows patching and service-recovery asset pack (explicit opt-in required)"
@@ -188,12 +191,16 @@ Addons
 
 Other
   config            Configure aap-demo settings
+  dependencies check|install TARGET
+                    Inspect or explicitly install supported local host-tool prerequisites
   capabilities [--json]
                     List every valid project feature contract; only reviewed entries have dashboard actions
   credentials       Manage the optional offline-token keepalive
   cloud             Plan a private AWS, Azure, GCP, or VMware environment
   environment       Review a declarative local platform environment blueprint
   patch-lab         Plan an opt-in RHEL Leapp, Windows, Oracle Linux, Ubuntu, or SUSE patch lab
+  scenario          Plan or interactively record a non-live scenario intake
+  rhis-sync          Create a private local Gitea repo and synchronize an RHIS source checkout
   update            Pull latest code and reinstall
   v2 [args...]      Run the Python v2 CLI (for example: aap-demo v2 deploy)
   version           Show version and build timestamp
@@ -208,12 +215,17 @@ Options
   --full-demo         Compatibility alias for --ansible
   --satellite         With create: build and configure only the local Satellite lab
                       (does not create CRC, AAP, Fleet, Product Demos, or Lightwell)
+  --esd, --rhis       With create: build the local ESD foundation (AAP, local Gitea,
+                      Satellite, and dashboard) after collecting all known approvals and prerequisites
+  --RHIS              With scenario: open the simulated ESD dashboard only; no install or target access
   --lightspeed        With create: enable Ansible Lightspeed with local Ollama (implies --ansible)
   --lightwell         With create: prepare the Lightwell CI/CD profile (implies --ansible,
-                      --satellite, --lightspeed, and --gitea)
+                      --satellite, --lightspeed, and --gitea); pair with --sno for
+                      the reviewed Single-node OpenShift foundation
   --gitea, --gittea   Install/start a Fedora 45 Gitea VM outside CRC, using host NFS
                       Standalone or with create --full-demo; disable retains data
-  --grafana           Install/start a Fedora 45 Grafana OSS VM outside CRC; disable retains data
+  --grafana           Reconcile only the retained Fedora 45 Grafana OSS VM outside CRC;
+                      every create profile does this automatically and adds no data source
   --sno               With create: use Single Node OpenShift (full control plane +
                       web console); skips the tier prompt, fails if SNO minimums unmet
   --microshift        With create: use MicroShift (minimal edge runtime); skips the
@@ -280,6 +292,9 @@ Notes
                       Create and review a non-secret local platform blueprint.
                       These commands never contact infrastructure or apply changes.
   patch-lab list | requirements PLATFORM | plan PLATFORM
+  rhis-sync --source DIRECTORY --repo NAME [--branch NAME] [--message TEXT]
+                      Creates the repository when absent, then stages, commits, and pushes.
+                      Reads the local Gitea password only from encrypted Vault storage.
   patch-lab profile init PLATFORM FILE [--force]
   patch-lab profile validate FILE
   patch-lab prepare FILE --apply
@@ -290,8 +305,8 @@ Notes
                       Guide: docs/platform-patch-labs.md
   Cloud topology diagrams (AWS, GCP, Azure, VMware):
                         docs/cloud-provider-profiles.md
-  dashboard [--no-open]
-                      Start the localhost dashboard without opening a browser
+  dashboard [--port PORT] [--no-open]
+                      Start a localhost dashboard on the selected port (8765 by default)
   console [--no-open] Show the console URL without opening a browser
   service install [--keep N] [--force-stop] [--stop-timeout SECONDS]
                       Install demo shutdown and startup recovery
@@ -314,11 +329,13 @@ Notes
                       Kubernetes advertises nvidia.com/gpu. Default: status.
   create --ansible    Build AAP, Product Demos, AO/Ollama/EDA, Fleet, and dashboard
   create --satellite  Build and configure only the local Satellite lab
+  create --esd        Build the local ESD foundation after collecting known approvals and credentials
+                      Every create profile records its own scoped approval and checks prerequisites first.
   create --ansible --satellite
                       Build the AAP full demo plus Satellite Demo content
   create --lightwell  Adds Satellite, Satellite Demo content, Lightspeed, retained Gitea, and Lightwell
-  Grafana: aap-demo --grafana
-                      Start the retained local Grafana observability VM
+  Grafana: installed and reconciled by every create profile
+                      Retry the retained local Grafana observability VM: aap-demo --grafana
   PQC readiness: aap-demo enable pqc-readiness
                       Prepare read-only PQC discovery and remediation-review assets
   fleet               add, list, remove, destroy
@@ -375,10 +392,10 @@ Examples
     aap-demo create --satellite           # Satellite lab only; no CRC or AAP
     aap-demo create --ansible --satellite --sno
                                          # Full OpenShift, AAP demo, Satellite and Satellite Demo
-    aap-demo create --lightwell --microshift
-                                         # Ansible, Satellite, Lightspeed, Gitea, and Lightwell
+    aap-demo create --lightwell --sno    # Lightwell on Single-node OpenShift; includes
+                                         # Satellite, Lightspeed, Gitea, and local Grafana
     aap-demo --gitea                      # Start only the retained local Gitea VM
-    aap-demo --grafana                    # Start only the retained local Grafana VM
+    aap-demo --grafana                    # Retry only the retained local Grafana VM
     Satellite requires Red Hat subscriptions and a Linux KVM/libvirt host.
     Reruns reuse Satellite, but maintenance can stop services and reboot its VM.
     Maintenance uses one managed libvirt checkpoint, retained only on failure.
@@ -400,6 +417,7 @@ Examples
     PRODUCT_DEMOS_ENABLE_EDA=true aap-demo enable product-demo-eda
     aap-demo enable pqc-readiness         # Prepare read-only PQC readiness assets; no host is changed
                                          # Import guarded EDA templates after external prerequisites
+    aap-demo enable fleet-reporting       # Prepare reporting, triage, and simulator assets; no host is changed
     RHEL_LEAPP_UPGRADE_PREPARE=true aap-demo enable rhel-leapp-upgrade
                                          # Prepare Leapp assets only; no host or OS is changed
     WINDOWS_OPERATIONS_LAB_PREPARE=true aap-demo enable windows-operations-lab

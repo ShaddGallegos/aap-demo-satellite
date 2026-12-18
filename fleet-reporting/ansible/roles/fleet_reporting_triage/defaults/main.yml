@@ -1,0 +1,13 @@
+---
+fleet_reporting_triage_source_root: "{{ role_path }}/../../.."
+fleet_reporting_triage_install_root: /opt/fleet-reporting/triage
+fleet_reporting_triage_snapshot_path: /var/lib/fleet-reporting/snapshot.json
+fleet_reporting_triage_bind_address: 127.0.0.1
+fleet_reporting_triage_bind_port: 8182
+fleet_reporting_triage_llm_url: ''
+fleet_reporting_triage_llm_model: advisory-model
+fleet_reporting_triage_llm_ca_file: ''
+
+# Only synthetic Phase 3 evidence can be removed through the local reset API.
+fleet_reporting_triage_allow_demo_reset: false
+fleet_reporting_triage_max_events: 200

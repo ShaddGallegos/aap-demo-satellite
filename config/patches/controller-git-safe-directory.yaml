@@ -5,11 +5,13 @@
 # Root cause: AWX runs certain operations (git clone, collection download) as root
 # but later operations run as awx user (996), creating permission conflicts.
 #
-# Fix: runAsUser forces all operations to run as awx, preventing root-owned artifacts.
-# fsGroup ensures volume ownership. GIT_CONFIG vars provide fallback for git operations.
+# Fix: runAsUser forces all operations to run as awx, preventing root-owned
+# artifacts. fsGroup ensures volume ownership. GIT_CONFIG vars provide a
+# fallback for Git operations.
 #
 # Usage:
-#   kubectl patch ansibleautomationplatform aap -n aap-operator --patch-file config/patches/controller-git-safe-directory.yaml --type=merge
+#   kubectl patch ansibleautomationplatform aap -n aap-operator \
+#     --patch-file config/patches/controller-git-safe-directory.yaml --type=merge
 #
 # New deployments: included in config/crs/aap-minimal.yaml
 

@@ -1,0 +1,18 @@
+{
+  "schema_version": "2.0.0",
+  "name": "Satellite Bootc Build Design Review",
+  "description": "Starts the governed Bootc build-design stage. The AAP survey records only the selected immutable manifest plus safe builder, credential-object, registry-authority, signing, SBOM/provenance, scan, retention, and change references. AO then requires a human review before a separately implemented build adapter. This workflow never resolves a credential or creates a builder, image, signature, artifact, publication, provision, switch, or rollback.",
+  "triggers": [{"id": "trigger_bootc_build_design", "name": "Start Bootc Build Design Review", "type": "manual_trigger", "position": {"x": 0, "y": 160}, "parameters": {}}],
+  "nodes": [
+    {"id": "record_bootc_build_design", "name": "Record Bootc Build Design", "type": "aap_job_template", "position": {"x": 340, "y": 160}, "parameters": {"credential_id": "REPLACE_WITH_AAP_CREDENTIAL_ID", "job_template_name": "SATELLITE | Bootc Build Design Request", "organization_name": "Ansible Product Demos (APD)"}},
+    {"id": "approve_bootc_build_adapter_review", "name": "Approve Separate Bootc Build Adapter Review", "type": "approval", "position": {"x": 720, "y": 160}, "parameters": {}},
+    {"id": "record_build_design_approval", "name": "Record Approved Build Design Boundary", "type": "script", "position": {"x": 1080, "y": 80}, "parameters": {"language": "python", "code": "print('Bootc build design was approved for separate adapter review. No credential was resolved and no build or external action was launched.')", "environment": {}}},
+    {"id": "record_build_design_rejection", "name": "Record Rejected Build Design Boundary", "type": "script", "position": {"x": 1080, "y": 310}, "parameters": {"language": "python", "code": "print('Bootc build design was not approved. No credential was resolved and no build or external action was launched.')", "environment": {}}}
+  ],
+  "edges": [
+    {"from": "trigger_bootc_build_design", "to": "record_bootc_build_design"},
+    {"from": "record_bootc_build_design", "to": "approve_bootc_build_adapter_review"},
+    {"from": "approve_bootc_build_adapter_review", "to": "record_build_design_approval", "from_port": "approved"},
+    {"from": "approve_bootc_build_adapter_review", "to": "record_build_design_rejection", "from_port": "rejected"}
+  ]
+}

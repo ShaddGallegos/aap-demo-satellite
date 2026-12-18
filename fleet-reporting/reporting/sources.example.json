@@ -1,0 +1,12 @@
+{
+  "prometheus_url": "https://prometheus.example.internal",
+  "prometheus_ca_file": "/etc/pki/ca-trust/source/anchors/observability-ca.pem",
+  "prometheus_timeout_seconds": 5,
+  "node_selector": "job=~\"node.*\"",
+  "pqc_readiness_query": "avg(fleet_pqc_readiness_percent)",
+  "loki_url": "https://loki.example.internal",
+  "loki_ca_file": "/etc/pki/ca-trust/source/anchors/observability-ca.pem",
+  "loki_activity_query": "{job=\"audit\"} |= \"sudo\"",
+  "loki_lookback_minutes": 15,
+  "include_activity_summaries": false
+}

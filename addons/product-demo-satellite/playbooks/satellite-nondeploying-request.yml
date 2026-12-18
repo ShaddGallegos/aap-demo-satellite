@@ -1,0 +1,82 @@
+---
+- name: Record a reviewed Satellite next-stage request
+  hosts: localhost
+  gather_facts: false
+  vars:
+    satellite_request_category: ''
+    satellite_request_selection: ''
+    satellite_request_change_id: ''
+    satellite_request_maintenance_window: ''
+    satellite_request_rollback_reference: ''
+    satellite_request_acknowledged: ''
+    satellite_bootc_builder_approval_reference: ''
+    satellite_bootc_registry_approval_reference: ''
+    satellite_bootc_signing_approval_reference: ''
+    satellite_bootc_retention_approval_reference: ''
+    satellite_bootc_rollback_window_reference: ''
+    satellite_bootc_disallowed_survey_pattern: >-
+      (?i)(password|token|secret|private[ _-]?key|authorization|://|@[A-Za-z0-9._-]+:)
+  tasks:
+    - name: Require a bounded, acknowledged request
+      ansible.builtin.assert:
+        that:
+          - satellite_request_category | length > 0
+          - satellite_request_selection | length > 0
+          - satellite_request_change_id | length > 0
+          - satellite_request_maintenance_window | length > 0
+          - >-
+            satellite_request_category == 'bootc image-mode onboarding' or
+            satellite_request_rollback_reference | length > 0
+          - >-
+            satellite_request_category != 'bootc image-mode onboarding' or
+            (
+              satellite_bootc_builder_approval_reference | length > 0 and
+              satellite_bootc_registry_approval_reference | length > 0 and
+              satellite_bootc_signing_approval_reference | length > 0 and
+              satellite_bootc_retention_approval_reference | length > 0 and
+              satellite_bootc_rollback_window_reference | length > 0
+            )
+          - >-
+            satellite_request_category != 'bootc image-mode onboarding' or
+            (
+              satellite_bootc_builder_approval_reference
+              is not regex(satellite_bootc_disallowed_survey_pattern) and
+              satellite_bootc_registry_approval_reference
+              is not regex(satellite_bootc_disallowed_survey_pattern) and
+              satellite_bootc_signing_approval_reference
+              is not regex(satellite_bootc_disallowed_survey_pattern) and
+              satellite_bootc_retention_approval_reference
+              is not regex(satellite_bootc_disallowed_survey_pattern) and
+              satellite_bootc_rollback_window_reference
+              is not regex(satellite_bootc_disallowed_survey_pattern)
+            )
+          - >-
+            (satellite_request_category == 'bootc image-mode onboarding' and
+             satellite_request_acknowledged ==
+             'yes — record this bootc implementation contract only; do not change Satellite or a host') or
+            (satellite_request_category != 'bootc image-mode onboarding' and
+             satellite_request_acknowledged ==
+             'yes — record this request only; do not change Satellite or a host')
+        fail_msg: >-
+          Supply the bounded survey choice, non-secret approval metadata, and
+          acknowledgement. This request cannot supply an image, endpoint,
+          credential, or trust exception.
+      no_log: true
+
+    - name: Publish the request without changing Satellite or a host
+      ansible.builtin.debug:
+        msg:
+          category: "{{ satellite_request_category }}"
+          selection: "{{ satellite_request_selection }}"
+          change_id: "{{ satellite_request_change_id }}"
+          maintenance_window: "{{ satellite_request_maintenance_window }}"
+          rollback_reference: "{{ satellite_request_rollback_reference }}"
+          bootc_implementation_contract:
+            builder_approval_reference: "{{ satellite_bootc_builder_approval_reference }}"
+            registry_approval_reference: "{{ satellite_bootc_registry_approval_reference }}"
+            signing_approval_reference: "{{ satellite_bootc_signing_approval_reference }}"
+            retention_approval_reference: "{{ satellite_bootc_retention_approval_reference }}"
+            rollback_window_reference: "{{ satellite_bootc_rollback_window_reference }}"
+          outcome: >-
+            Request recorded only. No Satellite resource, repository, image,
+            compliance policy, host, credential, or external service changed.

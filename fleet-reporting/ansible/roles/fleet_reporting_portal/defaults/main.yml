@@ -1,0 +1,20 @@
+---
+fleet_reporting_portal_source_root: "{{ role_path }}/../../.."
+fleet_reporting_portal_install_root: /opt/fleet-reporting
+fleet_reporting_portal_site_root: "{{ fleet_reporting_portal_install_root }}/portal/site"
+fleet_reporting_portal_reporting_root: "{{ fleet_reporting_portal_install_root }}/reporting"
+fleet_reporting_portal_snapshot_path: /var/lib/fleet-reporting/snapshot.json
+fleet_reporting_portal_reports_directory: /var/lib/fleet-reporting/reports
+fleet_reporting_portal_config_path: /etc/fleet-reporting/sources.json
+fleet_reporting_portal_bind_address: 127.0.0.1
+fleet_reporting_portal_bind_port: 8181
+
+# The collector timer is deliberately opt-in: an endpoint, source retention,
+# and data-minimization review are required before any telemetry is requested.
+fleet_reporting_portal_enable_collection_timer: false
+fleet_reporting_portal_prometheus_url: ''
+fleet_reporting_portal_prometheus_ca_file: ''
+fleet_reporting_portal_loki_url: ''
+fleet_reporting_portal_loki_ca_file: ''
+fleet_reporting_portal_loki_activity_query: ''
+fleet_reporting_portal_include_activity_summaries: false

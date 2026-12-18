@@ -19,18 +19,15 @@ the inspected revision; review usage rights before redistributing its content.
 - AAP 2.7+, Automation Orchestrator, Event-Driven Ansible (EDA), and their
   existing AAP/model bindings. The Lightwell profile enables EDA automatically;
   it does not create event sources or rulebook activations.
-- System-trusted HTTPS for AAP, AO, Gitea, and OpenFlake. No global TLS bypass.
+- System-trusted HTTPS for AAP, AO, Gitea, and the managed local fictional ITSM service. No global TLS bypass.
 - For managed preparation, the independent [Fedora Gitea VM](../gitea/README.md)
   and a deliberately selected Fleet application VM with at least 4 GiB RAM.
   The application VM needs entitled repositories before the native setup job.
 - Alternatively, prepared external Gitea/runner, an `inventory-service`
-  demonstration repository, and OpenFlake's compatible change-request API.
+  demonstration repository, and a local or external disposable ITSM-compatible API.
 - A dedicated AAP inventory named `Lightwell CI/CD`, containing exactly one
   prepared application VM. Never target Satellite, CRC, or unrelated workloads.
 - A Machine credential named `Fleet SSH Key` with access to that application VM.
-- An AAP credential named `Lightwell OpenFlake` injecting `SN_PASSWORD` and,
-  when not using `admin`, `SN_USERNAME`; equivalent `openflake_password` and
-  `openflake_username` extra variables are supported.
 - An AAP credential named `Lightwell Gitea` injecting the secret extra variable
   `gitea_token_override`. Do not put tokens in URLs or job launch variables.
 - All selected AAP resources must belong to `Default`.
@@ -153,18 +150,21 @@ The unsafe upstream reset template and Gitea bootstrap script are not imported.
 
 ## Integration and deliberate execution
 
-CI webhook → development deployment/test → explicit human approval →
+Manual AO run → development deployment/test → explicit human approval →
 load-balancer drain → production deployment/smoke → success or rollback.
 Approval defaults to rejection. The three AO AI tasks write notes using the
 existing model binding with tools disabled; they receive no MCP credentials.
 This does not configure or validate Ansible Lightspeed chat.
 
-The native AO webhook requires its authorized service-account token. Managed
-preparation configures token exchange; external runners must use the native
-AO/Gitea interfaces. Never place secrets in source or the dashboard.
-The constrained webhook accepts the fixed
-`inventory-service` app, version, commit SHA, HTTPS CI build URL, and change
-request number, plus optional CVE/build-number fields.
+Open the AO workflow and select **Run** to start the demonstration. The owned
+manual definition contains a fictional application release, source revision,
+CI URL, advisory, and a new local fictional ServiceNow-style change record.
+The change is created in the managed local OpenFlake service, which is only a
+disposable stand-in for an ITSM API and never connects to ServiceNow. The full
+demo updates and closes that local record on the successful path. The managed
+Gitea CI job records the same context in its log but never starts AO, so a
+repository push cannot interrupt a presentation. Never place secrets in source
+or the dashboard.
 
 **The Simulate Lightwell PR job opens a demonstration PR for manual review and
 merge** and creates an OpenFlake change. Merging to `main` can trigger CI and
@@ -222,3 +222,8 @@ remain untested. Recheck Satellite entitlement/content and complete off-VM
 recovery prerequisites before requesting teardown approval. Passing baseline
 CI, configuration preflight, or mocked reconstruction tests is not a completed
 rebuild or a successful end-to-end deployment.
+
+- An AAP credential named `Lightwell OpenFlake` injecting `SN_PASSWORD` and,
+  when not using `admin`, `SN_USERNAME`; equivalent `openflake_password` and
+  `openflake_username` extra variables are supported. The managed profile
+  creates this for its local fictional ITSM service; it is not ServiceNow.

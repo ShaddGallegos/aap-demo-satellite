@@ -1,0 +1,12 @@
+{
+  "prometheus_url": {{ fleet_reporting_portal_prometheus_url | to_json }},
+  "prometheus_ca_file": {{ fleet_reporting_portal_prometheus_ca_file | to_json }},
+  "prometheus_timeout_seconds": 5,
+  "node_selector": "job=~\"node.*\"",
+  "pqc_readiness_query": "avg(fleet_pqc_readiness_percent)",
+  "loki_url": {{ fleet_reporting_portal_loki_url | to_json }},
+  "loki_ca_file": {{ fleet_reporting_portal_loki_ca_file | to_json }},
+  "loki_activity_query": {{ fleet_reporting_portal_loki_activity_query | to_json }},
+  "loki_lookback_minutes": 15,
+  "include_activity_summaries": {{ fleet_reporting_portal_include_activity_summaries | bool | to_json }}
+}

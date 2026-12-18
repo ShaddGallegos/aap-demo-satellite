@@ -57,6 +57,20 @@ if ! grep -q 'aap-demo fleet add <count> --image <rhel9|rhel10|local-qcow2-path>
 fi
 echo "PASS: empty Fleet list shows managed-image syntax"
 
+# A retained node must be restarted when its QEMU user-network forward remains
+# bound to a previous DHCP/Wi-Fi address.
+(
+  _fleet_host_lan_ip() { printf '192.0.2.10\n'; }
+  ss() { printf 'LISTEN 0 1 192.0.2.10:2201 0.0.0.0:*\nLISTEN 0 1 127.0.0.1:2201 0.0.0.0:*\n'; }
+  _fleet_ssh_forward_is_current 2201
+  ss() { printf 'LISTEN 0 1 192.0.2.9:2201 0.0.0.0:*\n'; }
+  if _fleet_ssh_forward_is_current 2201; then
+    echo "FAIL: stale Fleet host forward was accepted" >&2
+    exit 1
+  fi
+) || exit 1
+echo "PASS: detects a stale retained Fleet host forward"
+
 # fleet_node_power validates the index and action and updates the node meta.
 FLEET_DIR="$TEST_HOME/fleet"
 mkdir -p "$FLEET_DIR/node-1"

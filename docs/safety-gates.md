@@ -45,6 +45,12 @@ boolean values never grant consent. `aap-demo maintenance uninstall --apply
 --reconfigure` removes this aap-demo metadata, and `--zero` removes the whole
 Vault as documented by its explicit reset flow.
 
+The same exact-scope entry is restored before a standalone `aap-demo enable`
+command evaluates its safety gate. Therefore a feature approved during the
+initial profile review is not asked again when an idempotent retry is needed.
+An environment-supplied `AAP_DEMO_FEATURE_CONSENT` remains one-run only and is
+never copied into the Vault.
+
 The CLI prints the same review and accepts only `yes` or `y`. `no`, Enter, or
 end of input stops before the add-on deploy script runs.
 
@@ -83,6 +89,10 @@ the per-job approval in the RHEL Leapp, Windows, Lightwell, and ServiceNow
 demonstrations, and the explicit `PRODUCT_DEMOS_ENABLE_EDA=true` opt-in for
 the EDA content package.
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-04T19:25:24Z` — Requested by: user — Change: collect full-demo consent once at the prompt stage and automate approved actions — Synopsis: Documented the consolidated pre-quiet review, exact-scope persistence, and workflow-variable forwarding.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
+- `2026-12-10T14:10:28Z` — Requested by: user — Change: make install prompts one-time and reuse their stored values — Synopsis: Documented exact-scope consent reuse for standalone recovery commands while preserving temporary environment overrides.

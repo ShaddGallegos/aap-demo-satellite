@@ -664,6 +664,21 @@ cmd_status() {
     unset _gitea_password
   fi
 
+  if [ "$SHOW_SECRETS" = true ] && _addons_list | grep -qw grafana; then
+    local _grafana_password
+    _grafana_password=$(aap_demo_vault_get aap_demo.grafana.admin_password) || {
+      _err "Cannot read the Grafana administrator password from encrypted Vault"
+      return 1
+    }
+    if [ "$_cred_found" = false ]; then
+      echo "Credentials:"
+      echo "------------"
+      _cred_found=true
+    fi
+    printf '  %-20s aap-demo / %s\n\n' "grafana:" "$_grafana_password"
+    unset _grafana_password
+  fi
+
   # Show credentials for the Satellite lab (separate libvirt VM, not in-cluster).
   # The admin password lives in the encrypted credential Vault
   # (aap_demo.satellite.admin_password), generated at build time.

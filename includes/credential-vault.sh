@@ -495,6 +495,24 @@ aap_demo_vault_set() {
   _aap_demo_vault_set_impl "$@"
 }
 
+# Installation choices are deliberately kept alongside credentials in the
+# encrypted shared Vault.  This lets a first interactive installation collect
+# a value once and lets later phases, retries, and dashboard-triggered actions
+# reuse it without prompting.  The names are deliberately constrained so a
+# caller cannot use this convenience wrapper to write an arbitrary Vault path.
+aap_demo_install_setting_get() {
+  local name="$1"
+  [[ "$name" =~ ^[a-z][a-z0-9_]*$ ]] || return 2
+  aap_demo_vault_get "aap_demo.install.${name}"
+}
+
+aap_demo_install_setting_set() {
+  local name="$1" value="$2"
+  [[ "$name" =~ ^[a-z][a-z0-9_]*$ ]] || return 2
+  [ -n "$value" ] && [[ "$value" != *$'\n'* ]] || return 2
+  aap_demo_vault_set "aap_demo.install.${name}" "$value"
+}
+
 _aap_demo_vault_set_impl() (
   local key="$1"
   local value="$2"

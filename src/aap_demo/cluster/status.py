@@ -109,7 +109,11 @@ class AddonStatus:
     enabled: bool
 
     def as_dict(self) -> Dict[str, Any]:
-        return {"name": self.name, "enabled": self.enabled}
+        return {
+            "name": self.name,
+            "enabled": self.enabled,
+            "evidence_category": "configured" if self.enabled else "deferred",
+        }
 
 
 @dataclass
@@ -133,6 +137,16 @@ class StatusReport:
     credentials_revealed: bool = False
     addons: List[AddonStatus] = field(default_factory=list)
 
+    def evidence(self) -> List[Dict[str, str]]:
+        """Return observations without elevating configuration into health proof."""
+        cluster = "reachable" if self.cluster_state == infra_crc.STATE_RUNNING else "deferred"
+        records = [{"subject": "cluster", "category": cluster}]
+        records.extend(
+            {"subject": f"addon:{addon.name}", "category": addon.as_dict()["evidence_category"]}
+            for addon in self.addons
+        )
+        return records
+
     def as_dict(self) -> Dict[str, Any]:
         return {
             "tool_version": self.tool_version,
@@ -151,6 +165,7 @@ class StatusReport:
             "namespaces": [n.as_dict() for n in self.namespaces],
             "routes": list(self.routes),
             "addons": [a.as_dict() for a in self.addons],
+            "evidence": self.evidence(),
         }
 
 

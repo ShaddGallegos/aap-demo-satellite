@@ -1,0 +1,10 @@
+---
+- name: Build the Fleet Reporting Node foundation
+  hosts: fleet_reporting
+  gather_facts: true
+  become: true
+  roles:
+    - role: detect_platform
+    - role: fleet_reporting_node
+    - role: fleet_reporting_portal
+    - role: fleet_reporting_triage

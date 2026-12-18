@@ -393,8 +393,9 @@ def test_fleet_parser_accepts_the_kubernetes_native_backend() -> None:
 
 
 def test_enable_portal_is_an_addon_error(app_ctx) -> None:
-    with pytest.raises(AddonError, match="fleet"):
+    with pytest.raises(AddonError, match="older command") as excinfo:
         addons_cli.enable(app_ctx, argparse.Namespace(addon="portal"))
+    assert "aap-demo-v1 enable portal" in (excinfo.value.hint or "")
     assert app_ctx.runner.calls == []
 
 
@@ -903,7 +904,10 @@ def test_enable_without_a_name_json_lists_addons(app_ctx) -> None:
 
     assert addons_cli.enable(app_ctx, argparse.Namespace(addon=None)) == 0
 
-    assert json.loads(app_ctx.console.stdout) == names()
+    assert json.loads(app_ctx.console.stdout) == [
+        {"name": name, "mode": "v2-native" if name == "fleet" else "v2-legacy"}
+        for name in names()
+    ]
 
 
 def test_enable_json_is_a_document(app_ctx, monkeypatch) -> None:

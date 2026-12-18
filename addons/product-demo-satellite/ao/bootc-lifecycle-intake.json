@@ -1,0 +1,91 @@
+{
+  "schema_version": "2.0.0",
+  "name": "Satellite Bootc Lifecycle Intake",
+  "description": "Starts a governed bootc image-mode implementation-contract request. The AAP survey records the approved immutable RHEL image source plus dedicated builder, registry/repository, signing/verification, retention, and rollback-window decision references; AO then requires a human review. This intake workflow never builds, publishes, provisions, switches, or rolls back a bootc image.",
+  "triggers": [
+    {
+      "id": "trigger_bootc_intake",
+      "name": "Start Bootc Lifecycle Intake",
+      "type": "manual_trigger",
+      "position": {
+        "x": 0,
+        "y": 160
+      },
+      "parameters": {}
+    }
+  ],
+  "nodes": [
+    {
+      "id": "record_bootc_request",
+      "name": "Record Approved Bootc Request",
+      "type": "aap_job_template",
+      "position": {
+        "x": 340,
+        "y": 160
+      },
+      "parameters": {
+        "credential_id": "REPLACE_WITH_AAP_CREDENTIAL_ID",
+        "job_template_name": "SATELLITE | Bootc Image Mode Request",
+        "organization_name": "Ansible Product Demos (APD)"
+      }
+    },
+    {
+      "id": "approve_bootc_implementation_review",
+      "name": "Approve Separate Bootc Implementation Review",
+      "type": "approval",
+      "position": {
+        "x": 720,
+        "y": 160
+      },
+      "parameters": {}
+    },
+    {
+      "id": "record_approval_boundary",
+      "name": "Record Approved Boundary",
+      "type": "script",
+      "position": {
+        "x": 1080,
+        "y": 80
+      },
+      "parameters": {
+        "language": "python",
+        "code": "print('Bootc intake approved for separately reviewed implementation. No build, publish, provision, switch, or rollback was launched.')",
+        "environment": {}
+      }
+    },
+    {
+      "id": "record_rejection_boundary",
+      "name": "Record Rejected Boundary",
+      "type": "script",
+      "position": {
+        "x": 1080,
+        "y": 310
+      },
+      "parameters": {
+        "language": "python",
+        "code": "print('Bootc intake was not approved. No build, publish, provision, switch, or rollback was launched.')",
+        "environment": {}
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "trigger_bootc_intake",
+      "to": "record_bootc_request"
+    },
+    {
+      "from": "record_bootc_request",
+      "to": "approve_bootc_implementation_review"
+    },
+    {
+      "from": "approve_bootc_implementation_review",
+      "to": "record_approval_boundary",
+      "from_port": "approved"
+    },
+    {
+      "from": "approve_bootc_implementation_review",
+      "to": "record_rejection_boundary",
+      "from_port": "rejected"
+    }
+  ]
+}

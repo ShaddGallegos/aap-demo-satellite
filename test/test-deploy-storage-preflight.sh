@@ -53,9 +53,9 @@ oc() { return 0; }
 kubectl() {
   case "$*" in
     'get sc nfs-local-rwx') [ -f "$NFS_READY_FILE" ] ;;
-    'get sc -o '* ) printf 'topolvm-provisioner' ;;
+    'get sc -o '*) printf 'topolvm-provisioner' ;;
     'apply -f -')
-      if grep -q 'kind: StorageClass' ; then touch "$NFS_READY_FILE"; else cat >/dev/null; fi
+      if grep -q 'kind: StorageClass'; then touch "$NFS_READY_FILE"; else cat >/dev/null; fi
       ;;
     'wait --for=condition=Available deployment/nfs-server '* | 'wait --for=condition=Available deployment/nfs-provisioner '*) return 0 ;;
     'get svc nfs-server -n nfs-storage -o jsonpath={.spec.clusterIP}') printf '10.0.0.2' ;;

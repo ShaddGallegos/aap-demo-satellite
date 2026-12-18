@@ -6,9 +6,13 @@ umask 077
 
 ip="$1"
 password_file="$2"
-test -r "$password_file" || { echo 'ERROR: Grafana password file is unavailable' >&2; exit 1; }
+test -r "$password_file" || {
+  echo 'ERROR: Grafana password file is unavailable' >&2
+  exit 1
+}
 
-install -d -m 0755 /etc/yum.repos.d /etc/grafana/provisioning/dashboards /var/lib/grafana/dashboards
+install -d -m 0755 /etc/yum.repos.d /var/lib/grafana/dashboards
+install -d -m 0755 /etc/grafana/provisioning/{alerting,dashboards,datasources,notifiers,plugins}
 rpm --import https://rpm.grafana.com/gpg.key
 cat >/etc/yum.repos.d/grafana.repo <<'REPO'
 [grafana]
@@ -49,7 +53,10 @@ chown -R root:grafana /etc/grafana/aap-demo-ca
 
 if ! test -f /etc/grafana/.aap-demo-initialized; then
   password="$(<"$password_file")"
-  test -n "$password" || { echo 'ERROR: Grafana password is empty' >&2; exit 1; }
+  test -n "$password" || {
+    echo 'ERROR: Grafana password is empty' >&2
+    exit 1
+  }
   cat >/etc/grafana/grafana.ini <<EOF
 [server]
 protocol = https
@@ -92,15 +99,41 @@ providers:
     options:
       path: /var/lib/grafana/dashboards
 YAML
+chown root:grafana /etc/grafana/provisioning/dashboards/aap-demo.yaml
+chmod 0640 /etc/grafana/provisioning/dashboards/aap-demo.yaml
 cat >/var/lib/grafana/dashboards/aap-demo-observability.json <<'JSON'
-{"annotations":{"list":[]},"editable":false,"panels":[{"type":"text","title":"AAP Demo observability","gridPos":{"h":8,"w":24,"x":0,"y":0},"options":{"mode":"markdown","content":"# Local Grafana is ready\n\nThis landing dashboard uses Grafana's accessible light theme to align with the local AAP Demo console. No telemetry data source is configured automatically. Add an approved Prometheus, Loki, or other source before relying on a visualization. The AAP Demo dashboard continues to show its own live, redacted local inventory."}}],"schemaVersion":41,"style":"light","tags":["aap-demo","local-observability"],"title":"AAP Demo observability","version":1}
+{"annotations":{"list":[]},"editable":false,"panels":[{"type":"text","title":"AAP Demo observability","gridPos":{"h":8,"w":24,"x":0,"y":0},"options":{"mode":"markdown","content":"# Local Grafana is ready\n\n`aap-demo create --lightwell --sno` reconciles this retained local Grafana VM before it builds the Lightwell Single-node OpenShift foundation. No telemetry data source is configured automatically. Add an approved Prometheus, Loki, or other source before relying on a visualization. The AAP Demo dashboard continues to show its own live, redacted local inventory."}}],"schemaVersion":41,"style":"light","tags":["aap-demo","local-observability","lightwell","sno"],"title":"AAP Demo observability","version":2}
 JSON
 chown -R grafana:grafana /var/lib/grafana/dashboards
 chmod 0644 /var/lib/grafana/dashboards/aap-demo-observability.json
 
 if systemctl is-active --quiet firewalld; then
-  firewall-cmd --permanent --add-port=3000/tcp >/dev/null
-  firewall-cmd --add-port=3000/tcp >/dev/null
+  # The VM lives only on the existing libvirt default NAT network. Do not
+  # expose its local dashboard to every network merely to make host access work.
+  grafana_source='192.168.122.0/24'
+  grafana_rule="rule family=\"ipv4\" source address=\"${grafana_source}\" port port=\"3000\" protocol=\"tcp\" accept"
+  firewall-cmd --permanent --remove-port=3000/tcp >/dev/null || true
+  firewall-cmd --remove-port=3000/tcp >/dev/null || true
+  firewall-cmd --permanent --query-rich-rule="$grafana_rule" >/dev/null \
+    || firewall-cmd --permanent --add-rich-rule="$grafana_rule" >/dev/null
+  firewall-cmd --query-rich-rule="$grafana_rule" >/dev/null \
+    || firewall-cmd --add-rich-rule="$grafana_rule" >/dev/null
 fi
+# A zero reset stops Grafana while removing its data. Clear only its retained
+# unit failure counter before idempotently starting the freshly configured unit.
+systemctl reset-failed grafana-server
 systemctl enable --now grafana-server >/dev/null
-curl --fail --silent --show-error --cacert /etc/grafana/aap-demo-ca/ca.crt https://127.0.0.1:3000/api/health >/dev/null
+grafana_ready=false
+for _grafana_ready_attempt in $(seq 1 45); do
+  if curl --fail --silent --show-error --cacert /etc/grafana/aap-demo-ca/ca.crt \
+    --resolve "grafana.demo.lab:3000:${ip}" \
+    https://grafana.demo.lab:3000/api/health >/dev/null 2>&1; then
+    grafana_ready=true
+    break
+  fi
+  sleep 2
+done
+if [ "$grafana_ready" != true ]; then
+  echo 'ERROR: Grafana did not pass its local HTTPS health check within 90 seconds' >&2
+  exit 1
+fi

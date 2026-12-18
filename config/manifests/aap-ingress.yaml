@@ -24,15 +24,21 @@ metadata:
   name: aap-gateway
   namespace: __AAP_NAMESPACE__
   annotations:
-    # Uncomment for nginx ingress controller
-    # kubernetes.io/ingress.class: nginx
-    # nginx.ingress.kubernetes.io/backend-protocol: HTTP
-    # nginx.ingress.kubernetes.io/proxy-body-size: "0"
-    #
-    # Uncomment for traefik ingress controller
-    # kubernetes.io/ingress.class: traefik
-    # traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+  # Uncomment the following annotation values for nginx ingress controller.
+  # kubernetes.io/ingress.class: nginx
+  # nginx.ingress.kubernetes.io/backend-protocol: HTTP
+  # nginx.ingress.kubernetes.io/proxy-body-size: "0"
+  #
+  # Uncomment the following annotation values for traefik ingress controller.
+  # kubernetes.io/ingress.class: traefik
+  # traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
 spec:
+  # Uncomment the following values to enable TLS with cert-manager or a
+  # pre-created secret.
+  # tls:
+  #   - hosts:
+  #       - __AAP_HOSTNAME__
+  #     secretName: aap-gateway-tls
   rules:
     - host: __AAP_HOSTNAME__
       http:
@@ -44,8 +50,3 @@ spec:
                 name: aap
                 port:
                   number: 80
-    # Uncomment to enable TLS (requires cert-manager or pre-created secret)
-    # tls:
-    # - hosts:
-  #   - __AAP_HOSTNAME__
-  #   secretName: aap-gateway-tls

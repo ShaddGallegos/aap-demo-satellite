@@ -63,6 +63,9 @@ When delivery is added, SMTP credentials must live only in the encrypted
 be a separate explicit action. The schedule must never send a report until a
 user approves the recipient list and performs a test delivery.
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-04T16:01:07Z` — Requested by: user — Change: route all project notifications and email to the Local Capture Mailbox with a unified name — Synopsis: Renamed the guide and documented the unified local inbox, project notices, and dashboard Notifications view.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.

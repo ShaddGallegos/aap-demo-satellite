@@ -209,6 +209,19 @@ def workflow_sources(source_dir: str | None, repository: str, ref: str):
         yield roots[0]
 
 
+def local_workflow_sources(source_dir: str | None) -> list[Path]:
+    """Return reviewed local workflow exports without following directories."""
+    if not source_dir:
+        return []
+    root = Path(source_dir)
+    if not root.is_dir():
+        raise RuntimeError(f"local AO workflow directory does not exist: {root}")
+    sources = sorted(root.glob("*.json"))
+    if not sources:
+        raise RuntimeError(f"no local AO workflow exports found in {root}")
+    return sources
+
+
 def normalize(
     document: dict[str, Any],
     aap_credential_id: str,
@@ -319,34 +332,36 @@ def import_workflows(args: argparse.Namespace) -> int:
     project_id = project["id"]
 
     service_account_name = getattr(args, "webhook_service_account_name", "aap-demo webhook caller")
-    service_accounts = items(request(base, args.token, "GET", "/service_accounts?limit=100"))
-    if len(service_accounts) >= 100:
-        raise RuntimeError("AO service-account list may be truncated; refusing selection")
-    webhook_service_account = one(
-        [
-            account
-            for account in service_accounts
-            if account.get("name") == service_account_name
-            and str(account.get("project_id")) == str(project_id)
-        ],
-        f"AO webhook service-account selection: {service_account_name}",
-    )
-    if not webhook_service_account:
-        webhook_service_account = request(
-            base,
-            args.token,
-            "POST",
-            "/service_accounts",
-            {
-                "name": service_account_name,
-                "description": "Authorizes webhook-triggered workflows synchronized by aap-demo",
-                "project_id": project_id,
-            },
+    webhook_service_account_id = None
+    if service_account_name:
+        service_accounts = items(request(base, args.token, "GET", "/service_accounts?limit=100"))
+        if len(service_accounts) >= 100:
+            raise RuntimeError("AO service-account list may be truncated; refusing selection")
+        webhook_service_account = one(
+            [
+                account
+                for account in service_accounts
+                if account.get("name") == service_account_name
+                and str(account.get("project_id")) == str(project_id)
+            ],
+            f"AO webhook service-account selection: {service_account_name}",
         )
-        print(f"  ✓ AO service account created: {service_account_name}")
-    webhook_service_account_id = webhook_service_account.get("id")
-    if not webhook_service_account_id:
-        raise RuntimeError("AO webhook service account did not return an id")
+        if not webhook_service_account:
+            webhook_service_account = request(
+                base,
+                args.token,
+                "POST",
+                "/service_accounts",
+                {
+                    "name": service_account_name,
+                    "description": "Authorizes webhook-triggered workflows synchronized by aap-demo",
+                    "project_id": project_id,
+                },
+            )
+            print(f"  ✓ AO service account created: {service_account_name}")
+        webhook_service_account_id = webhook_service_account.get("id")
+        if not webhook_service_account_id:
+            raise RuntimeError("AO webhook service account did not return an id")
 
     existing = items(request(base, args.token, "GET", "/workflows?limit=100"))
     if len(existing) >= 100:
@@ -361,15 +376,28 @@ def import_workflows(args: argparse.Namespace) -> int:
             raise RuntimeError(f"Ambiguous AO workflow source: {source}")
         existing_by_source[source] = workflow
     with workflow_sources(args.source_dir, args.repository, args.ref) as source_dir:
-        sources = sorted(source_dir.glob("*.json") if args.source_dir else source_dir.rglob("ao/*.json"))
+        upstream_sources = sorted(
+            source_dir.glob("*.json") if args.source_dir else source_dir.rglob("ao/*.json")
+        )
+        sources = [
+            (source, "ansible-tmm/aap-orchestrator-demos")
+            for source in upstream_sources
+        ]
+        sources.extend(
+            (source, "aap-demo/product-demo-satellite")
+            for source in local_workflow_sources(getattr(args, "local_source_dir", None))
+        )
         if not sources:
             raise RuntimeError(f"no workflow exports found in {source_dir}")
+        source_files = [source.name for source, _ in sources]
+        if len(source_files) != len(set(source_files)):
+            raise RuntimeError("AO workflow export filenames must be unique across catalogs")
         raw_names = []
-        for source in sources:
+        for source, _ in sources:
             raw_names.append(json.loads(source.read_text()).get("name") or source.stem)
         name_counts = {name: raw_names.count(name) for name in set(raw_names)}
         imported = 0
-        for source, raw_name in zip(sources, raw_names):
+        for (source, source_label), raw_name in zip(sources, raw_names):
             document = json.loads(source.read_text())
             workflow = normalize(
                 document,
@@ -393,7 +421,7 @@ def import_workflows(args: argparse.Namespace) -> int:
                 "description": workflow.get("description"),
                 "labels": {
                     "aap-demo": "true",
-                    "source": "ansible-tmm/aap-orchestrator-demos",
+                    "source": source_label,
                     "source_file": source.name,
                 },
                 "workflow_definition": workflow,
@@ -406,7 +434,7 @@ def import_workflows(args: argparse.Namespace) -> int:
                     "description": payload["description"],
                     "labels": payload["labels"],
                     "workflow_definition": workflow,
-                    "change_description": "Synchronized from aap-orchestrator-demos by aap-demo",
+                    "change_description": f"Synchronized from {source_label} by aap-demo",
                 })
                 action = "updated"
             else:
@@ -427,6 +455,10 @@ def main() -> int:
     token_group.add_argument("--token")
     token_group.add_argument("--token-fd", type=int)
     parser.add_argument("--source-dir", help="Local workflow directory (testing override)")
+    parser.add_argument(
+        "--local-source-dir",
+        help="Reviewed aap-demo workflow directory to append to the selected catalog",
+    )
     parser.add_argument("--repository", default=UPSTREAM_REPOSITORY)
     parser.add_argument("--ref", default=UPSTREAM_REF)
     parser.add_argument("--aap-credential-id", required=True)

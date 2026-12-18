@@ -1,0 +1,3 @@
+# Install only from an owner-approved Python package source. WeasyPrint 70.0
+# requires Python 3.10+ and its documented native rendering dependencies.
+weasyprint==70.0

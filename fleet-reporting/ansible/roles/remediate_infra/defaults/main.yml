@@ -1,0 +1,6 @@
+---
+# This role is a planning and approval boundary. It never changes a target.
+remediate_infra_action: ''
+remediate_infra_change_id: ''
+remediate_infra_approved_by: ''
+remediate_infra_rollback_reference: ''

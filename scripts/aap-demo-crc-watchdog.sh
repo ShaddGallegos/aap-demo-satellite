@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# aap-demo-crc-watchdog.sh — detect and recover a dropped CRC daemon vsock
-# forward (the recurring "VM running but MicroShift/SSH unreachable" fault).
+# aap-demo-crc-watchdog.sh — recover local connectivity after CRC or host
+# network changes.
 #
 # The CRC daemon forwards the VM's SSH (port 2222) and API over vsock. Under
 # load or after a daemon restart the forward can drop while the VM keeps
@@ -8,6 +8,12 @@
 # and recovers it with the least disruptive action that works:
 #   1. restart crc-daemon.service (re-establishes the vsock forward), then
 #   2. only if that fails, a full crc stop/start (VM reboot) as a last resort.
+#
+# It also repairs the Fleet QEMU SSH forwards when DHCP or Wi-Fi assigns the
+# host a new address.  That repair is intentionally narrow: only a running
+# node whose forward is bound to the old address is restarted.  Once repaired,
+# the AAP Fleet inventory is refreshed so its ansible_host values follow the
+# new address.
 #
 # Usage:
 #   aap-demo-crc-watchdog.sh check     # one-shot: detect + recover; exit 0 if healthy
@@ -22,6 +28,8 @@ source "${SCRIPT_DIR}/../includes/infra-crc.sh"
 
 LOCK_DIR="${AAP_DEMO_DIR:-$HOME/.aap-demo}/crc-watchdog.lock"
 STATE_FILE="${AAP_DEMO_DIR:-$HOME/.aap-demo}/crc-watchdog.state"
+FLEET_SYNC_PENDING_FILE="${AAP_DEMO_DIR:-$HOME/.aap-demo}/fleet-network-sync.pending"
+FLEET_SCRIPT="${AAP_DEMO_FLEET_SCRIPT:-${SCRIPT_DIR}/../addons/fleet/fleet.sh}"
 TIMER_NAME="aap-demo-crc-watchdog.timer"
 SERVICE_NAME="aap-demo-crc-watchdog.service"
 
@@ -48,6 +56,75 @@ _ssh_forward_up() {
   [ -n "${CRC_SSH_KEY:-}" ] || return 1
   ssh -p "$CRC_SSH_PORT" "${CRC_SSH_OPTS[@]}" -o ConnectTimeout=5 \
     core@127.0.0.1 'true' 2>/dev/null
+}
+
+# --- Fleet host-network recovery -------------------------------------------
+# QEMU binds each Fleet SSH forward to the host address current at VM start.
+# A roaming laptop can therefore retain a healthy VM whose AAP-reachable
+# address no longer exists.  Keep the detection here (rather than restarting
+# every Fleet node on a timer) so normal watchdog checks are read-only.
+_fleet_forward_is_stale() {
+  [ -d "${AAP_DEMO_DIR:-$HOME/.aap-demo}/fleet" ] || return 1
+  [ -r "$FLEET_SCRIPT" ] || return 1
+
+  # shellcheck source=../addons/fleet/fleet.sh
+  source "$FLEET_SCRIPT"
+
+  local meta pid port
+  for meta in "$FLEET_DIR"/node-*/meta; do
+    [ -f "$meta" ] || continue
+    pid=$(sed -n 's/^PID=//p' "$meta")
+    port=$(sed -n 's/^PORT=//p' "$meta")
+    [[ "$pid" =~ ^[1-9][0-9]*$ && "$port" =~ ^[0-9]+$ ]] || continue
+    if kill -0 "$pid" 2>/dev/null && ! _fleet_ssh_forward_is_current "$port"; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+_fleet_refresh_aap_inventory() {
+  # fleet_reconcile_existing_inventory launches the normal, authenticated
+  # registration path.  It updates existing hosts in place; it never creates
+  # external resources.  Do not race a user-driven demo operation.
+  if [ -d "${AAP_DEMO_DIR:-$HOME/.aap-demo}/operation.lock" ]; then
+    _log "watchdog: Fleet inventory refresh deferred; another demo operation is active"
+    return 1
+  fi
+  fleet_reconcile_existing_inventory
+}
+
+_recover_fleet_network() {
+  local stale=false
+  if _fleet_forward_is_stale; then
+    stale=true
+    _log "watchdog: stale Fleet host-network forward detected; refreshing affected node(s)"
+    # fleet_start_all preserves disks and only restarts a node whose forward
+    # fails the current-address check.  Mark the AAP address sync pending
+    # first: stack reconciliation may briefly be unavailable while CRC/AAP is
+    # recovering even though the QEMU forward itself was repaired.
+    : >"$FLEET_SYNC_PENDING_FILE"
+    if ! fleet_start_all; then
+      _log "watchdog: Fleet forward refresh failed"
+      return 1
+    fi
+  fi
+
+  # Retain a small local marker until AAP receives the replacement LAN address.
+  # This lets a brief API outage recover on the next watchdog pass without
+  # repeatedly restarting the Fleet VM.
+  if [ -f "$FLEET_SYNC_PENDING_FILE" ]; then
+    if _fleet_refresh_aap_inventory; then
+      rm -f "$FLEET_SYNC_PENDING_FILE"
+      _log "watchdog: Fleet inventory updated for the current host address"
+    else
+      _log "watchdog: Fleet forwarding is ready; inventory refresh will retry"
+      return 1
+    fi
+  elif [ "$stale" = true ]; then
+    # Kept for clarity if the pending file is removed by a concurrent cleanup.
+    _log "watchdog: Fleet forwarding refreshed"
+  fi
 }
 
 # --- recovery ---------------------------------------------------------------
@@ -105,14 +182,18 @@ cmd_check() {
   if _ssh_forward_up; then
     _log "watchdog: healthy"
     printf '%s\n' "healthy $(date -u +%s)" >"$STATE_FILE"
-    return 0
-  fi
-  if _recover; then
+  elif _recover; then
     printf '%s\n' "recovered $(date -u +%s)" >"$STATE_FILE"
-    return 0
+  else
+    printf '%s\n' "failed $(date -u +%s)" >"$STATE_FILE"
+    return 1
   fi
-  printf '%s\n' "failed $(date -u +%s)" >"$STATE_FILE"
-  return 1
+
+  if ! _recover_fleet_network; then
+    printf '%s\n' "fleet-sync-pending $(date -u +%s)" >"$STATE_FILE"
+    return 1
+  fi
+  return 0
 }
 
 # --- timer install ----------------------------------------------------------

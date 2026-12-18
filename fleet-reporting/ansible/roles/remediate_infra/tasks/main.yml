@@ -1,0 +1,38 @@
+---
+- name: Require a named approval and rollback before remediation planning
+  ansible.builtin.assert:
+    that:
+      - remediate_infra_action in ['isolate_network', 'lock_demo_account', 'restore_pqc_policy', 'patch_review']
+      - remediate_infra_change_id | length > 0
+      - remediate_infra_approved_by | length > 0
+      - remediate_infra_rollback_reference | length > 0
+    fail_msg: >-
+      A named approver, change reference, and rollback reference are required.
+      This role is intentionally a no-change planning boundary.
+
+- name: Select the native platform adapter plan without contacting its API
+  ansible.builtin.set_fact:
+    remediate_infra_adapter: >-
+      {{ {
+        'libvirt': 'libvirt nwfilter or reviewed guest firewalld policy',
+        'microshift': 'Kubernetes NetworkPolicy through an approved API credential',
+        'openshift': 'OpenShift NetworkPolicy through an approved API credential',
+        'openshift-virt': 'OpenShift Virtualization API and scoped NetworkPolicy',
+        'vmware': 'vCenter API through a reviewed automation credential',
+        'aws': 'AWS EC2 security-group or isolation workflow through a reviewed role',
+        'gcp': 'GCP firewall or instance workflow through a reviewed service account',
+        'azure': 'Azure network-security workflow through a reviewed managed identity'
+      }.get(platform_type | default('baremetal'), 'host firewalld policy through a reviewed host credential') }}
+
+- name: Publish a no-change remediation plan for human review
+  ansible.builtin.set_stats:
+    data:
+      fleet_remediation_plan:
+        target: "{{ inventory_hostname }}"
+        platform_type: "{{ platform_type | default('unknown') }}"
+        requested_action: "{{ remediate_infra_action }}"
+        selected_adapter: "{{ remediate_infra_adapter }}"
+        change_id: "{{ remediate_infra_change_id }}"
+        approved_by: "{{ remediate_infra_approved_by }}"
+        rollback_reference: "{{ remediate_infra_rollback_reference }}"
+        mutation_performed: false

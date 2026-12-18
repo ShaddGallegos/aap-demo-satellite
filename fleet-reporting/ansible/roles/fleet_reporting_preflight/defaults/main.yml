@@ -1,0 +1,4 @@
+---
+fleet_reporting_preflight_minimum_free_gib: 20
+fleet_reporting_preflight_https_port: 443
+fleet_reporting_preflight_allow_existing_https_listener: false

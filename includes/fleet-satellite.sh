@@ -27,9 +27,13 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/ssh-trust.sh"
 SAT_HOST="${SATELLITE_LAB_HOST:-satellite.demo.lab}"
 SAT_IP="${SATELLITE_LAB_IP:-192.168.122.20}"
 SAT_AK_NAME="${SAT_FLEET_AK:-fleet-rhel9}"
-# The APD lab profile supplies the discovered content organization explicitly.
-SAT_ORG="${SAT_ORG:-Demo Org}"
-SAT_ORG_LABEL="${SAT_ORG_LABEL:-Demo_Org}"
+# Do not select a content organization while this helper is sourced.  A full
+# demo registers Fleet before its later wiring phase discovers the published
+# Satellite profile; assigning a default here would turn that later discovery
+# into an unintended explicit filter.  Callers that perform Satellite
+# registration receive the profile-selected values from the APD wiring path.
+SAT_ORG="${SAT_ORG:-}"
+SAT_ORG_LABEL="${SAT_ORG_LABEL:-}"
 
 _sat_ssh() {
   local state_dir="${AAP_DEMO_DIR:-$HOME/.aap-demo}/satellite"
@@ -48,8 +52,9 @@ _fleet_satellite_ensure_ak() {
   aap_demo_ssh_prepare_trust "$known_hosts" "$SAT_IP" 22 || return 1
   scp "${AAP_DEMO_SSH_TRUST_OPTS[@]}" -o BatchMode=yes \
     "${script_dir}/../satellite-lab/07-fleet-activation-key.sh" "root@${SAT_IP}:/root/" >/dev/null 2>&1 || return 1
-  output=$(printf '%s\t%s\t%s\t%s\n' "$SAT_ORG" "$SAT_AK_NAME" "${SAT_FLEET_CV:-RHEL9}" "${SAT_FLEET_LCE:-Library}" \
-    | _sat_ssh 'IFS="$(printf "\t")" read -r SAT_ORG SAT_FLEET_AK SAT_FLEET_CV SAT_FLEET_LCE
+  output=$(printf '%s\t%s\t%s\t%s\n' "${SAT_ORG:-__AAP_DEMO_DEFAULT_ORG__}" "$SAT_AK_NAME" "${SAT_FLEET_CV:-RHEL9}" "${SAT_FLEET_LCE:-Library}" \
+    | _sat_ssh 'IFS=$'"'"'\t'"'"' read -r SAT_ORG SAT_FLEET_AK SAT_FLEET_CV SAT_FLEET_LCE
+[ "$SAT_ORG" = __AAP_DEMO_DEFAULT_ORG__ ] && SAT_ORG=""
 export SAT_ORG SAT_FLEET_AK SAT_FLEET_CV SAT_FLEET_LCE
 bash /root/07-fleet-activation-key.sh') || return 1
   [ "$output" = "$SAT_AK_NAME" ] || {
@@ -79,6 +84,7 @@ _fleet_satellite_register_node() {
 set -euo pipefail
 # Registration parameters and the public CA arrive on stdin, not in argv.
 IFS=$'\t' read -r ak_name sat_host sat_ip org_label expected_major
+[ "$org_label" = __AAP_DEMO_DEFAULT_ORG_LABEL__ ] && org_label=""
 # Validate the host is a bare FQDN/IP before it is used in URLs and rpm names.
 case "$sat_host" in
   *[!a-zA-Z0-9.-]* | "" | .* | *..*)
@@ -178,7 +184,8 @@ subscription-manager config --list | awk -v expected="$sat_host" '
 REMOTE
   )
   {
-    printf '%s\t%s\t%s\t%s\t%s\n' "$ak_name" "$SAT_HOST" "$SAT_IP" "$SAT_ORG_LABEL" \
+    printf '%s\t%s\t%s\t%s\t%s\n' "$ak_name" "$SAT_HOST" "$SAT_IP" \
+      "${SAT_ORG_LABEL:-__AAP_DEMO_DEFAULT_ORG_LABEL__}" \
       "$expected_major"
     printf '%s\n' "$ca"
   } \

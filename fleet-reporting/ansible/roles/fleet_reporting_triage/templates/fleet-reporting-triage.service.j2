@@ -1,0 +1,21 @@
+[Unit]
+Description=Fleet Reporting advisory triage service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ fleet_reporting_node_service_user }}
+Group={{ fleet_reporting_node_service_user }}
+Environment=PYTHONPATH=/opt/fleet-reporting/common
+ExecStart=/usr/bin/python3 {{ fleet_reporting_triage_install_root }}/fleet_triage.py --snapshot {{ fleet_reporting_triage_snapshot_path }} --listen {{ fleet_reporting_triage_bind_address }} --port {{ fleet_reporting_triage_bind_port }} --max-events {{ fleet_reporting_triage_max_events }}{% if fleet_reporting_triage_llm_url %} --llm-url {{ fleet_reporting_triage_llm_url }} --llm-model {{ fleet_reporting_triage_llm_model }}{% if fleet_reporting_triage_llm_ca_file %} --llm-ca-file {{ fleet_reporting_triage_llm_ca_file }}{% endif %}{% endif %}{% if fleet_reporting_triage_allow_demo_reset | bool %} --allow-demo-reset{% endif %}
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/fleet-reporting
+
+[Install]
+WantedBy=multi-user.target

@@ -59,6 +59,22 @@ _fleet_ssh_hostfwd() {
   fi
 }
 
+# Fleet VMs retain their disks across host reboots, but QEMU's user-network
+# forwards are bound to the LAN address that existed when each VM started. A
+# DHCP or Wi-Fi address change leaves an otherwise healthy node unreachable
+# from AAP. Detect the stale bind before treating a running VM as reusable.
+_fleet_ssh_forward_is_current() {
+  local port="$1" lan_ip listeners
+  [[ "$port" =~ ^[0-9]+$ ]] || return 1
+  lan_ip=$(_fleet_host_lan_ip)
+  # A localhost-only setup has no externally reachable forward to refresh.
+  [ -n "$lan_ip" ] || return 0
+  command -v ss >/dev/null 2>&1 || return 0
+  listeners=$(ss -ltnH "sport = :${port}" 2>/dev/null) || return 1
+  awk -v endpoint="${lan_ip}:${port}" '$4 == endpoint { found=1 } END { exit(found ? 0 : 1) }' \
+    <<<"$listeners"
+}
+
 # -----------------------------------------------------------------------------
 # Migration from seed-nodes → fleet (one-time)
 # -----------------------------------------------------------------------------
@@ -562,8 +578,12 @@ fleet_node_start() {
     return 1
   }
   if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-    echo "  ✓ ${hostname} already running"
-    return 0
+    if _fleet_ssh_forward_is_current "$port"; then
+      echo "  ✓ ${hostname} already running"
+      return 0
+    fi
+    echo "  ↻ ${hostname} is running with a stale host-network forward; restarting it safely"
+    _fleet_stop_vm "$index"
   fi
   if ! _fleet_check_port_available "$port"; then
     _err "Port ${port} is already in use; cannot start ${hostname}"

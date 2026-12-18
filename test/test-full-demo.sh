@@ -52,8 +52,13 @@ fi
   aap_demo_vault_get() { return 1; }
   aap_demo_vault_set() { printf 'vault %s=%s\n' "$1" "$2" >>"$satellite_calls"; }
   _aap_demo_feature_consent_has() { [ "${AAP_DEMO_FEATURE_CONSENT:-}" = "$1" ]; }
-  aap_demo_addon_safety_gate() { printf 'consent %s\n' "$1" >>"$satellite_calls"; }
+  aap_demo_addon_safety_gate() {
+    printf 'consent %s\n' "$1" >>"$satellite_calls"
+    aap_demo_vault_set 'aap_demo.safety.feature_consents' satellite-manifest
+    AAP_DEMO_FEATURE_CONSENT=satellite-manifest
+  }
   _satellite_build_syntax_preflight() { :; }
+  _aap_demo_require_grafana_observability() { printf 'grafana foundation\n' >>"$satellite_calls"; }
   bash() {
     [ "$1" = "$SCRIPT_DIR/satellite-lab/build-and-configure.sh" ] || return 1
     printf 'build quiet=%s consent=%s\n' "${QUIET:-false}" "${AAP_DEMO_FEATURE_CONSENT:-}" >>"$satellite_calls"
@@ -63,10 +68,24 @@ fi
   grep -Fxq "consent $REPO_ROOT/addons/satellite-manifest/scenario.json" "$satellite_calls"
   grep -Fxq 'vault aap_demo.safety.feature_consents=satellite-manifest' "$satellite_calls"
   grep -Fxq 'build quiet=true consent=satellite-manifest' "$satellite_calls"
+  grep -Fxq 'grafana foundation' "$satellite_calls"
 )
 
 aap_demo_addon_safety_gate_batch() {
+  local contract feature
+  local -a features=()
   printf 'safety batch %s quiet=%s\n' "$*" "${QUIET:-false}" >>"$LOG_FILE"
+  for contract in "$@"; do
+    feature=$(jq -er '.name' "$contract") || return 1
+    features+=("$feature")
+  done
+  aap_demo_feature_consent_remember "${features[@]}" || return 1
+  for feature in "${features[@]}"; do
+    if ! _aap_demo_feature_consent_has "$feature"; then
+      AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:+${AAP_DEMO_FEATURE_CONSENT},}${feature}"
+    fi
+  done
+  export AAP_DEMO_FEATURE_CONSENT
 }
 
 cmd_create() {
@@ -175,6 +194,14 @@ _full_demo_boot_recovery_install() {
   }
 }
 
+_aap_demo_enable_grafana_observability() {
+  if [ "${FAIL_GRAFANA:-false}" = true ]; then
+    _reports_capture_notification "Grafana observability needs attention" "fixture"
+    return 75
+  fi
+  cmd_enable grafana
+}
+
 cmd_dashboard() {
   printf 'dashboard\n' >>"$LOG_FILE"
   [ "${FAIL_DASHBOARD:-false}" != true ]
@@ -253,6 +280,13 @@ _full_demo_gitea_preflight() {
   [ "${FAIL_GITEA_PREFLIGHT:-false}" != true ]
 }
 
+full_demo_consent_preflight=$(sed -n '/^_full_demo_collect_feature_consents() {$/,/^}$/p' "$AAP_DEMO_SH")
+eval "$full_demo_consent_preflight"
+
+# Resource choices have their own focused tests. Keep this orchestration test
+# concerned with proving that the consent preflight runs before quiet phases.
+_full_demo_collect_install_preferences() { :; }
+
 full_demo_function=$(sed -n '/^cmd_full_demo()/,/^}$/p' "$AAP_DEMO_SH")
 # cmd_full_demo references FULL_DEMO_SATELLITE (set by aap-demo.sh arg parsing);
 # default it here so the extracted function runs under `set -u`.
@@ -263,7 +297,19 @@ FULL_DEMO_LIGHTWELL="${FULL_DEMO_LIGHTWELL:-false}"
 AAP_DEMO_AUTO_SCALE_APD_CPU=true
 AAP_DEMO_SECRET_PROMPT_DEVICE="${AAP_DEMO_SECRET_PROMPT_DEVICE:-}"
 AAP_DEMO_SECRET_PROMPT_OUTPUT="${AAP_DEMO_SECRET_PROMPT_OUTPUT:-/dev/null}"
+# Each test case represents a new CLI process.  Rename the extracted body and
+# reset the one-process Vault restore cache before every simulated invocation.
+full_demo_function="${full_demo_function/cmd_full_demo()/_test_cmd_full_demo()}"
 eval "$full_demo_function"
+cmd_full_demo() {
+  local rc
+  _AAP_DEMO_FEATURE_CONSENT_RESTORED=false
+  _test_cmd_full_demo || rc=$?
+  # Do not let an in-process fixture retain a consent that a fresh CLI process
+  # would receive only from its environment or encrypted Vault.
+  AAP_DEMO_FEATURE_CONSENT=''
+  return "${rc:-0}"
+}
 managed_guard=$(sed -n '/^if aap_demo_service_managed; then$/,/^fi$/p' "$AAP_DEMO_SH")
 _err() { printf 'ERROR: %s\n' "$*" >&2; }
 (
@@ -285,6 +331,7 @@ cmd_full_demo >/dev/null
 cat >"$LOG_FILE.expected" <<'EOF'
 fleet auth status
 galaxy credentials
+enable grafana provider=unset
 create quiet=true addons=mcp-server,setup-pah,product-demos,ollama,eda,ao,fleet
 deploy skip_ao=true
 enable setup-pah provider=unset
@@ -318,10 +365,11 @@ rm -f "$LOG_FILE.expected"
 : >"$LOG_FILE"
 FULL_DEMO_SATELLITE=true SATELLITE_VM_EXISTS=false cmd_full_demo >/dev/null
 cat >"$LOG_FILE.expected" <<'EOF'
-fleet auth status
-galaxy credentials
 safety batch /home/sgallego/GIT/aap-demo-satellite/addons/satellite-manifest/scenario.json quiet=false
 vault set aap_demo.safety.feature_consents=satellite-manifest
+fleet auth status
+galaxy credentials
+enable grafana provider=unset
 create quiet=true addons=mcp-server,setup-pah,product-demos,ollama,eda,ao,fleet
 deploy skip_ao=true
 enable setup-pah provider=unset
@@ -351,6 +399,30 @@ if ! cmp -s "$LOG_FILE" "$LOG_FILE.expected"; then
   exit 1
 fi
 rm -f "$LOG_FILE.expected"
+
+# Satellite-only resume reuses completed resources but must restore retained
+# Fleet nodes before Satellite-aware wiring attempts their registration.
+: >"$LOG_FILE"
+mkdir -p "$AAP_DEMO_DIR/satellite"
+printf 'manifest fixture' >"$AAP_DEMO_DIR/satellite/manifest.zip"
+infra_get_state() { printf 'running'; }
+fleet_count() { printf '3'; }
+workflow_find_resumable_failure() { printf '%s\n' "$AAP_DEMO_DIR/workflow-journals/full-demo.fixture"; }
+FULL_DEMO_SATELLITE=true cmd_full_demo >"$LOG_FILE.output"
+awk '
+  /^satellite build-and-configure/ { satellite = NR }
+  /^fleet start$/ { start = NR }
+  /^fleet register$/ { register = NR }
+  /^wire$/ { wire = NR }
+  END { exit !(satellite && start && register && wire && satellite < start && start < register && register < wire) }
+' "$LOG_FILE" || {
+  echo "FAIL: resumed Satellite workflow did not restore Fleet before wiring" >&2
+  exit 1
+}
+infra_get_state() { printf 'not_created'; }
+fleet_count() { printf '0'; }
+workflow_find_resumable_failure() { return 0; }
+FULL_DEMO_SATELLITE=false
 
 # Satellite profiles create/download their manifest before builder work. The
 # builder receives that exact private file, while a caller-provided manifest is
@@ -402,7 +474,9 @@ grep -Fq 'enable product-demo-satellite' "$LOG_FILE" || {
 
 # A terminal Satellite failure can reuse proven successful prerequisite phases
 # only when a matching journal and its prepared manifest still exist. The
-# resumed workflow must not replay the long cluster or AAP setup sequence.
+# resumed workflow must not replay the long cluster or AAP setup sequence. It
+# does deliberately restart and re-register retained Fleet nodes, because their
+# runtime state is not established by an earlier journal.
 (
   : >"$LOG_FILE"
   mkdir -p "$AAP_DEMO_DIR/satellite"
@@ -412,8 +486,8 @@ grep -Fq 'enable product-demo-satellite' "$LOG_FILE" || {
   FULL_DEMO_SATELLITE=true AAP_DEMO_FEATURE_CONSENT=satellite-manifest cmd_full_demo >/dev/null
   grep -Fxq 'satellite build-and-configure with prepared manifest' "$LOG_FILE"
   grep -Fxq wire "$LOG_FILE"
-  if grep -Eq '^(create|deploy|enable setup-pah|credentials keepalive|enable product-demos|enable ollama|enable eda|enable ao|enable fleet|fleet (add|start|register)|satellite manifest prepare)' "$LOG_FILE"; then
-    echo "FAIL: verified Satellite resume replayed a completed prerequisite" >&2
+  if grep -Eq '^(create|deploy|enable setup-pah|credentials keepalive|enable product-demos|enable ollama|enable eda|enable ao|enable fleet|fleet add|satellite manifest prepare)' "$LOG_FILE"; then
+    echo "FAIL: verified Satellite resume replayed a completed resource or prerequisite" >&2
     exit 1
   fi
 )
@@ -541,15 +615,23 @@ fleet auth status
 fleet auth configure
 fleet auth status
 galaxy credentials
+enable grafana provider=unset
 create quiet=true addons=mcp-server,setup-pah,product-demos,ollama,eda,ao,fleet
 EOF
-if ! head -5 "$LOG_FILE" | cmp -s - "$LOG_FILE.auth.expected"; then
+if ! head -6 "$LOG_FILE" | cmp -s - "$LOG_FILE.auth.expected"; then
   echo "FAIL: full demo did not configure missing Fleet credentials first"
-  diff -u "$LOG_FILE.auth.expected" <(head -5 "$LOG_FILE") || true
+  diff -u "$LOG_FILE.auth.expected" <(head -6 "$LOG_FILE") || true
   rm -f "$LOG_FILE.auth.expected" "$prompt_device"
   exit 1
 fi
 rm -f "$LOG_FILE.auth.expected" "$prompt_device"
+
+# Grafana is standard but must not turn an otherwise usable demo into a
+# blocker: the journal, local capture notice, and later phases stay available.
+: >"$LOG_FILE"
+FAIL_GRAFANA=true cmd_full_demo >/dev/null
+grep -Fxq 'notification Grafana observability needs attention' "$LOG_FILE"
+grep -Fxq 'deploy skip_ao=true' "$LOG_FILE"
 
 if QUIET=true "$AAP_DEMO_SH" status --full-demo >/tmp/aap-demo-full-demo-error 2>&1; then
   echo "FAIL: --full-demo was accepted outside create"
@@ -577,7 +659,10 @@ grep -Fq -- "--lightspeed is supported only by create (it enables --ansible)" /t
 rm -f /tmp/aap-demo-lightspeed-error
 
 unconfigured_home=$(mktemp -d)
+printf '%s' '{"auths":{"registry.redhat.io":{"auth":"test"}}}' >"$unconfigured_home/pull-secret.json"
 if HOME="$unconfigured_home" QUIET=true AAP_DEMO_DISABLE_LOCK=true \
+  AAP_DEMO_FEATURE_CONSENT=full-demo-local-create PULL_SECRET_PATH="$unconfigured_home/pull-secret.json" \
+  CRC_CPUS=8 CRC_MEMORY=32768 CRC_DISK=120 CRC_PV_SIZE=70 OLLAMA_STORAGE_SIZE=10Gi \
   "$AAP_DEMO_SH" create --full-demo >"$unconfigured_home/output" 2>&1; then
   echo "FAIL: full demo accepted missing Fleet credentials"
   rm -rf "$unconfigured_home"
@@ -653,8 +738,20 @@ create --ansible|create|true|false|false|false|false|false
 create --ansible --satellite|create|true|true|true|false|false|false
 --lightspeed|create|true|false|false|true|false|false
 create --lightwell|create|true|true|false|true|true|true
+create --lightwell --sno|create|true|true|false|true|true|true
 --lightwell|create|true|true|false|true|true|true
 EOF
+
+output=$(
+  bash -s -- create --lightwell --sno <<EOF
+$parser
+printf '%s|%s|%s' "\$COMMAND" "\$FULL_DEMO_LIGHTWELL" "\${CRC_PRESET:-}"
+EOF
+)
+[[ "$output" == 'create|true|openshift' ]] || {
+  echo "FAIL: create --lightwell --sno did not retain the SNO preset: $output" >&2
+  exit 1
+}
 
 : >"$LOG_FILE"
 FULL_DEMO_LIGHTSPEED=true AAP_DEMO_FEATURE_CONSENT='' cmd_full_demo >"$LOG_FILE.output"

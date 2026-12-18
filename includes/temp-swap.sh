@@ -166,19 +166,47 @@ aap_demo_temp_swap_disable() {
 
 # Interactive prompt used during aap-demo create on Linux + TTY.
 aap_demo_prompt_temp_swap() {
-  local host_swap_gb default_confirm swap_confirm default_swap_gb input_swap_gb
+  local host_swap_gb default_confirm swap_confirm default_swap_gb input_swap_gb saved_enabled saved_size rc
 
   if ! aap_demo_temp_swap_is_linux; then
     return 0
   fi
 
-  if [[ "${SKIP_TEMP_SWAP:-false}" == "true" ]] || [[ "${QUIET:-false}" == "true" ]]; then
+  if saved_enabled="$(aap_demo_install_setting_get temp_swap_enabled 2>/dev/null)"; then
+    :
+  else
+    rc=$?
+    [ "$rc" -eq 1 ] || return "$rc"
+    saved_enabled=""
+  fi
+  if saved_size="$(aap_demo_install_setting_get temp_swap_size_gb 2>/dev/null)"; then
+    :
+  else
+    rc=$?
+    [ "$rc" -eq 1 ] || return "$rc"
+    saved_size=""
+  fi
+  if [[ "$saved_size" =~ ^[1-9][0-9]*$ ]] && [ -z "${AAP_SWAP_SIZE_GB+x}" ]; then
+    AAP_SWAP_SIZE_GB="$saved_size"
+  fi
+  if [ -z "${AAP_ENABLE_TEMP_SWAP+x}" ] && [[ "$saved_enabled" =~ ^(true|false)$ ]]; then
+    AAP_ENABLE_TEMP_SWAP="$saved_enabled"
+  fi
+
+  if [[ "${SKIP_TEMP_SWAP:-false}" == "true" ]] || [[ "${AAP_ENABLE_TEMP_SWAP:-}" == "false" ]] || [[ "${QUIET:-false}" == "true" ]]; then
     return 0
   fi
 
   if aap_demo_temp_swap_is_active; then
     printf "  ${_GREEN}✓${_NC} Temp swap already active: ${AAP_SWAP_FILE}\n"
     return 0
+  fi
+
+  # A previously reviewed preference (or an explicit one-run enable) must not
+  # ask again during a later cluster phase.
+  if [[ "${AAP_ENABLE_TEMP_SWAP:-}" == "true" ]]; then
+    aap_demo_temp_swap_enable
+    return $?
   fi
 
   host_swap_gb="$(aap_demo_temp_swap_host_swap_gb)"
@@ -207,6 +235,8 @@ aap_demo_prompt_temp_swap() {
       ;;
     *)
       echo "  Skipping temp swap"
+      AAP_ENABLE_TEMP_SWAP=false
+      aap_demo_install_setting_set temp_swap_enabled false || return 1
       return 0
       ;;
   esac
@@ -220,6 +250,9 @@ aap_demo_prompt_temp_swap() {
   fi
 
   AAP_SWAP_SIZE_GB="${input_swap_gb}"
+  AAP_ENABLE_TEMP_SWAP=true
+  aap_demo_install_setting_set temp_swap_enabled true || return 1
+  aap_demo_install_setting_set temp_swap_size_gb "${AAP_SWAP_SIZE_GB}" || return 1
   if declare -F _save_config_key >/dev/null 2>&1; then
     _save_config_key "AAP_SWAP_SIZE_GB" "${AAP_SWAP_SIZE_GB}"
   fi

@@ -1,0 +1,14 @@
+---
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Restart Fleet Reporting service
+  ansible.builtin.service:
+    name: fleet-reporting
+    state: restarted
+
+- name: Restore Fleet Reporting SELinux context
+  ansible.builtin.command:
+    argv: [restorecon, -RFv, /var/lib/fleet-reporting]
+  changed_when: false

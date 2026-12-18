@@ -151,7 +151,7 @@ for example in \
   'aap-demo create' \
   'aap-demo create --satellite' \
   'aap-demo create --ansible --satellite --sno' \
-  'aap-demo create --lightwell --microshift' \
+  'aap-demo create --lightwell --sno' \
   'aap-demo --gitea' \
   'aap-demo deploy' \
   'aap-demo status' \
@@ -326,7 +326,8 @@ start_function=$(sed -n '/^cmd_start()/,/^}$/p' "$AAP_DEMO_SH")
 catalog_recovery_function=$(sed -n '/^_recover_aap_catalog_after_start()/,/^}$/p' "$AAP_DEMO_SH")
 if echo "$start_function" | grep -q '_recover_aap_catalog_after_start' \
   && echo "$catalog_recovery_function" | grep -q 'wait_for_catalog_ready' \
-  && echo "$catalog_recovery_function" | grep -q 'deployment/catalog-operator -n olm'; then
+  && echo "$catalog_recovery_function" | grep -q 'openshift-operator-lifecycle-manager' \
+  && echo "$catalog_recovery_function" | grep -q 'catalog_operator_namespace'; then
   _pass "start_waits_for_aap_catalog"
 else
   _fail "start_waits_for_aap_catalog - catalog recovery is not wired into start"

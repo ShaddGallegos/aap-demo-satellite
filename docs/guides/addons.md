@@ -161,6 +161,21 @@ aap-demo enable pqc-readiness
 See [Post-quantum cryptography readiness proof of concept](../pqc-readiness.md)
 before importing its playbooks into an owned AAP project.
 
+## Fleet Reporting reference pack
+
+The Fleet Reporting add-on validates a local, reviewable asset pack for a
+dedicated reporting node, Grafana dashboards, evidence reporting, bounded EDA
+triage, and a synthetic-event demonstration. It does not provision a node,
+connect telemetry, create an EDA activation, invoke a model, or change a host:
+
+```bash
+aap-demo enable fleet-reporting
+```
+
+See [Fleet reporting reference architecture](../fleet-reporting-architecture.md)
+before selecting a reporting inventory, certificate, endpoint, data-retention,
+network, and rollback boundary.
+
 `aap-demo disable product-demos` drops the addon from this computer's settings. The job templates stay
 in AAP until you delete them in the UI.
 
@@ -296,6 +311,28 @@ This shared-key policy is only for local disposable labs; see the
 [SSH details](../../satellite-lab/README.md#shared-lab-ssh-access).
 OpenSCAP still needs version-appropriate policy
 content; the local profile does not import the upstream RHEL7/RHEL8 tailoring files.
+`aap-demo wire` creates a separate **SATELLITE | SCAP Profile Selection Request**
+template whose survey is refreshed from Satellite's imported RHEL9/RHEL10
+profiles. It requires a profile choice, change/approval ID, baseline or
+tailoring reference, and explicit acknowledgement, then records a no-change
+request. It does not download content, create or assign a policy, configure a
+client, or scan a host; each of those remains separately reviewed work.
+The same local Satellite reconciliation adds non-deploying AAP request surveys
+for general-node images, bootc implementation contracts, and custom-catalog
+platform/trust patterns. The Bootc survey requires an approved immutable RHEL
+source-manifest selection plus separate approval references for its dedicated
+builder, destination registry/repository, signing/verification authority,
+retention, and rollback window. It captures only bounded non-secret choices and
+change evidence; absent images, external endpoints, credentials, keys, and trust
+decisions remain actionable prerequisites, not free-form survey inputs. AO holds
+the native approval boundary before each later Bootc implementation stage.
+The separate **SATELLITE | Bootc Read-Only Preflight** template and manual AO
+workflow then require signature/attestation, push-only-destination, Satellite
+capability, builder-connectivity-design, storage, and rollback evidence
+references. It validates only the bounded evidence and makes no external
+connection; a second AO approval is the boundary before separately reviewed
+build-design work. Insights readiness is automatic because there is no operator
+selection to record.
 See the [Satellite demo guide](../../addons/product-demo-satellite/README.md)
 for local versus external Satellite behavior.
 
@@ -344,7 +381,8 @@ does not treat host entitlement certificates as a Cloud Connector identity.
 
 ## Local Grafana observability
 
-The older command can run a retained local Grafana OSS VM outside CRC:
+Every `aap-demo create` profile reconciles the retained local Grafana OSS VM
+outside CRC. Use this command only to retry or reconcile it separately:
 
 ```bash
 aap-demo enable grafana
@@ -376,6 +414,8 @@ aap-demo-v1 enable portal
 Each of those extras will move to the new command on its own. Until a page says otherwise, the older command
 is the way to install them. Nothing you already run with the older command is being removed in this release candidate.
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-07T22:21:04Z` — Requested by: user — Change: add a Red Hat PQC proof of concept
@@ -388,3 +428,11 @@ is the way to install them. Nothing you already run with the older command is be
   to the ordered complete local learning and observability workflow.
 - `2026-12-08T16:38:49Z` — Requested by: user — Change: make Satellite updates idempotent and notify on upgrade or update failure — Synopsis: Clarified release-gated package maintenance, deferred-update behavior, checkpoint retention, and Local Capture Mailbox triage.
 - `2026-12-08T16:50:16Z` — Requested by: user — Change: resume from a failed Satellite phase without replaying verified completed work — Synopsis: Documented evidence-gated full-demo resume behavior and its conservative fallback.
+- `2026-12-09T16:00:17Z` — Requested by: user — Change: make Grafana a standard part of every
+  create scenario — Synopsis: Clarified automatic idempotent Grafana reconciliation and the
+  separate retry command.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
+- `2026-12-15T17:12:11Z` — Requested by: user — Change: make SCAP profile selection surveyed rather than unattended — Synopsis: Documented the refreshed, acknowledgement-gated no-change SCAP selection request.
+- `2026-12-15T17:22:20Z` — Requested by: user — Change: make blockers requiring approval or selection into surveys — Synopsis: Documented the bounded Satellite request surveys and the boundary for external prerequisites.
+- `2026-12-16T19:04:31Z` — Requested by: user — Change: make each RM-BOOTC-01 decision an approval survey — Synopsis: Documented the six required non-secret Bootc implementation-contract approvals and the native AO gate before later work.
+- `2026-12-16T20:13:40Z` — Requested by: user — Change: proceed with the next Bootc stage — Synopsis: Documented the manual read-only preflight workflow, its evidence survey, and its separate AO boundary.

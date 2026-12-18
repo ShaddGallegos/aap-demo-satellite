@@ -115,6 +115,9 @@ an explicit scoped approval artifact, a declared teardown policy, and narrow
 Vault-backed identities. It must refuse public management access, plaintext
 secrets, unbounded cost, or an unowned resource.
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-08T18:10:09Z` — Requested by: user — Change: add a button to select and deploy a blueprint — Synopsis: Documented the explicit dashboard deployment sequence, confirmation, prerequisite boundary, and failure handling.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.

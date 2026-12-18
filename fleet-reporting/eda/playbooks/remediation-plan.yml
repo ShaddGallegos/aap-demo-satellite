@@ -1,0 +1,8 @@
+---
+- name: Produce an approval-gated platform remediation plan
+  hosts: all
+  gather_facts: true
+  become: false
+  roles:
+    - role: detect_platform
+    - role: remediate_infra

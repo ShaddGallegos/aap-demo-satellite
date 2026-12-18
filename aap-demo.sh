@@ -56,6 +56,8 @@ source "${SCRIPT_DIR}/includes/aap-demo-paths.sh"
 source "${SCRIPT_DIR}/includes/config-load.sh"
 # shellcheck source=includes/host-prerequisites.sh
 source "${SCRIPT_DIR}/includes/host-prerequisites.sh"
+# shellcheck source=includes/dependency-resolver.sh
+source "${SCRIPT_DIR}/includes/dependency-resolver.sh"
 # shellcheck source=includes/addon-state.sh
 source "${SCRIPT_DIR}/includes/addon-state.sh"
 # shellcheck source=includes/preset.sh
@@ -90,14 +92,20 @@ source "${SCRIPT_DIR}/includes/help.sh"
 source "${SCRIPT_DIR}/includes/cmd-fleet.sh"
 # shellcheck source=includes/operation-lock.sh
 source "${SCRIPT_DIR}/includes/operation-lock.sh"
+# shellcheck source=includes/operation-state.sh
+source "${SCRIPT_DIR}/includes/operation-state.sh"
 # shellcheck source=includes/kubernetes-readiness.sh
 source "${SCRIPT_DIR}/includes/kubernetes-readiness.sh"
 # shellcheck source=includes/resource-preflight.sh
 source "${SCRIPT_DIR}/includes/resource-preflight.sh"
+# shellcheck source=includes/host-security.sh
+source "${SCRIPT_DIR}/includes/host-security.sh"
 # shellcheck source=includes/ao-llm.sh
 source "${SCRIPT_DIR}/includes/ao-llm.sh"
 # shellcheck source=includes/credential-vault.sh
 source "${SCRIPT_DIR}/includes/credential-vault.sh"
+# shellcheck source=includes/rhis-gitea.sh
+source "${SCRIPT_DIR}/includes/rhis-gitea.sh"
 # shellcheck source=includes/github-auth.sh
 source "${SCRIPT_DIR}/includes/github-auth.sh"
 # shellcheck source=includes/addon-restore.sh
@@ -185,6 +193,8 @@ OUTPUT_JSON=false
 REDACT=false
 SYSTEM_INFO_OUTPUT=""
 DASHBOARD_NO_OPEN=false
+DASHBOARD_PORT="${AAP_DEMO_DASHBOARD_PORT:-8765}"
+DASHBOARD_PORT_EXPLICIT=false
 MAINTENANCE_APPLY=false
 PATCH_LAB_APPLY=false
 MAINTENANCE_RECONFIGURE=false
@@ -199,6 +209,8 @@ FULL_DEMO_LIGHTWELL=false
 FULL_DEMO_GITEA=false
 FULL_DEMO_GRAFANA=false
 SHOW_SECRETS=false
+RHIS_SCENARIO=false
+ESD_CREATE=false
 
 for arg in "$@"; do
   if [ "$V2_MODE" = true ]; then
@@ -210,6 +222,12 @@ for arg in "$@"; do
   # top-level command, which can fall through into an unrelated lifecycle
   # action when invoked by addon wiring.
   if [ "$COMMAND" = fleet ] && [ "$arg" != --backend ] && [[ "$arg" != --backend=* ]]; then
+    EXTRA_ARGS+=("$arg")
+    continue
+  fi
+  # The dependency command owns its action and target arguments.  Several
+  # valid targets share top-level command names (for example, "dashboard").
+  if [ "$COMMAND" = dependencies ]; then
     EXTRA_ARGS+=("$arg")
     continue
   fi
@@ -234,6 +252,10 @@ for arg in "$@"; do
         ;;
       backend)
         FLEET_BACKEND="$arg"
+        ;;
+      dashboard-port)
+        DASHBOARD_PORT="$arg"
+        DASHBOARD_PORT_EXPLICIT=true
         ;;
     esac
     PENDING_FLAG=""
@@ -313,6 +335,12 @@ for arg in "$@"; do
     --show-secrets)
       SHOW_SECRETS=true
       ;;
+    --RHIS)
+      RHIS_SCENARIO=true
+      ;;
+    --esd | --rhis)
+      ESD_CREATE=true
+      ;;
     status)
       if [ "$COMMAND" = "cloud" ]; then
         EXTRA_ARGS+=("$arg")
@@ -350,6 +378,13 @@ for arg in "$@"; do
     --backend)
       PENDING_FLAG="backend"
       ;;
+    --port)
+      PENDING_FLAG="dashboard-port"
+      ;;
+    --port=*)
+      DASHBOARD_PORT="${arg#*=}"
+      DASHBOARD_PORT_EXPLICIT=true
+      ;;
     create)
       if [ "$COMMAND" = "support-bundle" ]; then
         EXTRA_ARGS+=("$arg")
@@ -357,7 +392,7 @@ for arg in "$@"; do
         COMMAND="$arg"
       fi
       ;;
-    deploy | deploy-all | repair | trust-ca | clean | maintenance | credentials | stop | restart | service | setup | storage | watch | update | config | redeploy | redeploy-all | redhat-status | rh-status | kubeconfig | idle | preflight | capabilities | diagnose | check-integrations | readiness | steward | reports | support-bundle | cloud | environment | patch-lab | must-gather | enable | disable | wire | system-info | dashboard | console | keycloak | gpu | v2 | version | help | --help | -h | --version | -V)
+    deploy | deploy-all | repair | trust-ca | clean | maintenance | credentials | stop | restart | service | setup | storage | watch | update | config | redeploy | redeploy-all | redhat-status | rh-status | kubeconfig | idle | preflight | capabilities | dependencies | diagnose | check-integrations | readiness | steward | reports | support-bundle | cloud | environment | patch-lab | must-gather | enable | disable | wire | system-info | dashboard | console | keycloak | gpu | scenario | rhis-sync | v2 | version | help | --help | -h | --version | -V)
       if [ "$COMMAND" = "cloud" ]; then
         EXTRA_ARGS+=("$arg")
       elif [ "$COMMAND" = "gpu" ]; then
@@ -375,14 +410,14 @@ for arg in "$@"; do
             if [ -z "$COMMAND" ]; then COMMAND="keycloak"; else EXTRA_ARGS+=("$arg"); fi
             ;;
           --help | -h)
-            if [ "$COMMAND" = "enable" ] || [ "$COMMAND" = "steward" ] || [ "$COMMAND" = "reports" ] || [ "$COMMAND" = "support-bundle" ] || [ "$COMMAND" = "cloud" ] || [ "$COMMAND" = "environment" ] || [ "$COMMAND" = "patch-lab" ]; then
+            if [ "$COMMAND" = "enable" ] || [ "$COMMAND" = "steward" ] || [ "$COMMAND" = "reports" ] || [ "$COMMAND" = "support-bundle" ] || [ "$COMMAND" = "cloud" ] || [ "$COMMAND" = "environment" ] || [ "$COMMAND" = "patch-lab" ] || [ "$COMMAND" = "scenario" ] || [ "$COMMAND" = "rhis-sync" ] || [ "$COMMAND" = "dependencies" ]; then
               EXTRA_ARGS+=("$arg")
             else
               COMMAND="help"
             fi
             ;;
           help)
-            if [ "$COMMAND" = "steward" ] || [ "$COMMAND" = "reports" ] || [ "$COMMAND" = "support-bundle" ] || [ "$COMMAND" = "cloud" ] || [ "$COMMAND" = "environment" ] || [ "$COMMAND" = "patch-lab" ]; then
+            if [ "$COMMAND" = "steward" ] || [ "$COMMAND" = "reports" ] || [ "$COMMAND" = "support-bundle" ] || [ "$COMMAND" = "cloud" ] || [ "$COMMAND" = "environment" ] || [ "$COMMAND" = "patch-lab" ] || [ "$COMMAND" = "scenario" ] || [ "$COMMAND" = "rhis-sync" ] || [ "$COMMAND" = "dependencies" ]; then
               EXTRA_ARGS+=("$arg")
             else
               COMMAND="help"
@@ -437,7 +472,7 @@ for arg in "$@"; do
       # Subcommand args for fleet command
       EXTRA_ARGS+=("$arg")
       ;;
-    fleet | mcp-server | portal | portal-operator | setup-pah | ao | ao-eap | ao-pr-testing | apme-eap | local-cache | eda | product-demos-base | product-demos | product-demo-linux | product-demo-windows | product-demo-network | product-demo-cloud | product-demo-openshift | product-demo-satellite | product-demo-infrastructure | product-demo-eda | rhel-leapp-upgrade | pqc-readiness | windows-operations-lab | windows-winpe-recovery | opa | ollama | keycloak | satellite-manifest | openshift-delivery | openshift-security | openshift-quay | openshift-acm | lightspeed | lightwell | gitea | gittea | grafana)
+    fleet | mcp-server | portal | portal-operator | setup-pah | ao | ao-eap | ao-pr-testing | apme-eap | local-cache | eda | product-demos-base | product-demos | product-demo-linux | product-demo-windows | product-demo-network | product-demo-cloud | product-demo-openshift | product-demo-satellite | product-demo-infrastructure | product-demo-eda | rhel-leapp-upgrade | pqc-readiness | fleet-reporting | windows-operations-lab | windows-winpe-recovery | opa | ollama | keycloak | satellite-manifest | openshift-delivery | openshift-security | openshift-quay | openshift-acm | lightspeed | lightwell | gitea | gittea | grafana)
       # Addon names for enable/disable commands
       EXTRA_ARGS+=("$arg")
       ;;
@@ -468,7 +503,7 @@ for arg in "$@"; do
       if [ "$COMMAND" = "must-gather" ] || [ "$COMMAND" = "clean" ] \
         || [ "$COMMAND" = "fleet" ] || [ "$COMMAND" = "maintenance" ] \
         || [ "$COMMAND" = "credentials" ] || [ "$COMMAND" = "keycloak" ] \
-        || [ "$COMMAND" = "storage" ] || [ "$COMMAND" = "steward" ] || [ "$COMMAND" = "reports" ] || [ "$COMMAND" = "support-bundle" ] || [ "$COMMAND" = "cloud" ] || [ "$COMMAND" = "environment" ] || [ "$COMMAND" = "patch-lab" ]; then
+        || [ "$COMMAND" = "storage" ] || [ "$COMMAND" = "steward" ] || [ "$COMMAND" = "reports" ] || [ "$COMMAND" = "support-bundle" ] || [ "$COMMAND" = "cloud" ] || [ "$COMMAND" = "environment" ] || [ "$COMMAND" = "patch-lab" ] || [ "$COMMAND" = "scenario" ] || [ "$COMMAND" = "rhis-sync" ] || [ "$COMMAND" = "dependencies" ]; then
         EXTRA_ARGS+=("$arg")
       elif [ -n "$COMMAND" ]; then
         echo "Unknown argument for '$COMMAND': $arg"
@@ -510,6 +545,30 @@ elif [ -z "$COMMAND" ] && { [ "$FULL_DEMO_GITEA" = true ] || [ "$FULL_DEMO_GRAFA
   if [ "$FULL_DEMO_GITEA" = true ]; then EXTRA_ARGS=(gitea); else EXTRA_ARGS=(grafana); fi
 fi
 
+# Lowercase --rhis is the installable local ESD profile. Keep uppercase --RHIS
+# as the existing simulated dashboard shortcut so scripts cannot accidentally
+# gain a live RHIS path. The ESD profile collects all known prerequisites before
+# its first workflow phase and never accepts remote RHIS target credentials.
+if [ "$ESD_CREATE" = true ]; then
+  if [ -n "$COMMAND" ] && [ "$COMMAND" != create ]; then
+    echo "ERROR: --esd/--rhis is supported only with 'aap-demo create'" >&2
+    exit 2
+  fi
+  COMMAND=create
+  FULL_DEMO=true
+  FULL_DEMO_SATELLITE=true
+  FULL_DEMO_GITEA=true
+fi
+
+if [ "$RHIS_SCENARIO" = true ]; then
+  if [ -n "$COMMAND" ] && [ "$COMMAND" != scenario ]; then
+    echo "ERROR: --RHIS is supported only with 'aap-demo scenario'" >&2
+    exit 2
+  fi
+  COMMAND=scenario
+  EXTRA_ARGS=(record --scenario esd --yes)
+fi
+
 # Check for unprocessed pending flag
 if [ -n "$PENDING_FLAG" ]; then
   echo "ERROR: --$PENDING_FLAG requires a value"
@@ -539,8 +598,13 @@ if [ -n "$SYSTEM_INFO_OUTPUT" ] && [ "$COMMAND" != system-info ] && [ "$COMMAND"
   exit 1
 fi
 if [ "$DASHBOARD_NO_OPEN" = true ] \
-  && ! { [ "$COMMAND" = dashboard ] || [ "$COMMAND" = console ] || { [ "$COMMAND" = create ] && [ "$FULL_DEMO" = true ]; }; }; then
+  && ! { [ "$COMMAND" = dashboard ] || [ "$COMMAND" = console ] || { [ "$COMMAND" = scenario ] && [ "$RHIS_SCENARIO" = true ]; } || { [ "$COMMAND" = create ] && [ "$FULL_DEMO" = true ]; }; }; then
   echo "ERROR: --no-open is supported only by dashboard and console" >&2
+  exit 1
+fi
+if [ "$DASHBOARD_PORT_EXPLICIT" = true ] \
+  && ! { [ "$COMMAND" = dashboard ] || { [ "$COMMAND" = scenario ] && [ "$RHIS_SCENARIO" = true ]; }; }; then
+  echo "ERROR: --port is supported only by dashboard and scenario --RHIS" >&2
   exit 1
 fi
 if [ "$FULL_DEMO" = true ] && [ "$COMMAND" != create ]; then
@@ -567,7 +631,7 @@ if [ "$FULL_DEMO_GITEA" = true ] && ! {
   exit 1
 fi
 if [ "$FULL_DEMO_GRAFANA" = true ] && ! { [ "$COMMAND" = enable ] && [ "${EXTRA_ARGS[0]:-}" = grafana ]; }; then
-  echo "ERROR: --grafana starts the standalone local Grafana VM" >&2
+  echo "ERROR: --grafana reconciles only the standalone local Grafana VM" >&2
   exit 1
 fi
 if [ "$MAINTENANCE_APPLY" = true ] && [ "$COMMAND" != maintenance ] && [ "$COMMAND" != gpu ]; then
@@ -1408,6 +1472,17 @@ as_json = sys.argv[2] == "true"
 try:
     catalog = json.loads((root / "config/addons-dashboard.json").read_text(encoding="utf-8"))
     configured = {item["id"]: item for item in catalog.get("addons", []) if isinstance(item, dict)}
+    registry = json.loads((root / "src/aap_demo/addons/capability-registry.json").read_text(encoding="utf-8"))
+    modes = registry["modes"]
+    if registry.get("schema_version") != 1 or not isinstance(modes, dict):
+        raise ValueError("unsupported capability registry schema")
+    capability_modes = {
+        identifier: mode
+        for mode, identifiers in modes.items()
+        if mode in {"v2-native", "v2-legacy", "legacy-only"} and isinstance(identifiers, list)
+        for identifier in identifiers
+        if isinstance(identifier, str)
+    }
 except (OSError, ValueError, TypeError) as error:
     raise SystemExit(f"ERROR: Cannot read the dashboard capability catalog: {error}")
 
@@ -1427,6 +1502,7 @@ for path in sorted((root / "addons").glob("*/scenario.json")):
         "id": identifier,
         "name": entry.get("name", identifier.replace("-", " ").title()),
         "category": entry.get("category", "Additional capability"),
+        "command_surface": capability_modes.get(identifier, "unavailable"),
         "maturity": maturity,
         "dashboard_action": identifier in configured,
         "summary": summary,
@@ -1437,7 +1513,7 @@ else:
     print("Project capabilities (read-only; dashboard controls are separately allow-listed):")
     for item in items:
         mode = "dashboard ready" if item["dashboard_action"] else "read-only"
-        print(f"  {item['id']:<28} {mode:<16} {item['maturity']:<12} {item['summary']}")
+        print(f"  {item['id']:<28} {mode:<16} {item['command_surface']:<13} {item['maturity']:<12} {item['summary']}")
 PY
 }
 
@@ -1477,6 +1553,12 @@ cmd_preflight() {
     else
       _preflight_fail "$tool is required for $INFRA_TYPE infrastructure"
     fi
+  fi
+  echo ""
+
+  echo "Host security:"
+  if ! aap_demo_host_security_preflight; then
+    _preflight_warn "Host security posture needs attention; component rules will not disable SELinux or firewalld."
   fi
   echo ""
 
@@ -1687,7 +1769,7 @@ cmd_kubeconfig() {
 # cmd_status moved to includes/cmd-status.sh
 
 cmd_status_json() {
-  local cluster_state
+  local cluster_state inventory operation
   cluster_state=$(infra_get_state 2>/dev/null || echo "not_created")
   if [ "$cluster_state" = running ]; then
     if ! setup_kubeconfig >/dev/null; then
@@ -1695,7 +1777,9 @@ cmd_status_json() {
       return 1
     fi
   fi
-  aap_demo_collect_system_inventory omit | jq .
+  inventory=$(aap_demo_collect_system_inventory omit) || return 1
+  operation=$(aap_demo_operation_state_json) || return 1
+  jq --argjson operation "$operation" '. + {operation: $operation}' <<<"$inventory"
 }
 
 # A deliberately conservative summary of local status. It never launches jobs,
@@ -2055,7 +2139,7 @@ cmd_start() {
 _recover_aap_catalog_after_start() {
   local catalog_namespace="${NAMESPACE:-aap-operator}"
   local catalog_name="redhat-operators"
-  local catalog_status
+  local catalog_status catalog_operator_namespace candidate
 
   if ! kubectl get catalogsource "$catalog_name" -n "$catalog_namespace" &>/dev/null; then
     return 0
@@ -2073,15 +2157,28 @@ _recover_aap_catalog_after_start() {
   source "${SCRIPT_DIR}/includes/olm-catalog-signature.sh"
 
   # A ready catalog pod with a non-ready CatalogSource indicates stale OLM
-  # connection state after a forced VM stop. Restart only the catalog operator.
+  # connection state after a forced VM stop. MicroShift's OLM controller is in
+  # "olm", while full OpenShift keeps it in
+  # "openshift-operator-lifecycle-manager". Detect the deployed controller so
+  # boot recovery works with either CRC preset.
   if catalog_pod_is_ready "$catalog_namespace" "$catalog_name"; then
+    for candidate in olm openshift-operator-lifecycle-manager; do
+      if kubectl get deployment catalog-operator -n "$candidate" &>/dev/null; then
+        catalog_operator_namespace="$candidate"
+        break
+      fi
+    done
+    if [ -z "$catalog_operator_namespace" ]; then
+      echo "ERROR: Could not find the OLM catalog operator deployment." >&2
+      return 1
+    fi
     echo "  Restarting OLM catalog operator to refresh the catalog connection..."
-    kubectl rollout restart deployment/catalog-operator -n olm >/dev/null \
+    kubectl rollout restart deployment/catalog-operator -n "$catalog_operator_namespace" >/dev/null \
       || {
         echo "ERROR: Failed to restart the OLM catalog operator." >&2
         return 1
       }
-    aap_demo_wait_deployment olm catalog-operator 5m >/dev/null || return 1
+    aap_demo_wait_deployment "$catalog_operator_namespace" catalog-operator 5m >/dev/null || return 1
   fi
 
   if ! AAP_CATALOG_TIMEOUT="${AAP_START_CATALOG_TIMEOUT:-600}" \
@@ -2108,12 +2205,24 @@ _aap_demo_wait_crc_ssh() {
 }
 
 _start_crc_cluster() {
+  local crc_start_rc=0
   # crc start on an already-running VM restarts the CRC daemon, which can drop
   # the vsock SSH forward (port 2222) and leave the VM unreachable. When the VM
   # is already running and SSH answers, reuse it instead of restarting.
   if [ "$(crc status 2>/dev/null | awk -F': *' '/^CRC VM:/ {print $2}')" = "Running" ] \
     && _aap_demo_wait_crc_ssh; then
     echo "✓ CRC VM is already running and reachable; skipping crc start"
+  elif [ "${AAP_DEMO_SERVICE_INTERNAL:-}" = 1 ]; then
+    # CRC prints administrator credentials as part of a successful startup
+    # banner. The boot-recovery runner writes stdout/stderr to the persistent
+    # system journal, so do not copy that banner (or an error that might include
+    # it) into a privileged log. The normal interactive path remains verbose.
+    crc start >/dev/null 2>&1 || crc_start_rc=$?
+    if [ "$crc_start_rc" -ne 0 ]; then
+      _err "CRC start failed during managed boot recovery; run 'aap-demo status' after login, then retry 'aap-demo service install'."
+      return "$crc_start_rc"
+    fi
+    echo "✓ CRC start requested by managed boot recovery"
   elif ! crc start; then
     _err "Failed to start the CRC cluster"
     return 1
@@ -2122,6 +2231,33 @@ _start_crc_cluster() {
   if [ -f /etc/resolver/testing ]; then
     sudo rm -f /etc/resolver/testing
   fi
+}
+
+_aap_demo_enable_grafana_observability() {
+  # Grafana is the retained, local observability foundation for every create
+  # profile. A rerun reconciles the existing VM rather than replacing it.
+  local attempt
+  for attempt in 1 2; do
+    if cmd_enable grafana; then
+      return 0
+    fi
+    if [ "$attempt" -lt 2 ]; then
+      echo "  Grafana did not start (attempt ${attempt}/2); retrying in 5s..." >&2
+      sleep 5
+    fi
+  done
+  _reports_capture_notification "Grafana observability needs attention" \
+    "The required retained local Grafana service could not start after automatic retries. The requested workflow continued so completed components remain available. Review local KVM/libvirt, storage, and the retained Grafana output, then retry: aap-demo enable grafana. No external telemetry source, credentials, or data routing was added automatically." \
+    >/dev/null || echo "WARNING: Could not route the Grafana observability notice to the Local Capture Mailbox" >&2
+  return 75
+}
+
+_aap_demo_require_grafana_observability() {
+  if _aap_demo_enable_grafana_observability; then
+    return 0
+  fi
+  echo "⚠ Grafana observability was deferred after automatic retries; see Project notifications and retry: aap-demo enable grafana" >&2
+  return 0
 }
 
 cmd_create() {
@@ -2140,6 +2276,41 @@ cmd_create() {
 
   install_ingress_ca_trust
   setup_kubeconfig
+  if [ "${AAP_DEMO_GRAFANA_WORKFLOW_MANAGED:-false}" != true ]; then
+    _aap_demo_require_grafana_observability
+  fi
+}
+
+# Every create profile records the invoking user's exact scope before the first
+# state-changing phase. The consent is durable, non-secret metadata in the
+# encrypted Vault; it is not a global bypass. CRC-backed profiles also verify
+# that their existing Vault-backed pull secret is ready before CRC starts.
+_aap_demo_create_scenario_intake() {
+  local feature notice pull_secret
+  if [ "${ESD_CREATE:-false}" = true ]; then
+    feature=esd-local-create
+    notice="Creates the local ESD foundation (AAP, local Gitea, Satellite, and supporting demo services). Known approvals and Vault-backed prerequisites are collected before workflow phases. No remote RHIS target or target credential is used."
+  elif [ "${SATELLITE_ONLY:-false}" = true ]; then
+    feature=satellite-local-create
+    notice="Creates or reuses the managed local Satellite lab. Its required manifest consent and prerequisites are collected before the builder starts."
+  elif [ "${FULL_DEMO:-false}" = true ]; then
+    feature=full-demo-local-create
+    notice="Creates the selected local AAP demo profile. Known approvals and Vault-backed prerequisites are collected before workflow phases."
+  else
+    feature=local-create
+    notice="Creates the local OpenShift foundation. The required pull secret must already be available from the encrypted Vault or an explicit local import path."
+  fi
+  aap_demo_feature_gate "$feature" guarded "$notice" || return 1
+  [ "${SATELLITE_ONLY:-false}" = true ] && return 0
+  pull_secret=$(aap_demo_pull_secret_get 2>/dev/null || true)
+  if [ -z "$pull_secret" ] && aap_demo_vault_get 'aap_demo.redhat.offline_token' >/dev/null 2>&1; then
+    pull_secret=$(aap_demo_pull_secret_fetch_redhat) || return 1
+  fi
+  if [ -z "$pull_secret" ]; then
+    _err "A local create profile requires an OpenShift pull secret before it starts. Import it into the encrypted Vault, then rerun."
+    return 1
+  fi
+  unset pull_secret
 }
 
 _full_demo_prepare_satellite_manifest() {
@@ -2192,29 +2363,22 @@ _full_demo_satellite_build() {
 # quiet. The Satellite builder owns its workflow journal and safely maintains an
 # existing managed VM on rerun.
 cmd_satellite_only() {
-  local vaulted_feature_consents=""
   local manifest_contract="${SCRIPT_DIR}/addons/satellite-manifest/scenario.json"
 
   echo ""
   printf "\033[1maap-demo create --satellite\033[0m - Building and configuring the local Red Hat Satellite lab...\n"
   echo "  This profile does not create or change CRC, AAP, Fleet, Product Demos, or Lightwell."
+  echo "  It also reconciles the retained local Grafana observability service."
   echo ""
 
-  vaulted_feature_consents=$(aap_demo_vault_get 'aap_demo.safety.feature_consents' 2>/dev/null || true)
-  if [ -n "$vaulted_feature_consents" ]; then
-    AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:+${AAP_DEMO_FEATURE_CONSENT},}${vaulted_feature_consents}"
-  fi
+  aap_demo_feature_consent_restore || return 1
 
   if ! _aap_demo_feature_consent_has satellite-manifest; then
     aap_demo_addon_safety_gate "$manifest_contract" || return 1
-    vaulted_feature_consents="${vaulted_feature_consents:+${vaulted_feature_consents},}satellite-manifest"
-    AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:+${AAP_DEMO_FEATURE_CONSENT},}satellite-manifest"
-    aap_demo_vault_set 'aap_demo.safety.feature_consents' "$vaulted_feature_consents" || {
-      echo "ERROR: Could not retain the reviewed Satellite manifest acknowledgement in the encrypted Vault." >&2
-      return 1
-    }
   fi
   export AAP_DEMO_FEATURE_CONSENT
+
+  _aap_demo_require_grafana_observability
 
   # The builder creates/downloads the manifest when needed, provisions the VM,
   # and configures Satellite. QUIET applies only to its nested manifest action;
@@ -2253,8 +2417,10 @@ _aap_demo_crc_vm_stopped() {
 
 # CRC can report a graceful-stop failure while its libvirt guest remains on.
 # A CPU resize is not valid until that guest is down. Bound the graceful path,
-# then use the driver-supported forced power-off only for this recovery and
-# verify the result before changing any CRC configuration.
+# then use the CRC-supported non-interactive forced stop only for this
+# already-approved recovery and verify the result before changing any CRC
+# configuration.  `crc stop` can otherwise ask a late confirmation question
+# after the full installer has entered quiet mode.
 _aap_demo_stop_crc_for_resize() {
   local timeout_seconds="${AAP_DEMO_CRC_STOP_TIMEOUT:-180}" rc attempt
   if ! [[ "$timeout_seconds" =~ ^[1-9][0-9]*$ ]] \
@@ -2267,7 +2433,7 @@ _aap_demo_stop_crc_for_resize() {
     return 1
   }
 
-  timeout "${timeout_seconds}s" crc stop
+  timeout "${timeout_seconds}s" crc stop --force
   rc=$?
   if _aap_demo_crc_vm_stopped; then
     return 0
@@ -2423,11 +2589,13 @@ _full_demo_install_satellite_demo() {
   local attempt rc
   case "$attempts" in '' | *[!0-9]* | 0 | [1-9][0-9][0-9]*)
     _err "AAP_DEMO_SATELLITE_DEMO_RETRY_ATTEMPTS must be a whole number from 1 to 99."
-    return 1 ;;
+    return 1
+    ;;
   esac
   case "$delay" in '' | *[!0-9]*)
     _err "AAP_DEMO_SATELLITE_DEMO_RETRY_SECONDS must be a whole number of seconds."
-    return 1 ;;
+    return 1
+    ;;
   esac
 
   FULL_DEMO_SATELLITE_DEMO_DEFERRED=false
@@ -2544,11 +2712,13 @@ _full_demo_lightwell_enable() {
   local attempt rc
   case "$attempts" in '' | *[!0-9]* | 0 | [1-9][0-9][0-9]*)
     _err "AAP_DEMO_LIGHTWELL_RETRY_ATTEMPTS must be a whole number from 1 to 99."
-    return 1 ;;
+    return 1
+    ;;
   esac
   case "$delay" in '' | *[!0-9]*)
     _err "AAP_DEMO_LIGHTWELL_RETRY_SECONDS must be a whole number of seconds."
-    return 1 ;;
+    return 1
+    ;;
   esac
 
   FULL_DEMO_LIGHTWELL_DEFERRED=false
@@ -2649,16 +2819,122 @@ _full_demo_verify_existing_pah_storage() {
   fi
 }
 
+_full_demo_collect_feature_consents() {
+  local -a contracts=()
+
+  # Do this before any workflow phase or credential child command can switch to
+  # quiet mode. The gate restores only prior exact approvals from the Vault and
+  # asks once for any newly selected preview/guarded features.
+  aap_demo_feature_consent_restore || return 1
+  if [ "${FULL_DEMO_LIGHTSPEED:-false}" = true ] \
+    && ! _aap_demo_feature_consent_has lightspeed; then
+    contracts+=("${SCRIPT_DIR}/addons/lightspeed/scenario.json")
+  fi
+  if [ "${FULL_DEMO_SATELLITE:-false}" = true ] \
+    && ! _aap_demo_feature_consent_has satellite-manifest; then
+    contracts+=("${SCRIPT_DIR}/addons/satellite-manifest/scenario.json")
+  fi
+  [ "${#contracts[@]}" -eq 0 ] || aap_demo_addon_safety_gate_batch "${contracts[@]}" || return 1
+  export AAP_DEMO_FEATURE_CONSENT
+}
+
+_full_demo_collect_install_preferences() {
+  local cluster_state="$1" saved_cpus saved_memory default_cpus default_memory_mb
+  local input_cpus input_memory_gb saved_ollama input_ollama preference_rc
+
+  # A retained or running cluster cannot be resized safely by this workflow.
+  # For a new cluster, collect every remaining resource decision before any
+  # deployment phase switches the workflow to QUIET=true.
+  if [ "$cluster_state" != running ]; then
+    if saved_cpus="$(aap_demo_install_setting_get crc_cpus 2>/dev/null)"; then
+      :
+    else
+      preference_rc=$?
+      [ "$preference_rc" -eq 1 ] || return "$preference_rc"
+      saved_cpus="$(aap_demo_config_value CRC_CPUS)"
+    fi
+    if saved_memory="$(aap_demo_install_setting_get crc_memory_mb 2>/dev/null)"; then
+      :
+    else
+      preference_rc=$?
+      [ "$preference_rc" -eq 1 ] || return "$preference_rc"
+      saved_memory="$(aap_demo_config_value CRC_MEMORY)"
+    fi
+    [[ "$saved_cpus" =~ ^[1-9][0-9]*$ ]] || saved_cpus=""
+    [[ "$saved_memory" =~ ^[1-9][0-9]*$ ]] || saved_memory=""
+    if [ -z "${CRC_CPUS:-}" ] && [ -n "$saved_cpus" ]; then
+      CRC_CPUS="$saved_cpus"
+    fi
+    if [ -z "${CRC_MEMORY:-}" ] && [ -n "$saved_memory" ]; then
+      CRC_MEMORY="$saved_memory"
+    fi
+    default_cpus="${CRC_CPUS:-${saved_cpus:-8}}"
+    default_memory_mb="${CRC_MEMORY:-${saved_memory:-32768}}"
+    aap_demo_resolve_crc_storage || return 1
+
+    if ! { [[ "${CRC_CPUS:-}" =~ ^[1-9][0-9]*$ ]] \
+      && [[ "${CRC_MEMORY:-}" =~ ^[1-9][0-9]*$ ]] \
+      && [[ "${CRC_DISK:-}" =~ ^[1-9][0-9]*$ ]] \
+      && [[ "${CRC_PV_SIZE:-}" =~ ^[1-9][0-9]*$ ]]; }; then
+      if [ "${QUIET:-false}" = true ] || ! aap_demo_resource_prompt_enabled; then
+        echo "ERROR: New full-demo installation needs resource choices. Run once in a terminal or set CRC_CPUS, CRC_MEMORY, CRC_DISK, and CRC_PV_SIZE." >&2
+        return 1
+      fi
+      echo ""
+      echo "One-time install preferences (saved in the encrypted Ansible Vault):"
+      printf '  CPUs [%s]: ' "$default_cpus"
+      IFS= read -r input_cpus <"${AAP_DEMO_SECRET_PROMPT_DEVICE:-/dev/tty}" || return 1
+      input_cpus="${input_cpus:-$default_cpus}"
+      printf '  Memory in GB [%s]: ' "$((default_memory_mb / 1024))"
+      IFS= read -r input_memory_gb <"${AAP_DEMO_SECRET_PROMPT_DEVICE:-/dev/tty}" || return 1
+      input_memory_gb="${input_memory_gb:-$((default_memory_mb / 1024))}"
+      if ! [[ "$input_cpus" =~ ^[1-9][0-9]*$ ]] || ! [[ "$input_memory_gb" =~ ^[1-9][0-9]*$ ]]; then
+        echo "ERROR: CPUs and memory must be positive whole numbers." >&2
+        return 1
+      fi
+      CRC_CPUS="$input_cpus"
+      CRC_MEMORY=$((input_memory_gb * 1024))
+      aap_demo_prompt_crc_storage || return 1
+    fi
+    aap_demo_validate_crc_storage "$CRC_DISK" "$CRC_PV_SIZE" || return 1
+    aap_demo_save_crc_resources || return 1
+
+    if [ "$(uname -s)" = Linux ]; then
+      # shellcheck source=includes/temp-swap.sh
+      source "${SCRIPT_DIR}/includes/temp-swap.sh"
+      aap_demo_prompt_temp_swap || return 1
+    fi
+  fi
+
+  # Ollama normally runs later in the quiet workflow. Choose its PVC size now
+  # and let the add-on validate the Kubernetes quantity again before applying.
+  if saved_ollama="$(aap_demo_install_setting_get ollama_storage_size 2>/dev/null)"; then
+    :
+  else
+    preference_rc=$?
+    [ "$preference_rc" -eq 1 ] || return "$preference_rc"
+    saved_ollama=""
+  fi
+  if [ -z "${OLLAMA_STORAGE_SIZE:-}" ] && [ -z "$saved_ollama" ]; then
+    if [ "${QUIET:-false}" = true ] || ! aap_demo_resource_prompt_enabled; then
+      echo "ERROR: Full-demo needs OLLAMA_STORAGE_SIZE for the local model PVC. Run once in a terminal or set OLLAMA_STORAGE_SIZE." >&2
+      return 1
+    fi
+    printf '  Ollama PVC size [10Gi]: '
+    IFS= read -r input_ollama <"${AAP_DEMO_SECRET_PROMPT_DEVICE:-/dev/tty}" || return 1
+    OLLAMA_STORAGE_SIZE="${input_ollama:-10Gi}"
+    aap_demo_install_setting_set ollama_storage_size "$OLLAMA_STORAGE_SIZE" || return 1
+  elif [ -z "${OLLAMA_STORAGE_SIZE:-}" ]; then
+    OLLAMA_STORAGE_SIZE="$saved_ollama"
+  fi
+  export CRC_CPUS CRC_MEMORY CRC_DISK CRC_PV_SIZE OLLAMA_STORAGE_SIZE
+}
+
 cmd_full_demo() {
   local caller_quiet="${QUIET:-false}" profile='aap-demo create --ansible'
   local ADDONS="mcp-server,setup-pah,product-demos,ollama,eda,ao,fleet"
-  # Consent is safe metadata, not a credential. It is retained in the shared
-  # encrypted Vault only after an interactive acknowledgement, then used solely
-  # as the exact feature scope for child workflow commands.
-  local AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:-}"
-  local cluster_state vaulted_feature_consents=""
+  local cluster_state
   local resume_from_satellite=false resume_journal="" resume_manifest=""
-  local -a consent_features=() consent_contracts=()
   if [ "${FULL_DEMO_GITEA:-false}" = true ]; then
     _full_demo_gitea_preflight || return 1
     ADDONS+=",gitea"
@@ -2670,6 +2946,9 @@ cmd_full_demo() {
     profile='aap-demo create --satellite'
   elif [ "${FULL_DEMO_LIGHTSPEED:-false}" = true ]; then
     profile='aap-demo create --lightspeed'
+  fi
+  if [ "${ESD_CREATE:-false}" = true ]; then
+    profile='aap-demo create --esd'
   fi
 
   # The full demo (AAP + AO + Ollama + Fleet + product demos) does not fit in
@@ -2690,8 +2969,9 @@ cmd_full_demo() {
   echo ""
   echo "Workflow:"
   echo "  1. Configure Red Hat Portal, CDN, Automation Hub, and registry credentials"
+  echo "  1a. Reconcile the retained local Grafana observability service"
   if [ "$FULL_DEMO_GITEA" = true ]; then
-    echo "  1a. Start the retained local Gitea service"
+    echo "  1b. Start the retained local Gitea service"
   fi
   echo "  2. Create OpenShift Local cluster"
   echo "  3. Deploy AAP 2.7"
@@ -2711,6 +2991,9 @@ cmd_full_demo() {
   echo "  8. Reapply all integrations"
   echo "  9. Install boot recovery (restores CRC settings/state on reboot) and launch dashboard"
   echo ""
+
+  _full_demo_collect_feature_consents || return 1
+  _full_demo_collect_install_preferences "$cluster_state" || return 1
 
   if ! cmd_fleet auth status; then
     echo ""
@@ -2834,55 +3117,22 @@ cmd_full_demo() {
   fi
   echo "✓ Automation Hub authentication: valid"
 
-  # Guarded and preview features must be reviewed while the caller can still
-  # respond: the workflow below deliberately enables QUIET=true. Read retained
-  # exact-scope decisions from the encrypted Vault, then collect and retain an
-  # interactive acknowledgement only for the requested feature. A supplied
-  # environment value remains a one-run CI override and is never saved.
-  vaulted_feature_consents=$(aap_demo_vault_get 'aap_demo.safety.feature_consents' 2>/dev/null || true)
-  if [ -n "$vaulted_feature_consents" ]; then
-    AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:+${AAP_DEMO_FEATURE_CONSENT},}${vaulted_feature_consents}"
-  fi
-  if [ "${FULL_DEMO_LIGHTSPEED:-false}" = true ] \
-    && ! _aap_demo_feature_consent_has lightspeed; then
-    consent_features+=(lightspeed)
-    consent_contracts+=("${SCRIPT_DIR}/addons/lightspeed/scenario.json")
-  fi
-  if [ "${FULL_DEMO_SATELLITE:-false}" = true ] \
-    && ! _aap_demo_feature_consent_has satellite-manifest; then
-    consent_features+=(satellite-manifest)
-    consent_contracts+=("${SCRIPT_DIR}/addons/satellite-manifest/scenario.json")
-  fi
-  if [ "${#consent_features[@]}" -gt 0 ]; then
-    aap_demo_addon_safety_gate_batch "${consent_contracts[@]}" || return 1
-    local consent_feature
-    for consent_feature in "${consent_features[@]}"; do
-      vaulted_feature_consents="${vaulted_feature_consents:+${vaulted_feature_consents},}${consent_feature}"
-      AAP_DEMO_FEATURE_CONSENT="${AAP_DEMO_FEATURE_CONSENT:+${AAP_DEMO_FEATURE_CONSENT},}${consent_feature}"
-    done
-    aap_demo_vault_set 'aap_demo.safety.feature_consents' "$vaulted_feature_consents" || {
-      echo "ERROR: Could not retain the reviewed full-demo safety acknowledgements in the encrypted Vault." >&2
-      return 1
-    }
-  fi
-  export AAP_DEMO_FEATURE_CONSENT
-
   # Determine non-mutating branches before recording the workflow plan.  The
   # plan is intentionally phase names only: it gives the dashboard an honest
   # denominator without retaining command arguments or secrets.
   local fleet_nodes missing_nodes
   fleet_nodes=$(fleet_count 2>/dev/null || echo 0)
-  local -a workflow_plan=(deploy setup-pah credential-keepalive product-demos ollama eda orchestrator)
+  local -a workflow_plan=(grafana deploy setup-pah credential-keepalive product-demos ollama eda orchestrator)
   if [ "${FULL_DEMO_GITEA:-false}" = true ]; then
-    workflow_plan=(gitea "${workflow_plan[@]}")
+    workflow_plan=(grafana gitea "${workflow_plan[@]:1}")
   fi
   case "$cluster_state" in
     running) ;;
     *)
       if aap_demo_service_managed; then
-        workflow_plan=(cluster-start "${workflow_plan[@]}")
+        workflow_plan=(grafana cluster-start "${workflow_plan[@]:1}")
       else
-        workflow_plan=(cluster-create "${workflow_plan[@]}")
+        workflow_plan=(grafana cluster-create "${workflow_plan[@]:1}")
       fi
       ;;
   esac
@@ -2918,11 +3168,15 @@ cmd_full_demo() {
       "${profile}; cluster=${CRC_PRESET:-auto}" "${satellite_resume_prerequisites[@]}") || return 1
     if [ -n "$resume_journal" ] && [ -s "$resume_manifest" ]; then
       resume_from_satellite=true
-      workflow_plan=(satellite wiring)
+      # The prior journal proves Fleet was created and registered, but it does
+      # not prove its retained QEMU nodes are still running after a failed
+      # Satellite phase or host restart.  Reconcile their runtime state before
+      # the later Satellite-aware wiring step attempts registration.
+      workflow_plan=(grafana satellite fleet-start fleet-register wiring)
       [ "${FULL_DEMO_LIGHTWELL:-false}" = true ] && workflow_plan+=(lightwell)
       workflow_plan+=(satellite-demo system-info boot-recovery dashboard)
       echo "✓ Verified completed full-demo phases in ${resume_journal##*/}; cluster is running and the prepared Satellite manifest is present."
-      echo "  Resuming at Satellite without replaying completed AAP, demo, Fleet, or prerequisite phases."
+      echo "  Resuming at Satellite without recreating completed AAP, demo, or Fleet resources."
     fi
   fi
 
@@ -2935,6 +3189,10 @@ cmd_full_demo() {
   local QUIET=true
   export QUIET ADDONS
 
+  workflow_phase_defer_on_rc grafana 75 grafana-deferred \
+    "Grafana observability was deferred after automatic local VM retries. The remaining workflow continued; review Project notifications and local KVM/libvirt or storage, then retry aap-demo enable grafana." \
+    _aap_demo_enable_grafana_observability || return 1
+
   if [ "$resume_from_satellite" = false ]; then
     if [ "${FULL_DEMO_GITEA:-false}" = true ]; then
       workflow_phase gitea cmd_enable gitea || return 1
@@ -2942,81 +3200,82 @@ cmd_full_demo() {
     if [ "$cluster_state" = running ]; then
       echo "✓ OpenShift Local cluster is already running; reusing it"
     elif aap_demo_service_managed; then
-    echo "Resuming the existing managed demo without recreating CRC..."
-    workflow_phase cluster-start cmd_start || return 1
-  else
-    workflow_phase cluster-create cmd_create || return 1
-  fi
-  AAP_DEMO_SKIP_STANDARD_AO=true workflow_phase deploy cmd_deploy || return 1
-  workflow_phase setup-pah cmd_enable setup-pah || return 1
-  workflow_phase credential-keepalive cmd_credentials keepalive enable || return 1
-
-  # The base APD install is an AAP execution job. On a single-node lab, the
-  # optional AI services can consume enough requested CPU that its 250m job
-  # pod remains Pending. It only needs AAP and Private Automation Hub, so
-  # install it before those optional workloads.
-  case "$AAP_DEMO_AUTO_SCALE_APD_CPU" in true | false) ;; *)
-    _err "AAP_DEMO_AUTO_SCALE_APD_CPU must be true or false; set it in ${AAP_DEMO_CONFIG} or as a one-run environment override."
-    return 1 ;;
-  esac
-  if _full_demo_apd_capacity_preflight; then
-    PRODUCT_DEMOS_DOMAINS="${PRODUCT_DEMOS_DOMAINS:-linux windows network cloud}" \
-      workflow_phase product-demos cmd_enable product-demos || return 1
-  elif [ "${APD_EXECUTION_CAPACITY_INSUFFICIENT:-false}" = true ] \
-    && [ "$AAP_DEMO_AUTO_SCALE_APD_CPU" = true ] \
-    && _full_demo_auto_scale_apd_cpu \
-    && _full_demo_apd_capacity_preflight; then
-    PRODUCT_DEMOS_DOMAINS="${PRODUCT_DEMOS_DOMAINS:-linux windows network cloud}" \
-      workflow_phase product-demos cmd_enable product-demos || return 1
-  elif [ "${APD_EXECUTION_CAPACITY_INSUFFICIENT:-false}" = true ]; then
-    _full_demo_defer_product_demos_for_capacity || return 1
-  else
-    _err "Product Demos capacity preflight could not complete safely."
-    return 1
-  fi
-
-  workflow_phase ollama cmd_enable ollama || return 1
-  workflow_phase eda cmd_enable eda || return 1
-  AO_LLM_PROVIDER=ollama workflow_phase orchestrator cmd_enable ao || return 1
-  if [ "${FULL_DEMO_LIGHTSPEED:-false}" = true ]; then
-    workflow_phase lightspeed cmd_enable lightspeed || return 1
-  fi
-
-  # enable fleet creates the managed nodes itself (upstream). Point it at the
-  # downloadable rhel9 image and the target count so quiet mode does not
-  # prompt. When the fleet already has the nodes, it is already enabled too —
-  # re-enabling would create duplicate nodes, so skip straight to start.
-  if [ "$fleet_nodes" -lt 3 ]; then
-    FLEET_IMAGE=rhel9 FLEET_NODE_COUNT=3 workflow_phase fleet-enable cmd_enable fleet || return 1
-    fleet_nodes=$(fleet_count 2>/dev/null || echo 0)
-    if [ "$fleet_nodes" -lt 3 ]; then
-      missing_nodes=$((3 - fleet_nodes))
-      workflow_phase fleet-add cmd_fleet add "$missing_nodes" --image rhel9 || return 1
+      echo "Resuming the existing managed demo without recreating CRC..."
+      workflow_phase cluster-start cmd_start || return 1
     else
-      workflow_remove_planned_phase fleet-add || return 1
+      AAP_DEMO_GRAFANA_WORKFLOW_MANAGED=true workflow_phase cluster-create cmd_create || return 1
     fi
-  else
-    echo "✓ Fleet already has ${fleet_nodes} node(s); reusing them"
-  fi
-  workflow_phase fleet-start cmd_fleet start || return 1
-  workflow_phase fleet-register cmd_fleet register || return 1
+    AAP_DEMO_SKIP_STANDARD_AO=true workflow_phase deploy cmd_deploy || return 1
+    workflow_phase setup-pah cmd_enable setup-pah || return 1
+    workflow_phase credential-keepalive cmd_credentials keepalive enable || return 1
 
-  # The builder distinguishes installed Satellite from a VM awaiting installation.
-  if [ "$FULL_DEMO_SATELLITE" = true ]; then
-    local satellite_manifest=""
-    echo ""
-    echo "▸ Creating or refreshing the required Satellite subscription manifest..."
-    satellite_manifest=$(workflow_phase satellite-manifest _full_demo_prepare_satellite_manifest) || {
-      echo "ERROR: Satellite manifest preparation failed; the Satellite VM was not changed." >&2
+    # The base APD install is an AAP execution job. On a single-node lab, the
+    # optional AI services can consume enough requested CPU that its 250m job
+    # pod remains Pending. It only needs AAP and Private Automation Hub, so
+    # install it before those optional workloads.
+    case "$AAP_DEMO_AUTO_SCALE_APD_CPU" in true | false) ;; *)
+      _err "AAP_DEMO_AUTO_SCALE_APD_CPU must be true or false; set it in ${AAP_DEMO_CONFIG} or as a one-run environment override."
       return 1
-    }
-    echo ""
-    echo "▸ Reconciling Satellite installation and importing the prepared subscription manifest..."
-    workflow_phase satellite _full_demo_satellite_build "$satellite_manifest" || {
-      echo "ERROR: Satellite Build and Configure failed" >&2
+      ;;
+    esac
+    if _full_demo_apd_capacity_preflight; then
+      PRODUCT_DEMOS_DOMAINS="${PRODUCT_DEMOS_DOMAINS:-linux windows network cloud}" \
+        workflow_phase product-demos cmd_enable product-demos || return 1
+    elif [ "${APD_EXECUTION_CAPACITY_INSUFFICIENT:-false}" = true ] \
+      && [ "$AAP_DEMO_AUTO_SCALE_APD_CPU" = true ] \
+      && _full_demo_auto_scale_apd_cpu \
+      && _full_demo_apd_capacity_preflight; then
+      PRODUCT_DEMOS_DOMAINS="${PRODUCT_DEMOS_DOMAINS:-linux windows network cloud}" \
+        workflow_phase product-demos cmd_enable product-demos || return 1
+    elif [ "${APD_EXECUTION_CAPACITY_INSUFFICIENT:-false}" = true ]; then
+      _full_demo_defer_product_demos_for_capacity || return 1
+    else
+      _err "Product Demos capacity preflight could not complete safely."
       return 1
-    }
-  fi
+    fi
+
+    workflow_phase ollama cmd_enable ollama || return 1
+    workflow_phase eda cmd_enable eda || return 1
+    AO_LLM_PROVIDER=ollama workflow_phase orchestrator cmd_enable ao || return 1
+    if [ "${FULL_DEMO_LIGHTSPEED:-false}" = true ]; then
+      workflow_phase lightspeed cmd_enable lightspeed || return 1
+    fi
+
+    # enable fleet creates the managed nodes itself (upstream). Point it at the
+    # downloadable rhel9 image and the target count so quiet mode does not
+    # prompt. When the fleet already has the nodes, it is already enabled too —
+    # re-enabling would create duplicate nodes, so skip straight to start.
+    if [ "$fleet_nodes" -lt 3 ]; then
+      FLEET_IMAGE=rhel9 FLEET_NODE_COUNT=3 workflow_phase fleet-enable cmd_enable fleet || return 1
+      fleet_nodes=$(fleet_count 2>/dev/null || echo 0)
+      if [ "$fleet_nodes" -lt 3 ]; then
+        missing_nodes=$((3 - fleet_nodes))
+        workflow_phase fleet-add cmd_fleet add "$missing_nodes" --image rhel9 || return 1
+      else
+        workflow_remove_planned_phase fleet-add || return 1
+      fi
+    else
+      echo "✓ Fleet already has ${fleet_nodes} node(s); reusing them"
+    fi
+    workflow_phase fleet-start cmd_fleet start || return 1
+    workflow_phase fleet-register cmd_fleet register || return 1
+
+    # The builder distinguishes installed Satellite from a VM awaiting installation.
+    if [ "$FULL_DEMO_SATELLITE" = true ]; then
+      local satellite_manifest=""
+      echo ""
+      echo "▸ Creating or refreshing the required Satellite subscription manifest..."
+      satellite_manifest=$(workflow_phase satellite-manifest _full_demo_prepare_satellite_manifest) || {
+        echo "ERROR: Satellite manifest preparation failed; the Satellite VM was not changed." >&2
+        return 1
+      }
+      echo ""
+      echo "▸ Reconciling Satellite installation and importing the prepared subscription manifest..."
+      workflow_phase satellite _full_demo_satellite_build "$satellite_manifest" || {
+        echo "ERROR: Satellite Build and Configure failed" >&2
+        return 1
+      }
+    fi
   else
     echo ""
     echo "▸ Resuming Satellite from verified prior workflow evidence..."
@@ -3024,6 +3283,12 @@ cmd_full_demo() {
       echo "ERROR: Satellite Build and Configure failed" >&2
       return 1
     }
+    # A resumed Satellite reconciliation can follow a host restart or a
+    # previous failure that left retained QEMU nodes stopped.  Satellite
+    # registration accepts running nodes only, so restore the existing Fleet
+    # runtime and AAP inventory before the common wiring phase reaches it.
+    workflow_phase fleet-start cmd_fleet start || return 1
+    workflow_phase fleet-register cmd_fleet register || return 1
   fi
 
   workflow_phase wiring cmd_wire || return 1
@@ -4005,7 +4270,7 @@ cmd_fleet() {
 # ---------------------------------------------------------------------------
 # product-demos installs all APD domains (runs product-demos-base automatically).
 # product-demos-base and individual domain addons are hidden from status; enable directly if needed.
-AVAILABLE_ADDONS="fleet gitea grafana mcp-server portal portal-operator setup-pah ao ao-pr-testing apme-eap local-cache eda product-demos product-demo-satellite product-demo-infrastructure product-demo-eda rhel-leapp-upgrade pqc-readiness windows-operations-lab windows-winpe-recovery opa ollama keycloak satellite-manifest openshift-delivery openshift-security openshift-quay openshift-acm lightspeed lightwell servicenow-ai-remediation"
+AVAILABLE_ADDONS="fleet gitea grafana fleet-reporting mcp-server portal portal-operator setup-pah ao ao-pr-testing apme-eap local-cache eda product-demos product-demo-satellite product-demo-infrastructure product-demo-eda rhel-leapp-upgrade pqc-readiness windows-operations-lab windows-winpe-recovery opa ollama keycloak satellite-manifest openshift-delivery openshift-security openshift-quay openshift-acm lightspeed lightwell servicenow-ai-remediation"
 
 _ensure_addon_dependency() {
   local dep="$1"
@@ -4094,6 +4359,16 @@ _addon_resource_preflight() {
   esac
 }
 
+# These packs validate only checked-in assets.  They deliberately do not need
+# a cluster connection or the global wiring path, which can reconcile retained
+# Fleet state.  Keep that local-only contract true even when Fleet is enabled.
+_aap_demo_local_asset_addon() {
+  case "${1:-}" in
+    fleet-reporting | pqc-readiness | rhel-leapp-upgrade) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 cmd_enable() {
   local addon="${1:-}"
   shift 2>/dev/null || true
@@ -4167,9 +4442,11 @@ cmd_enable() {
   local subcmd="${1:-}"
   local _skip_addon_save=false
   local _skip_cluster_verify=false
-  if [ "$addon" = gitea ] || [ "$addon" = grafana ]; then
+  if [ "$addon" = gitea ] || [ "$addon" = grafana ] \
+    || _aap_demo_local_asset_addon "$addon"; then
     _skip_cluster_verify=true
   fi
+  aap_demo_dependency_require "addon:${addon}" || return 1
   if [ "$addon" = "local-cache" ]; then
     case "$subcmd" in
       load)
@@ -4267,7 +4544,9 @@ cmd_enable() {
         || echo "WARNING: Lightwell succeeded but its historical recovery marker could not be recorded." >&2
       ;;
   esac
-  if [ "$addon" = "ao" ] || [ "$addon" = "lightwell" ] || [ "$addon" = gitea ] || [ "$addon" = grafana ]; then
+  if [ "$addon" = "ao" ] || [ "$addon" = "lightwell" ] \
+    || [ "$addon" = gitea ] || [ "$addon" = grafana ] \
+    || _aap_demo_local_asset_addon "$addon"; then
     # Gitea is independent of CRC. AO performs wiring before provisioning AAP templates and
     # importing workflows. A second login here can fail when AO's initial
     # password secret is stale after the instance has already been initialized.
@@ -4350,7 +4629,7 @@ cmd_disable() {
 
   if [ -f "$addon_dir/deploy.sh" ]; then
     echo "Disabling addon: $addon"
-    if [ "$addon" != gitea ] && [ "$addon" != grafana ]; then
+    if [ "$addon" != gitea ] && [ "$addon" != grafana ] && [ "$addon" != fleet-reporting ]; then
       setup_kubeconfig
     fi
     if ! bash "$addon_dir/deploy.sh" --delete "$@"; then
@@ -4507,8 +4786,14 @@ if { aap_demo_command_requires_lock "$COMMAND" \
   aap_demo_acquire_operation_lock "$COMMAND" || exit 1
 fi
 
+# Gather the exact create-profile approval and its known Vault-backed
+# prerequisites before kubeconfig setup or any profile implementation work.
+if [ "$COMMAND" = create ]; then
+  _aap_demo_create_scenario_intake || exit $?
+fi
+
 case "$COMMAND" in
-  help | --help | -h | config | update | version | v2 | "" | destroy | status | readiness | storage | system-info | dashboard | console | service | credentials | cloud | environment | patch-lab | gpu)
+  help | --help | -h | config | update | version | scenario | rhis-sync | v2 | "" | destroy | status | readiness | storage | system-info | dashboard | console | service | credentials | cloud | environment | patch-lab | gpu | capabilities | dependencies)
     # These commands don't need cluster access
     ;;
   enable)
@@ -4651,6 +4936,23 @@ case "$COMMAND" in
   v2)
     _fleet_delegate_v2 "${V2_ARGS[@]}"
     ;;
+  scenario)
+    # The retained Bash launcher remains the default checkout command while
+    # the scenario design workflow is owned by the Python CLI. Delegate it
+    # directly so users do not need the transitional ``v2`` prefix. Scenario
+    # commands have their own private state/Vault contract, so they must not
+    # migrate unrelated legacy launcher configuration as a side effect.
+    AAP_DEMO_SKIP_MIGRATION=true AAP_DEMO_CONFIG='' AAP_DEMO_CONFIG_FILE='' \
+      _fleet_delegate_v2 scenario "${EXTRA_ARGS[@]}" || exit $?
+    if [ "$RHIS_SCENARIO" = true ]; then
+      cmd_dashboard
+      echo "Simulated ESD dashboard: http://127.0.0.1:${DASHBOARD_PORT}"
+      echo "No RHIS connection, infrastructure, credential, or Git change was created."
+    fi
+    ;;
+  rhis-sync)
+    aap_demo_rhis_gitea_sync "${EXTRA_ARGS[@]}"
+    ;;
   config)
     cmd_config "${EXTRA_ARGS[@]}"
     ;;
@@ -4677,6 +4979,9 @@ case "$COMMAND" in
     ;;
   capabilities)
     cmd_capabilities
+    ;;
+  dependencies)
+    cmd_dependencies "${EXTRA_ARGS[@]}"
     ;;
   diagnose)
     # Check for --ai flag

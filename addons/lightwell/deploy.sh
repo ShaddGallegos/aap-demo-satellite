@@ -131,7 +131,7 @@ else
       --arg aap "https://$LIGHTWELL_AAP_ROUTE" --arg ao "https://$LIGHTWELL_AO_ROUTE" \
       '{status:"configured",runtime_verified:false,services:[
         {name:"Gitea CI and pull requests",url:$gitea},
-        {name:"OpenFlake change requests",url:$openflake},
+        {name:"Local fictional ITSM records",url:$openflake},
         {name:"AAP CI/CD templates and setup jobs",url:$aap},
         {name:"AO CI/CD approvals and workflow runs",url:$ao}
       ]}' >"$state_dir/services.json"

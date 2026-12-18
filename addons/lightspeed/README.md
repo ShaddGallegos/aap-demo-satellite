@@ -54,7 +54,7 @@ Override via environment variables:
 | `AAP_CR_NAME` | `aap` | Parent AAP resource name |
 | `LIGHTSPEED_CR_NAME` | `<AAP_CR_NAME>-lightspeed` | Must match the managed child |
 | `LIGHTSPEED_NAMESPACE` | `aap-operator` | Target namespace |
-| `LIGHTSPEED_ROLLOUT_TIMEOUT` | `600s` | Timeout for each deployment rollout |
+| `LIGHTSPEED_ROLLOUT_TIMEOUT` | `1200s` | Timeout for each deployment rollout; accommodates the first local chatbot image pull |
 
 ## Ownership and removal
 
@@ -97,3 +97,8 @@ prove that a chat request or tool call succeeds.
 
 See the [AI integration guide](../../docs/guides/ai-integrations.md) for product
 boundaries and end-to-end validation.
+
+## Edit history
+
+<!-- markdownlint-disable-next-line MD013 -->
+- `2026-12-10T02:10:39Z` — Requested by: user — Change: fix the failed Lightspeed installation during a clean full install — Synopsis: Documented the longer default rollout allowance for a cold local chatbot image pull.

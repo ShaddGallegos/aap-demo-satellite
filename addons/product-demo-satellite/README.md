@@ -43,8 +43,10 @@ aap-demo enable product-demo-satellite
 
 For `https://satellite.demo.lab` (or `SATELLITE_LAB_HOST`), enable and full-demo:
 
-1. Discover the unique organization containing published RHEL9/RHEL10 content.
-   `SAT_ORG` selects an organization explicitly when more than one matches.
+1. Discover the organization containing published RHEL9/RHEL10 content. The
+   local lab's **Default Organization** is selected automatically when stale
+   published views from an older run also exist. `SAT_ORG` selects an
+   organization explicitly when multiple non-default profiles match.
 2. Install APD resources without launching upstream's hardcoded RHEL7/RHEL8 setup
    or its legacy tailoring-file import.
 3. Configure **SETUP | Satellite** to promote the existing published versions
@@ -60,6 +62,32 @@ For `https://satellite.demo.lab` (or `SATELLITE_LAB_HOST`), enable and full-demo
    different Satellite organization is rejected rather than silently moved.
 7. Sync Satellite inventory and preserve the host-gateway IP and forwarded SSH
    port for each QEMU node, rather than trying to reach its private NAT address.
+8. Reconcile **Patch Dev** as an approval-gated one-host canary workflow. Its
+   launch survey requires non-secret change, maintenance-window, rollback, and
+   validation references; both patch nodes are permanently limited to
+   `aap-fleet-node-1`. The native AAP workflow approval remains the final gate
+   before the dedicated run-mode apply template can change the canary.
+9. Reconcile **SATELLITE | SCAP Profile Selection Request**. Its choices are
+   read from Satellite's imported RHEL9/RHEL10 XCCDF profiles when `aap-demo
+   wire` runs. The survey requires a non-secret change/approval ID, baseline or
+   tailoring reference, and an affirmative acknowledgement. It records a
+   reviewable request only: it never imports content, creates or assigns a
+   Satellite policy, installs a client, or scans a host.
+10. Reconcile non-deploying request surveys for general-node provisioning,
+    bootc image-mode onboarding, and custom content catalogs. The Bootc survey
+    requires the approved immutable RHEL image source plus separate approval
+    references for the dedicated builder, destination registry/repository,
+    signing/verification authority, retention, and rollback window. It records
+    safe decision references and change evidence only; it never substitutes a
+    PXE fallback, arbitrary endpoint, credential, key, or TLS/trust exception
+    for a reviewed source manifest. The native AO approval remains the boundary
+    before each later implementation stage. **SATELLITE | Bootc Read-Only
+    Preflight** is the next manual AO workflow: its separate survey requires
+    source-signature, destination push-only, Satellite capability, storage,
+    builder-connectivity-design, and rollback evidence references before a
+    second AO approval. It validates the bounded evidence and contacts no
+    external system. Insights readiness has no operator choice, so it remains
+    an automatic check rather than a survey.
 
 An optional, deliberate Satellite image-provisioning profile can also create
 three general-purpose VMs. With the local KVM compute resource, the persistent
@@ -203,7 +231,7 @@ Prefer launching **SETUP | Satellite** directly if demo templates already exist.
 | Inventory sync empty or errors | **Satellite Inventory** credential wrong or Satellite unreachable from job pods | Verify URL, credentials, and network from the cluster to Satellite |
 | Manifest / subscription errors during setup | No manifest on Satellite | Import a subscription manifest in Satellite before running setup |
 | Local setup searches for RHEL7/RHEL8 repositories | Legacy upstream setup template is still configured | Re-enable the addon to apply the local RHEL9/RHEL10 profile |
-| Multiple organizations contain published lab views | Content discovery is ambiguous | Set `SAT_ORG` to the intended organization |
+| Multiple non-default organizations contain published lab views | Content discovery is ambiguous | Set `SAT_ORG` to the intended organization |
 | Fleet is registered but missing from DEV inventory groups | Registered to RHSM or another lifecycle environment | Check the actual RHSM server, organization and lifecycle; rerun `aap-demo wire` after correcting the selection |
 
 ## Resources
@@ -211,6 +239,15 @@ Prefer launching **SETUP | Satellite** directly if demo templates already exist.
 - [Product Demos — Satellite (upstream setup.yml)](https://github.com/ansible/product-demos/blob/main/satellite/setup.yml)
 - [Product Demos Repository](https://github.com/ansible/product-demos)
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-08T17:56:25Z` — Requested by: user — Change: make Satellite Demo staging more idempotent — Synopsis: Documented managed Controller project creation, active-sync reuse, bounded transient recovery, and safe failure behavior.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
+- `2026-12-10T19:04:39Z` — Requested by: user — Change: fix automatic Satellite Demo setup failure — Synopsis: Documented deterministic selection of the local lab content organization while preserving `SAT_ORG` for custom multi-organization environments.
+- `2026-12-15T14:57:07Z` — Requested by: user — Change: proceed with the approval-gated canary patch workflow — Synopsis: Documented the surveyed one-host Patch Dev canary, its non-secret inputs, and native AAP approval boundary.
+- `2026-12-15T17:12:11Z` — Requested by: user — Change: make SCAP profile selection surveyed rather than unattended — Synopsis: Documented the Satellite-refreshed, acknowledgement-gated SCAP profile request and its no-deployment boundary.
+- `2026-12-15T17:22:20Z` — Requested by: user — Change: make blockers requiring approval or selection into surveys — Synopsis: Documented bounded non-deploying request surveys for the remaining Satellite provisioning, bootc, and catalog choices.
+- `2026-12-16T19:04:31Z` — Requested by: user — Change: make each RM-BOOTC-01 decision an approval survey — Synopsis: Documented the six required non-secret Bootc implementation-contract approvals and the native AO gate before later work.
+- `2026-12-16T20:13:40Z` — Requested by: user — Change: proceed with the next Bootc stage — Synopsis: Documented the separate read-only preflight-evidence survey, AO approval, and no-external-contact boundary.

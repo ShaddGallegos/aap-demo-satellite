@@ -1,0 +1,30 @@
+---
+- name: Create advisory evidence for normalized Fleet Reporting alerts
+  hosts: all
+  sources:
+    - ansible.eda.webhook:
+        host: 127.0.0.1
+        port: 5001
+  rules:
+    - name: Submit an allow-listed security event for advisory triage
+      condition: >-
+        event.payload.event_type in [
+          "fleet.suspicious_activity",
+          "fleet.resource_degradation",
+          "fleet.pqc_drift",
+          "fleet.cve_advisory"
+        ] and
+        event.payload.correlation_id is defined and
+        event.payload.node is defined and
+        event.payload.observed_at is defined
+      action:
+        run_job_template:
+          name: Fleet | Triage normalized alert
+          organization: Default
+          job_args:
+            extra_vars:
+              fleet_triage_event_type: "{{ event.payload.event_type }}"
+              fleet_triage_correlation_id: "{{ event.payload.correlation_id }}"
+              fleet_triage_node: "{{ event.payload.node }}"
+              fleet_triage_observed_at: "{{ event.payload.observed_at }}"
+              fleet_triage_affected_nodes: "{{ event.payload.affected_nodes | default([]) }}"

@@ -9,6 +9,21 @@ python3 "$ROOT/scripts/validate-addon-contract.py" "$ADDON/scenario.json" >/dev/
 bash "$ADDON/deploy.sh" >/dev/null
 bash "$ADDON/deploy.sh" --delete >/dev/null
 
+# Local-only packs must not invoke cluster-wide add-on wiring, which could
+# reconcile unrelated retained Fleet nodes while validating static assets.
+enable_block=$(sed -n '/^cmd_enable()/,/^cmd_wire()/p' "$ROOT/aap-demo.sh")
+grep -Fq '_aap_demo_local_asset_addon "$addon"' <<<"$enable_block" || {
+  echo "FAIL: local-only asset add-ons are not isolated from global wiring" >&2
+  exit 1
+}
+local_asset_helper=$(sed -n '/^_aap_demo_local_asset_addon()/,/^}/p' "$ROOT/aap-demo.sh")
+for addon in fleet-reporting pqc-readiness rhel-leapp-upgrade; do
+  grep -Fq "$addon" <<<"$local_asset_helper" || {
+    echo "FAIL: $addon is not classified as a local-only asset pack" >&2
+    exit 1
+  }
+done
+
 for file in "$ADDON"/playbooks/pqc_discovery.yml "$ADDON"/playbooks/pqc_remediation_review.yml; do
   grep -Fq 'serial: 1' "$file" || {
     echo "FAIL: $file is not limited to one host at a time" >&2

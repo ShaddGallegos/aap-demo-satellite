@@ -1,0 +1,16 @@
+[Unit]
+Description=Collect approved Fleet Reporting telemetry evidence
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User={{ fleet_reporting_node_service_user }}
+Group={{ fleet_reporting_node_service_user }}
+Environment=PYTHONPATH={{ fleet_reporting_portal_install_root }}/common
+ExecStart=/usr/bin/python3 {{ fleet_reporting_portal_reporting_root }}/fleet_reporting.py collect --config {{ fleet_reporting_portal_config_path }} --output {{ fleet_reporting_portal_snapshot_path }} --preserve-events-from {{ fleet_reporting_portal_snapshot_path }}
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/fleet-reporting

@@ -60,13 +60,13 @@ _steward_recommendation() {
   # change a product configuration automatically.
   local source="$1" summary="$2"
   case "$source:$summary" in
-    security-audit:*SSH*|security-audit:*TOFU*)
+    security-audit:*SSH* | security-audit:*TOFU*)
       printf '%s' 'AAP_DEMO_SSH_TRUST_MODE=verify aap-demo preflight'
       ;;
-    security-audit:*TLS*|security-audit:*insecure*)
+    security-audit:*TLS* | security-audit:*insecure*)
       printf '%s' 'aap-demo preflight'
       ;;
-    security-audit:*detect-secrets*|security-audit:*guardrail*)
+    security-audit:*detect-secrets* | security-audit:*guardrail*)
       printf '%s' 'bash scripts/security-audit.sh'
       ;;
     preflight:*)

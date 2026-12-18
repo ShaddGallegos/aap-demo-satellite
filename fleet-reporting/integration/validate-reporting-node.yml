@@ -1,0 +1,46 @@
+---
+- name: Read-only Fleet Reporting Node integration validation
+  hosts: fleet_reporting
+  gather_facts: false
+  become: true
+  vars:
+    fleet_reporting_integration_url: ''
+    fleet_reporting_integration_ca_path: ''
+  tasks:
+    - name: Require a reviewed HTTPS portal URL and CA path
+      ansible.builtin.assert:
+        that:
+          - fleet_reporting_integration_url is match('^https://')
+          - fleet_reporting_integration_ca_path is match('^/')
+        fail_msg: Supply a reviewed HTTPS URL and an absolute CA path; this validation changes nothing.
+
+    - name: Collect local service state without changing it
+      ansible.builtin.service_facts:
+
+    - name: Verify portal HTTPS with its approved CA
+      ansible.builtin.uri:
+        url: "{{ fleet_reporting_integration_url }}/healthz"
+        validate_certs: true
+        ca_path: "{{ fleet_reporting_integration_ca_path }}"
+        status_code: 200
+        return_content: true
+      register: fleet_reporting_integration_portal
+      changed_when: false
+
+    - name: Verify loopback advisory triage health
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8182/healthz
+        status_code: 200
+        return_content: true
+      register: fleet_reporting_integration_triage
+      changed_when: false
+
+    - name: Require ready services and health responses
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services['nginx.service'].state == 'running'
+          - ansible_facts.services['fleet-reporting.service'].state == 'running'
+          - ansible_facts.services['fleet-reporting-triage.service'].state == 'running'
+          - fleet_reporting_integration_portal.json.status == 'ready'
+          - fleet_reporting_integration_triage.json.status == 'ready'
+        fail_msg: The reporting node is not ready; inspect the named local service and its redacted journal evidence.

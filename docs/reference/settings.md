@@ -107,8 +107,33 @@ full-demo automation begins, one prompt reviews every outstanding requested
 scope, such as `lightspeed` and `satellite-manifest`; accepting it adds those
 exact scopes to the current workflow variable. An interactive acceptance is
 also retained as exact entries in `aap_demo.safety.feature_consents` in the
-encrypted Vault for later retries. See [Safety gates](../safety-gates.md); a
-broad value such as `true` or `all` is rejected.
+encrypted Vault for later retries, including a standalone `enable` retry. See
+[Safety gates](../safety-gates.md); a broad value such as `true` or `all` is
+rejected.
+
+## One-time Bash installer choices
+
+For the Bash compatibility installer, the first interactive full-profile run
+collects its selected feature acknowledgements and required credentials before
+quiet workflow phases start. The resource and model-storage choices below are
+also retained in the encrypted shared Vault at `~/.ansible/conf/env.yml`, so a
+retry does not pause in a later phase. An explicit environment value is still a
+one-run override; it does not replace the retained choice.
+
+| Prompted choice | Temporary override | Encrypted Vault entry |
+| --- | --- | --- |
+| CRC vCPUs | `CRC_CPUS` | `aap_demo.install.crc_cpus` |
+| CRC memory in MiB | `CRC_MEMORY` | `aap_demo.install.crc_memory_mb` |
+| CRC disk in GiB | `CRC_DISK` | `aap_demo.install.crc_disk` |
+| CRC PV pool in GiB | `CRC_PV_SIZE` | `aap_demo.install.crc_pv_size` |
+| Temporary swap decision and size | `AAP_ENABLE_TEMP_SWAP`, `AAP_SWAP_SIZE_GB` | `aap_demo.install.temp_swap_enabled`, `aap_demo.install.temp_swap_size_gb` |
+| Ollama PVC size | `OLLAMA_STORAGE_SIZE` | `aap_demo.install.ollama_storage_size` |
+
+The choices are validated again when they are used. Do not edit or decrypt the
+Vault to change them; rerun the owning interactive command with the intended
+one-run override, which validates and replaces only the matching retained
+entry. Credentials and secrets use their dedicated Vault keys and must never
+be supplied in command arguments or a blueprint.
 
 ## AAP version
 
@@ -192,6 +217,8 @@ standard `~/.ssh/known_hosts`. Later connections fail if a key changes. After
 independently verifying an intentional VM rebuild or host-key rotation, remove
 only that host's obsolete entry from the applicable file before reconnecting.
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-07T16:47:16Z` — Requested by: user — Change: make the project fully automatic and idempotent — Synopsis: Documented the bounded CRC stop timeout and verified local recovery used during automatic CPU scaling.
@@ -201,3 +228,6 @@ only that host's obsolete entry from the applicable file before reconnecting.
 - `2026-12-07T22:05:20Z` — Requested by: user — Change: retry a failed Satellite upgrade and use the vendor false-positive guidance — Synopsis: Documented bounded, cache-refresh Satellite maintenance retries and the deliberate refusal to bypass package dependency checks automatically.
 - `2026-12-07T22:46:35Z` — Requested by: user — Change: add a retained Grafana node and dashboard
   observability view — Synopsis: Documented the non-persistent Grafana state-path override and zero-reset guard.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
+- `2026-12-10T14:10:28Z` — Requested by: user — Change: make install prompts one-time and reuse their stored values — Synopsis: Clarified that approved exact feature scopes are retained in the encrypted Vault and restored for idempotent retries.
+- `2026-12-10T14:22:48Z` — Requested by: user — Change: collect prompts at the beginning of installation and retain their values — Synopsis: Documented the encrypted one-time installer choice keys and their temporary overrides.

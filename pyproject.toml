@@ -75,6 +75,7 @@ packages = ["src/aap_demo"]
 "addons/product-demo-satellite" = "aap_demo/bundled_addons/product-demo-satellite"
 "addons/product-demo-infrastructure" = "aap_demo/bundled_addons/product-demo-infrastructure"
 "addons/product-demo-eda" = "aap_demo/bundled_addons/product-demo-eda"
+"src/aap_demo/addons/capability-registry.json" = "aap_demo/addons/capability-registry.json"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

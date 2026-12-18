@@ -14,9 +14,18 @@
    "id": "grafana",
    "name": "Local Grafana VM",
    "category": "Observability",
-   "description": "Install/start an independent Fedora 45 Grafana OSS VM outside CRC. It starts with a local HTTPS landing dashboard but no telemetry data source; disable stops the VM and retains Grafana data.",
+   "description": "Every create profile reconciles this independent Fedora 45 Grafana OSS VM outside CRC. It starts with a local HTTPS landing dashboard but no telemetry data source; disable stops the VM and retains Grafana data.",
    "dependencies": [],
    "availability": "Linux x86_64, KVM/system libvirt required; 2 CPUs, 4 GiB RAM",
+   "health": {"type": "configured"}
+  },
+  {
+   "id": "fleet-reporting",
+   "name": "Fleet Reporting Reference Pack",
+   "category": "Observability",
+   "description": "Prepare the versioned reporting-node, dashboard, advisory-triage, and synthetic-event assets for review. Enablement validates local files only; it does not provision a host, connect telemetry, start EDA, invoke a model, or change a system.",
+   "dependencies": [],
+   "availability": "Requires an operator-approved dedicated RHEL reporting node, inventory, certificate, telemetry retention policy, and network boundary before the separate Ansible deployment is run.",
    "health": {"type": "configured"}
   },
   {

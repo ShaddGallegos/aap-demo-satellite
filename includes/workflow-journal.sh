@@ -132,7 +132,7 @@ workflow_warning() {
   local type="${1:-warning}" message
   shift || true
   message="$*"
-  case "$type" in warning | improvement | capacity-deferred | satellite-demo-deferred | satellite-maintenance-deferred | lightwell-deferred | boot-recovery-deferred) ;; *) return 2 ;; esac
+  case "$type" in warning | improvement | capacity-deferred | grafana-deferred | satellite-demo-deferred | satellite-maintenance-deferred | lightwell-deferred | boot-recovery-deferred) ;; *) return 2 ;; esac
   [ -n "$message" ] || return 2
   _workflow_write --arg type "$type" --arg message "$message" \
     --arg time "$(date -u +%FT%TZ)" \
@@ -147,7 +147,7 @@ workflow_phase_diagnostic() {
   local name="$1" severity="$2" category="$3"
   [[ "$name" =~ ^[a-z0-9-]{1,64}$ ]] || return 2
   case "$severity" in warning | error | failure) ;; *) return 2 ;; esac
-  case "$category" in phase-failed | capacity-deferred | satellite-demo-deferred | satellite-maintenance-deferred | lightwell-deferred | boot-recovery-deferred) ;; *) return 2 ;; esac
+  case "$category" in phase-failed | capacity-deferred | grafana-deferred | satellite-demo-deferred | satellite-maintenance-deferred | lightwell-deferred | boot-recovery-deferred) ;; *) return 2 ;; esac
   _workflow_write --arg name "$name" --arg severity "$severity" --arg category "$category" \
     --arg time "$(date -u +%FT%TZ)" \
     '.diagnostics += [{phase:$name, severity:$severity, category:$category, time:$time}]'

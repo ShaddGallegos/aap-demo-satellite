@@ -1,0 +1,14 @@
+---
+# Cloud metadata requests are disabled by default. Enable them only after the
+# network owner has approved metadata access for these managed hosts.
+detect_platform_enable_cloud_metadata: false
+detect_platform_metadata_timeout_seconds: 1
+
+# A textfile collector provides labels to a pre-existing node_exporter only.
+# It never installs node_exporter or adds a Prometheus scrape target.
+detect_platform_write_prometheus_labels: false
+detect_platform_prometheus_textfile_collector_path: /var/lib/node_exporter/textfile_collector
+
+# Inventory may declare node_tier. The role otherwise derives a conservative
+# value from group membership.
+detect_platform_node_tier: "{{ node_tier | default('') }}"

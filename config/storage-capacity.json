@@ -17,6 +17,11 @@
       "host_gib": 25,
       "description": "Fleet QCOW2 images and node overlays are stored on the host, outside the CRC VM."
     },
+    "fleet-reporting": {
+      "vm_gib": 0,
+      "host_gib": 0,
+      "description": "Versioned Fleet Reporting asset pack only. A reporting node, telemetry sources, Grafana, AAP, EDA, reports, and remediation targets remain operator-controlled."
+    },
     "gitea": {
       "vm_gib": 0,
       "host_gib": 40,

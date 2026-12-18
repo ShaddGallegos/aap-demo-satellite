@@ -1,0 +1,71 @@
+---
+- name: Require a RHEL-family reporting-node target
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.os_family == 'RedHat'
+    fail_msg: Fleet Reporting deployment is currently scoped to a RHEL-family reporting node.
+
+- name: Collect service state without changing it
+  ansible.builtin.service_facts:
+
+- name: Read SELinux enforcement state
+  ansible.builtin.command:
+    argv: [getenforce]
+  changed_when: false
+  check_mode: false
+  register: fleet_reporting_preflight_selinux
+
+- name: Read firewalld service state
+  ansible.builtin.command:
+    argv: [firewall-cmd, --state]
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  register: fleet_reporting_preflight_firewalld
+
+- name: Check for an existing HTTPS listener
+  ansible.builtin.command:
+    argv: [ss, -ltnH, 'sport = :{{ fleet_reporting_preflight_https_port }}']
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  register: fleet_reporting_preflight_https_listener
+
+- name: Select the reporting-state storage filesystem
+  ansible.builtin.set_fact:
+    fleet_reporting_preflight_storage_mount: >-
+      {{ (ansible_mounts | selectattr('mount', 'equalto', '/var') | list | first)
+         | default(ansible_mounts | selectattr('mount', 'equalto', '/') | list | first, true) }}
+
+- name: Require enforcing SELinux, active firewalld, storage capacity, and an available HTTPS port
+  ansible.builtin.assert:
+    that:
+      - fleet_reporting_preflight_selinux.stdout | trim == 'Enforcing'
+      - fleet_reporting_preflight_firewalld.rc == 0
+      - "'firewalld.service' in ansible_facts.services"
+      - ansible_facts.services['firewalld.service'].state == 'running'
+      - >-
+        fleet_reporting_preflight_storage_mount.size_available | int >=
+        fleet_reporting_preflight_minimum_free_gib | int * 1024 * 1024 * 1024
+      - >-
+        fleet_reporting_preflight_allow_existing_https_listener | bool or
+        fleet_reporting_preflight_https_listener.stdout | trim | length == 0
+    fail_msg: >-
+      Preflight failed. Keep SELinux enforcing and firewalld active; free the
+      scoped HTTPS port or explicitly document its approved owner; and provide
+      the requested free storage. No setting was changed. Review the redacted
+      results and resolve the named prerequisite before deployment.
+
+- name: Publish compact preflight evidence for the deployment record
+  ansible.builtin.set_stats:
+    data:
+      fleet_reporting_preflight:
+        selinux: "{{ fleet_reporting_preflight_selinux.stdout | trim }}"
+        firewalld: >-
+          {{ 'active' if fleet_reporting_preflight_firewalld.rc == 0 else 'inactive-or-unavailable' }}
+        storage_mount: "{{ fleet_reporting_preflight_storage_mount.mount }}"
+        storage_available_gib: >-
+          {{ (fleet_reporting_preflight_storage_mount.size_available | int / 1024 / 1024 / 1024) | round(1) }}
+        https_port: "{{ fleet_reporting_preflight_https_port }}"
+        https_listener_detected: "{{ fleet_reporting_preflight_https_listener.stdout | trim | length > 0 }}"
+        mutation_performed: false

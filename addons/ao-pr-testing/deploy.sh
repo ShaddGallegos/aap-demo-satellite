@@ -582,7 +582,8 @@ allow_openshift_mcp_route() {
 
 ensure_openshift_integration() {
   local integration_id config payload result
-  config=$(jq -n --arg url "$MCP_URL" '{integration_type:"mcp_server",base_url:$url,allow_http:true,insecure_skip_tls_verify:true}')
+  config=$(wire_ao_integration_config_json "mcp_server" "$MCP_URL") \
+    || die "Could not load the ingress CA required for the OpenShift MCP TLS connection"
   integration_id=$(wire_ao_find_integration_by_name "$MCP_INTEGRATION_NAME")
 
   if [ -n "$integration_id" ]; then

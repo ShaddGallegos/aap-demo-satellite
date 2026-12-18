@@ -58,9 +58,29 @@ aap_demo_config_value() {
 }
 
 aap_demo_resolve_crc_storage() {
-  local saved_disk saved_pv default_disk default_pv
-  saved_disk="$(aap_demo_config_value CRC_DISK)"
-  saved_pv="$(aap_demo_config_value CRC_PV_SIZE)"
+  local saved_disk saved_pv default_disk default_pv rc
+  saved_disk=""
+  saved_pv=""
+  # Unit consumers source this helper without the install-settings module.
+  # In that case the legacy config remains the supported storage default.
+  if declare -F aap_demo_install_setting_get >/dev/null; then
+    if saved_disk="$(aap_demo_install_setting_get crc_disk 2>/dev/null)"; then
+      :
+    else
+      rc=$?
+      [ "$rc" -eq 1 ] || return "$rc"
+      saved_disk=""
+    fi
+    if saved_pv="$(aap_demo_install_setting_get crc_pv_size 2>/dev/null)"; then
+      :
+    else
+      rc=$?
+      [ "$rc" -eq 1 ] || return "$rc"
+      saved_pv=""
+    fi
+  fi
+  [ -n "$saved_disk" ] || saved_disk="$(aap_demo_config_value CRC_DISK)"
+  [ -n "$saved_pv" ] || saved_pv="$(aap_demo_config_value CRC_PV_SIZE)"
   [[ "$saved_disk" =~ ^[0-9]+$ ]] || saved_disk=""
   [[ "$saved_pv" =~ ^[0-9]+$ ]] || saved_pv=""
   default_disk="$(aap_demo_crc_disk_default)"
@@ -132,7 +152,18 @@ aap_demo_save_config_value() {
 aap_demo_save_crc_storage() {
   aap_demo_save_config_value CRC_DISK "$CRC_DISK"
   aap_demo_save_config_value CRC_PV_SIZE "$CRC_PV_SIZE"
+  aap_demo_install_setting_set crc_disk "$CRC_DISK" || return 1
+  aap_demo_install_setting_set crc_pv_size "$CRC_PV_SIZE" || return 1
   export CRC_DISK CRC_PV_SIZE
+}
+
+aap_demo_save_crc_resources() {
+  aap_demo_save_crc_storage || return 1
+  aap_demo_install_setting_set crc_cpus "$CRC_CPUS" || return 1
+  aap_demo_install_setting_set crc_memory_mb "$CRC_MEMORY" || return 1
+  aap_demo_save_config_value CRC_CPUS "$CRC_CPUS"
+  aap_demo_save_config_value CRC_MEMORY "$CRC_MEMORY"
+  export CRC_CPUS CRC_MEMORY
 }
 
 aap_demo_print_crc_storage() {
@@ -224,11 +255,16 @@ aap_demo_apply_crc_storage_config() {
 # --- Runtime CRC disk growth (aap-demo start) ---
 
 _aap_demo_crc_filesystem_size() {
-  local values total used available attempt
+  local values total used available attempt attempts=15
   # crc start returns once MicroShift is up, but the daemon's vsock SSH forward
-  # (port 2222) can lag several seconds behind. Retry the SSH probe before
-  # giving up so boot recovery does not fail on the transient gap.
-  for attempt in $(seq 1 15); do
+  # (port 2222) can lag several seconds behind. A systemd boot recovery has no
+  # interactive retry, so give that path a bounded three-minute grace period.
+  # An ordinary interactive start keeps its shorter 30-second probe window and
+  # still fails normally if guest storage cannot actually be read.
+  if [ "${AAP_DEMO_SERVICE_INTERNAL:-}" = 1 ]; then
+    attempts=90
+  fi
+  for attempt in $(seq 1 "$attempts"); do
     if values=$(infra_exec_cmd df -Pk /var 2>/dev/null); then
       break
     fi

@@ -1,0 +1,95 @@
+---
+# Metadata endpoint responses may contain instance identifiers and short-lived
+# tokens. Keep them out of Ansible output and only retain normalized location.
+- name: Request an AWS IMDSv2 token
+  ansible.builtin.uri:
+    url: http://169.254.169.254/latest/api/token
+    method: PUT
+    headers:
+      X-aws-ec2-metadata-token-ttl-seconds: '60'
+    return_content: true
+    status_code: [200, 400, 401, 403, 404]
+    timeout: "{{ detect_platform_metadata_timeout_seconds }}"
+    use_proxy: false
+  register: detect_platform_aws_token
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: Read the AWS instance identity document through IMDSv2
+  ansible.builtin.uri:
+    url: http://169.254.169.254/latest/dynamic/instance-identity/document
+    headers:
+      X-aws-ec2-metadata-token: "{{ detect_platform_aws_token.content | default('') }}"
+    return_content: true
+    status_code: [200, 401, 403, 404]
+    timeout: "{{ detect_platform_metadata_timeout_seconds }}"
+    use_proxy: false
+  register: detect_platform_aws_identity
+  changed_when: false
+  failed_when: false
+  no_log: true
+  when: detect_platform_aws_token.status | default(0) == 200
+
+- name: Query the GCP metadata endpoint
+  ansible.builtin.uri:
+    url: http://metadata.google.internal/computeMetadata/v1/instance/zone
+    headers:
+      Metadata-Flavor: Google
+    return_content: true
+    status_code: [200, 403, 404]
+    timeout: "{{ detect_platform_metadata_timeout_seconds }}"
+    use_proxy: false
+  register: detect_platform_gcp_identity
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: Query the Azure metadata endpoint
+  ansible.builtin.uri:
+    url: http://169.254.169.254/metadata/instance/compute/location?api-version=2021-02-01
+    headers:
+      Metadata: 'true'
+    return_content: true
+    status_code: [200, 400, 403, 404]
+    timeout: "{{ detect_platform_metadata_timeout_seconds }}"
+    use_proxy: false
+  register: detect_platform_azure_identity
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: Record normalized AWS platform metadata
+  ansible.builtin.set_fact:
+    detect_platform_cloud_provider: aws
+    detect_platform_cloud_location: >-
+      {{ (detect_platform_aws_identity.content | from_json).region | default('unknown') }}
+  when: detect_platform_aws_identity.status | default(0) == 200
+
+- name: Record normalized GCP platform metadata
+  ansible.builtin.set_fact:
+    detect_platform_cloud_provider: gcp
+    detect_platform_cloud_location: >-
+      {{ detect_platform_gcp_identity.content | default('unknown') | trim | regex_replace('.*/', '') }}
+  when:
+    - detect_platform_aws_identity.status | default(0) != 200
+    - detect_platform_gcp_identity.status | default(0) == 200
+
+- name: Record normalized Azure platform metadata
+  ansible.builtin.set_fact:
+    detect_platform_cloud_provider: azure
+    detect_platform_cloud_location: >-
+      {{ (detect_platform_azure_identity.content | from_json).location | default('unknown') }}
+  when:
+    - detect_platform_aws_identity.status | default(0) != 200
+    - detect_platform_gcp_identity.status | default(0) != 200
+    - detect_platform_azure_identity.status | default(0) == 200
+
+- name: Record no detected cloud metadata provider
+  ansible.builtin.set_fact:
+    detect_platform_cloud_provider: none
+    detect_platform_cloud_location: unknown
+  when:
+    - detect_platform_aws_identity.status | default(0) != 200
+    - detect_platform_gcp_identity.status | default(0) != 200
+    - detect_platform_azure_identity.status | default(0) != 200

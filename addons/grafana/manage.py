@@ -146,17 +146,80 @@ def create_vm(root: Path, state: dict, public_key: str) -> None:
 
 
 def guest_public_key() -> str:
-    def agent(command: dict) -> dict:
-        return json.loads(virsh("qemu-agent-command", DOMAIN, json.dumps(command)))["return"]
-    handle = agent({"execute": "guest-file-open", "arguments": {"path": "/etc/aap-demo-grafana-host.pub", "mode": "r"}})
+    handle = guest_agent({"execute": "guest-file-open", "arguments": {"path": "/etc/aap-demo-grafana-host.pub", "mode": "r"}})
     try:
-        content = agent({"execute": "guest-file-read", "arguments": {"handle": handle, "count": 4096}})
+        content = guest_agent({"execute": "guest-file-read", "arguments": {"handle": handle, "count": 4096}})
         key = base64.b64decode(content["buf-b64"], validate=True).decode().strip()
         if not re.fullmatch(r"ssh-ed25519 [A-Za-z0-9+/=]+(?: [^\r\n]+)?", key):
             raise RuntimeError("Guest agent returned an invalid SSH host public key")
         return key
     finally:
-        agent({"execute": "guest-file-close", "arguments": {"handle": handle}})
+        guest_agent({"execute": "guest-file-close", "arguments": {"handle": handle}})
+
+
+def guest_agent(command: dict) -> dict:
+    """Run one constrained QEMU guest-agent command on the owned Grafana VM."""
+    response = json.loads(virsh("qemu-agent-command", DOMAIN, json.dumps(command)))
+    if "error" in response:
+        raise RuntimeError(f"Grafana guest agent rejected {command['execute']}: {response['error']}")
+    if "return" not in response:
+        raise RuntimeError(f"Grafana guest agent returned no result for {command['execute']}")
+    return response["return"]
+
+
+def managed_ssh_public_key(key: str) -> str:
+    """Return the validated public half of the current generated Fleet key."""
+    public_key = run("ssh-keygen", "-y", "-f", key).strip()
+    if not re.fullmatch(r"ssh-ed25519 [A-Za-z0-9+/=]+(?: [^\r\n]+)?", public_key):
+        raise RuntimeError("Managed Fleet SSH key is not a valid Ed25519 public key")
+    return public_key
+
+
+def reconcile_guest_ssh_key(root: Path, state: dict, key: str) -> None:
+    """Replace only the owned admin key after a zero-reset credential rotation.
+
+    The VM ownership and its guest host identity are verified before this is
+    called. The disk is modified offline through libguestfs, with the original
+    guest SELinux file context verified after the update. This does not broaden
+    guest access or alter host firewall or SELinux policy.
+    """
+    content = (managed_ssh_public_key(key) + "\n").encode("utf-8")
+    disk = DISKS / f"{state['uuid']}.qcow2"
+    keys = "/home/admin/.ssh/authorized_keys"
+    if not disk.is_file():
+        raise RuntimeError("Owned Grafana VM disk is missing; refusing SSH key recovery")
+    context = run("sudo", "-n", "guestfish", "--ro", "-a", str(disk), "-i", "getxattr", keys, "security.selinux").rstrip("\x00")
+    if ":ssh_home_t:" not in context:
+        raise RuntimeError("Grafana SSH authorization has an unexpected SELinux context; refusing recovery")
+    with tempfile.NamedTemporaryFile(prefix="grafana-authorized-key-", dir=root, delete=False) as temporary:
+        temporary.write(content)
+        key_path = Path(temporary.name)
+    key_path.chmod(0o600)
+    try:
+        guestfish = ("sudo", "-n", "guestfish", "--rw", "-a", str(disk), "-i")
+        run(*guestfish, "upload", str(key_path), keys)
+        run(*guestfish, "chown", "1000", "1000", keys)
+        run(*guestfish, "chmod", "0600", keys)
+        actual_context = run("sudo", "-n", "guestfish", "--ro", "-a", str(disk), "-i", "getxattr", keys, "security.selinux").rstrip("\x00")
+        if actual_context != context:
+            raise RuntimeError("Grafana SSH authorization SELinux context changed; preserving VM for review")
+    finally:
+        key_path.unlink(missing_ok=True)
+
+
+def stop_for_ssh_key_recovery() -> None:
+    """Stop the verified VM before its owned disk is modified offline."""
+    if virsh("domstate", DOMAIN) == "shut off":
+        return
+    virsh("shutdown", DOMAIN)
+    deadline = time.monotonic() + 120
+    while virsh("domstate", DOMAIN) != "shut off":
+        if time.monotonic() >= deadline:
+            virsh("destroy", DOMAIN)
+            break
+        time.sleep(3)
+    if virsh("domstate", DOMAIN) != "shut off":
+        raise RuntimeError("Grafana VM did not stop for owned SSH key recovery")
 
 
 def wait_for_ssh(root: Path, state: dict) -> str:
@@ -215,11 +278,16 @@ def trust_ca(root: Path, remove: bool = False) -> None:
 
 def deploy(root: Path, state: dict, key: str) -> None:
     domains = virsh("list", "--all", "--name").splitlines()
+    retained_vm = DOMAIN in domains
     if DOMAIN not in domains:
         if state.get("provisioned"):
             raise RuntimeError("Recorded Grafana VM is missing; refusing to replace it automatically. Restore its managed VM or inspect the local state.")
         create_vm(root, state, run("ssh-keygen", "-y", "-f", key))
     check_domain(virsh("dumpxml", DOMAIN), state)
+    if retained_vm and not state.get("provisioned"):
+        print("Reconciling the owned Grafana SSH key after credential reset...", flush=True)
+        stop_for_ssh_key_recovery()
+        reconcile_guest_ssh_key(root, state, key)
     if virsh("domstate", DOMAIN) != "running": virsh("start", DOMAIN)
     virsh("autostart", DOMAIN)
     address = wait_for_ssh(root, state)
@@ -245,7 +313,11 @@ def deploy(root: Path, state: dict, key: str) -> None:
     if ca.exists() and ca.read_text(encoding="utf-8").strip() != certificate:
         raise RuntimeError("Grafana CA identity changed; refusing automatic trust replacement")
     ca.write_text(certificate + "\n", encoding="utf-8"); ca.chmod(0o600)
-    guest.ssh("sudo systemctl restart grafana-server; sudo systemctl is-active --quiet grafana-server; sudo curl --fail --silent --cacert /etc/grafana/aap-demo-ca/ca.crt https://127.0.0.1:3000/api/health >/dev/null")
+    guest.ssh(
+        "sudo systemctl is-active --quiet grafana-server; "
+        f"sudo curl --fail --silent --cacert /etc/grafana/aap-demo-ca/ca.crt "
+        f"--resolve grafana.demo.lab:3000:{address} https://grafana.demo.lab:3000/api/health >/dev/null"
+    )
     trust_ca(root)
     state.update(url=f"https://{address}:3000", provisioned=True, os="Fedora 45")
     save_state(root, state)

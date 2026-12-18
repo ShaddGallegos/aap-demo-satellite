@@ -96,6 +96,98 @@ def fixture_inventory() -> dict[str, Any]:
 
 
 class DashboardUnitTests(unittest.TestCase):
+    def test_scenario_summary_identifies_the_esd_profile(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+                os.environ, {"AAP_DEMO_DIR": directory}):
+            (Path(directory) / "scenario.yaml").write_text(
+                "scenario: esd\nphase: design\n", encoding="utf-8",
+            )
+            self.assertEqual(dashboard.scenario_summary(), {
+                "id": "esd",
+                "name": "Enterprise Software Delivery",
+                "phase": "design",
+            })
+
+    def test_rhis_catalog_uses_only_the_allowlisted_local_image(self) -> None:
+        completed = subprocess.CompletedProcess(["podman"], 0, "[]", "")
+        with patch.object(dashboard.subprocess, "run", return_value=completed) as run:
+            catalog = dashboard.rhis_catalog()
+        self.assertTrue(catalog["installed"])
+        self.assertEqual(catalog["items"][0]["script"], "build_aap_controller.sh")
+        self.assertEqual(run.call_args.args[0][:3], ["podman", "image", "inspect"])
+        with patch.dict(os.environ, {"AAP_DEMO_RHIS_IMAGE": "quay.io/unreviewed:latest"}):
+            self.assertFalse(dashboard.rhis_catalog()["installed"])
+
+    def test_operation_state_persists_only_redacted_contract_metadata(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            record_path = Path(directory) / "operation-state.json"
+            operation = dashboard.OperationState(record_path=record_path)
+            operation.begin(
+                "0123456789abcdef", "environment-blueprint", "deploy",
+                "password=must-not-be-persisted",
+            )
+            operation.complete(
+                "0123456789abcdef", success=False,
+                message="token=must-not-be-persisted",
+                output="Authorization: Bearer must-not-be-persisted",
+                error_category="command-failed",
+            )
+            persisted = json.loads(record_path.read_text(encoding="utf-8"))
+            history = next((Path(directory) / "operation-history").glob("*.json"))
+            archived = json.loads(history.read_text(encoding="utf-8"))
+            mode = stat.S_IMODE(record_path.stat().st_mode)
+            history_mode = stat.S_IMODE(history.stat().st_mode)
+
+        self.assertEqual(mode, 0o600)
+        self.assertEqual(history_mode, 0o600)
+        self.assertEqual(persisted["state"], "failed")
+        self.assertEqual(persisted["error_category"], "command-failed")
+        self.assertEqual(persisted["next_action"], "Review redacted local output and retry explicitly when safe")
+        self.assertNotIn("message", persisted)
+        self.assertNotIn("output", persisted)
+        self.assertNotIn("must-not-be-persisted", json.dumps(persisted))
+        self.assertNotIn("must-not-be-persisted", json.dumps(archived))
+        self.assertEqual(operation.snapshot()["state"], "failed")
+
+    def test_operation_state_rejects_invalid_and_terminal_transitions(self) -> None:
+        operation = dashboard.OperationState()
+        with self.assertRaisesRegex(ValueError, "idle -> succeeded"):
+            operation.transition("succeeded")
+        operation.begin("1111111111111111", "portal", "enable", "Preparing portal")
+        operation.complete("1111111111111111", success=True, message="Done", output="")
+        with self.assertRaisesRegex(ValueError, "succeeded -> running"):
+            operation.transition("running")
+
+    def test_operation_cancellation_waits_for_a_safe_checkpoint(self) -> None:
+        operation = dashboard.OperationState()
+        operation.begin("0123456789abcdef", "portal", "enable", "Preparing portal")
+        operation.request_cancellation()
+        self.assertEqual(operation.snapshot()["state"], "cancellation_requested")
+        self.assertTrue(operation.is_active())
+        self.assertFalse(operation.cancel_at_checkpoint("2222222222222222", "before-command"))
+        self.assertTrue(operation.cancel_at_checkpoint("0123456789abcdef", "after-command"))
+        snapshot = operation.snapshot()
+        self.assertEqual(snapshot["state"], "cancelled")
+        self.assertEqual(snapshot["error_category"], "cancelled")
+        self.assertFalse(operation.is_active())
+        with self.assertRaisesRegex(RuntimeError, "only while an operation is running"):
+            operation.request_cancellation()
+
+    def test_interrupted_operation_requires_review_on_restart(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            record_path = Path(directory) / "operation-state.json"
+            record_path.write_text(json.dumps({
+                "schema_version": 1, "id": "0123456789abcdef", "scope": "portal", "action": "enable",
+                "state": "running", "attempt": 1, "error_category": None,
+                "next_action": "Observe the local operation status", "started_at": "2026-12-17T19:00:00Z",
+                "completed_at": None,
+            }), encoding="utf-8")
+            operation = dashboard.OperationState(record_path=record_path)
+            persisted = json.loads(record_path.read_text(encoding="utf-8"))
+        self.assertEqual(operation.snapshot()["state"], "recovery_required")
+        self.assertEqual(persisted["state"], "recovery_required")
+        self.assertEqual(persisted["error_category"], "internal-error")
+
     def test_fresh_inventory_bypasses_dashboard_cache(self) -> None:
         app = dashboard.DashboardApp(REPO_ROOT, 0)
         result = subprocess.CompletedProcess(
@@ -265,6 +357,24 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertEqual(self.addons["portal-operator"]["safety"]["maturity"], "preview")
         self.assertEqual(self.addons["portal"]["safety"]["confirmation"], "conditional")
         self.assertNotIn("password", self.addons["portal-operator"]["safety"])
+
+    def test_catalog_uses_the_versioned_capability_registry(self) -> None:
+        self.assertEqual(self.addons["fleet"]["command_surface"], "v2-native")
+        self.assertEqual(self.addons["product-demos"]["command_surface"], "v2-legacy")
+        self.assertEqual(self.addons["grafana"]["command_surface"], "legacy-only")
+
+    def test_status_evidence_never_marks_saved_configuration_as_verified(self) -> None:
+        app = dashboard.DashboardApp(REPO_ROOT, 0)
+        inventory = fixture_inventory()
+        inventory["addons"] = ["fleet-reporting", "mcp-server"]
+        app.inventory = lambda: inventory
+        payload = app.status_payload()
+        addons = {addon["id"]: addon for addon in payload["addons"]}
+        self.assertEqual(addons["fleet-reporting"]["evidence_category"], "configured")
+        self.assertEqual(addons["mcp-server"]["evidence_category"], "reachable")
+        evidence = {(item["subject"], item["category"]) for item in payload["evidence"]}
+        self.assertIn(("addon:fleet-reporting", "configured"), evidence)
+        self.assertIn(("addon:mcp-server", "reachable"), evidence)
 
     @unittest.skipIf(os.name == "nt", "POSIX desktop PATH handling")
     def test_cli_finds_user_crc_with_desktop_path(self) -> None:
@@ -716,16 +826,19 @@ class DashboardUnitTests(unittest.TestCase):
                 "workflow": "full-demo", "status": "succeeded", "started": "2026-12-07T14:00:00Z",
                 "finished": "2026-12-07T14:10:00Z",
                 "phases": [
+                    {"name": "grafana", "status": "deferred"},
                     {"name": "product-demos", "status": "deferred"},
                     {"name": "satellite-demo", "status": "deferred"},
                     {"name": "lightwell", "status": "deferred"},
                 ],
                 "warnings": [
+                    {"type": "grafana-deferred", "message": "private host detail"},
                     {"type": "capacity-deferred", "message": "token=must-not-be-exposed"},
                     {"type": "satellite-demo-deferred", "message": "private controller detail"},
                     {"type": "lightwell-deferred", "message": "private inventory detail"},
                 ],
                 "diagnostics": [
+                    {"phase": "grafana", "severity": "warning", "category": "grafana-deferred"},
                     {"phase": "product-demos", "severity": "warning", "category": "capacity-deferred"},
                     {"phase": "satellite-demo", "severity": "warning", "category": "satellite-demo-deferred"},
                     {"phase": "lightwell", "severity": "warning", "category": "lightwell-deferred"},
@@ -737,15 +850,17 @@ class DashboardUnitTests(unittest.TestCase):
             logs = app.logs_payload()
 
         self.assertEqual([item["phase"] for item in result["deferred_work"]],
-                         ["product-demos", "satellite-demo", "lightwell"])
-        self.assertEqual(result["deferred_work"][2]["action"], "prepare")
-        self.assertTrue(result["deferred_work"][2]["requires_confirmation"])
-        self.assertEqual(result["diagnostics"][0]["category"], "capacity-deferred")
+                         ["grafana", "product-demos", "satellite-demo", "lightwell"])
+        self.assertEqual(result["deferred_work"][0]["action"], "enable")
+        self.assertEqual(result["deferred_work"][3]["action"], "prepare")
+        self.assertTrue(result["deferred_work"][3]["requires_confirmation"])
+        self.assertEqual(result["diagnostics"][0]["category"], "grafana-deferred")
         rendered = json.dumps({"workflow": result, "logs": logs})
+        self.assertIn("Grafana observability is deferred", rendered)
         self.assertIn("Product Demos is deferred", rendered)
         self.assertIn("Satellite Demo is deferred", rendered)
         self.assertIn("Lightwell is deferred", rendered)
-        for private_value in ("must-not-be-exposed", "private controller detail", "private inventory detail"):
+        for private_value in ("private host detail", "must-not-be-exposed", "private controller detail", "private inventory detail"):
             self.assertNotIn(private_value, rendered)
 
     def test_workflow_summary_hides_deferred_work_after_targeted_recovery(self) -> None:
@@ -1013,11 +1128,13 @@ class DashboardUnitTests(unittest.TestCase):
     def test_dashboard_capacity_markup_and_rendering(self) -> None:
         markup = (REPO_ROOT / "dashboard/static/index.html").read_text(encoding="utf-8")
         script = (REPO_ROOT / "dashboard/static/app.js").read_text(encoding="utf-8")
-        self.assertIn('<p class="brand-product">AAP Demo</p>', markup)
-        self.assertIn("<h1>Local management console</h1>", markup)
-        self.assertIn("Red Hat Ansible Automation Platform learning environment", markup)
+        self.assertIn('<p id="brand-product" class="brand-product">Red Hat OpenDemo</p>', markup)
+        self.assertIn('<h1 id="dashboard-title">Red Hat Community of Practice Console</h1>', markup)
+        self.assertIn("Red Hat CoP Platform learning environment", markup)
         self.assertIn("<h2>Environment Overview</h2>", markup)
         self.assertIn('id="capacity-panel"', markup)
+        self.assertIn('<h2 id="security-status-heading">Security Status</h2>', markup)
+        self.assertIn('id="security-status-components"', markup)
         self.assertIn('role="status"', markup)
         self.assertIn("Configured CRC disk", script)
         self.assertIn("At 90% disk usage, aap-demo start adds 20% capacity", script)
@@ -1028,10 +1145,20 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertIn('id="environment-os"', markup)
         self.assertIn('id="restart-button"', markup)
         self.assertIn('data-view="platform-plans"', markup)
+        self.assertIn('data-view="install"', markup)
+        self.assertIn('id="esd-overview-panel"', markup)
+        self.assertIn('id="esd-catalog-grid"', markup)
+        self.assertIn("data-esd-image-approval", script)
+        self.assertIn("esd-approval-pending", script)
+        self.assertIn("Approval decision", script)
+        self.assertIn("Requested action", script)
         self.assertIn('id="blueprint-builder"', markup)
         self.assertIn('id="open-blueprint-builder"', markup)
+        self.assertIn('aria-controls="addons-view" aria-pressed="false">Add-Ons</button>', markup)
+        self.assertIn('<h2 id="addons-heading">Add-Ons</h2>', markup)
         self.assertIn("workbooks, glossary, and connection maps", markup)
         self.assertIn("Host OS:", script)
+        self.assertIn("isEsdScenario", script)
         self.assertIn("CRC guest OS:", script)
         self.assertIn("AAP subscription:", script)
         self.assertIn('api("/api/restart"', script)
@@ -1044,6 +1171,33 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertIn("data-blueprint-import", script)
         self.assertIn('type=\"checkbox\"', script)
         self.assertIn("importedBlueprintDraft", script)
+        self.assertIn('id="ai-triage-form"', markup)
+        self.assertIn("Security warning:", markup)
+        self.assertIn("Red Hat OpenDemo local assistant", markup)
+        self.assertIn('"/api/ai-triage"', script)
+        self.assertIn("securityComponentCoverage", script)
+        self.assertIn("ADVISORY-ONLY, local model request", markup)
+        self.assertIn("AI Triage Chat", markup)
+        self.assertIn('id="notification-logs"', markup)
+        self.assertIn('id="logs-export"', markup)
+        self.assertIn("Export visible logs (.txt)", markup)
+        self.assertNotIn('data-view="logs"', markup)
+        self.assertNotIn('id="logs-view"', markup)
+        self.assertIn("function openNotificationLogs()", script)
+        self.assertIn("function exportVisibleLogs()", script)
+        self.assertIn("aap-demo-live-local-diagnostics-", script)
+        self.assertIn("text/plain;charset=utf-8", script)
+        self.assertIn("function securityComponentVersion", script)
+        self.assertIn("security-component-version", script)
+        self.assertIn('const configured = ["running", "enabled"].includes(addon.state);', script)
+        self.assertIn('status_pending: "Live status pending"', script)
+        self.assertIn("Runtime version not reported", script)
+        self.assertIn('class="addon-content"', script)
+        self.assertIn("function renderAddonCatalog()", script)
+        self.assertNotIn("temporarily unavailable during demo recovery", script)
+        self.assertIn("unless that probe actually", script)
+        self.assertLess(markup.index('id="logs-list"'), markup.index('id="ai-triage-panel"'))
+        self.assertLess(markup.index('id="ai-triage-panel"'), markup.index('Weekly reports and supported project notices'))
 
     def test_host_os_falls_back_for_non_linux_inventory(self) -> None:
         app = dashboard.DashboardApp(REPO_ROOT, 0)
@@ -1100,6 +1254,40 @@ class DashboardUnitTests(unittest.TestCase):
             self.assertEqual(snapshot["output"].splitlines(), ["enable", "lightwell", "--prepare"])
         with self.assertRaisesRegex(ValueError, "explicit acknowledgement"):
             app.start_operation("lightwell", "prepare")
+
+    def test_ai_triage_requires_consent_redacts_input_and_uses_staged_project_model(self) -> None:
+        app = dashboard.DashboardApp(REPO_ROOT, 0)
+        with patch.object(
+            dashboard.subprocess,
+            "run",
+            side_effect=[
+                subprocess.CompletedProcess([], 0, stdout="model details", stderr=""),
+                subprocess.CompletedProcess([], 0, stdout="## Summary\nReview the retained log.", stderr=""),
+            ],
+        ) as command:
+            result = app.ai_triage({
+                "consent": True,
+                "provider": "project",
+                "model": "qwen2.5:3b",
+                "prompt": "failure recorded\npassword=fixture-secret",
+            })
+        self.assertEqual(result["provider"], "Red Hat OpenDemo local assistant")
+        self.assertTrue(result["input_redacted"])
+        self.assertNotIn("fixture-secret", command.call_args_list[1].kwargs["input"])
+        self.assertIn("password=******", command.call_args_list[1].kwargs["input"])
+        self.assertIn("-i", command.call_args_list[1].args[0])
+        with self.assertRaisesRegex(ValueError, "Explicit consent"):
+            app.ai_triage({"prompt": "failure"})
+
+    def test_ai_triage_rejects_remote_or_secret_bearing_model_urls(self) -> None:
+        for endpoint in (
+            "https://models.example.test",
+            "http://192.168.122.10:11434",
+            "http://" + "user" + ":" + "fixture" + "@127.0.0.1:11434",
+            "http://127.0.0.1:11434/other",
+        ):
+            with self.assertRaisesRegex(ValueError, "loopback"):
+                dashboard.DashboardApp._local_model_endpoint(endpoint)
 
 
 @unittest.skipIf(
@@ -1169,6 +1357,34 @@ class DashboardHttpTests(unittest.TestCase):
         self.assertEqual(portal["projected_vm_disk_gib"], 170)
         self.assertEqual(portal["capacity_estimate"]["vm_gib"], 8)
 
+    def test_addon_catalog_is_available_before_live_status(self) -> None:
+        status, payload = self.request("/api/addons")
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["addons"])
+        self.assertTrue(all(addon["status_pending"] for addon in payload["addons"]))
+        self.assertTrue(all(addon["state"] == "unknown" for addon in payload["addons"]))
+
+    def test_bootstrap_state_is_available_before_live_status(self) -> None:
+        readiness = {
+            "generated_at": "2026-12-11T14:00:00Z",
+            "checks": [
+                {"id": "cluster", "state": "ready"},
+                {"id": "addon-mcp-server", "state": "configured"},
+            ],
+        }
+        completed = subprocess.CompletedProcess(
+            ["aap-demo", "readiness", "--json"], 0, json.dumps(readiness), "",
+        )
+        with patch.object(self.app, "run_cli", return_value=completed) as run_cli:
+            status, payload = self.request("/api/bootstrap")
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["observation"]["fallback"])
+        self.assertEqual(payload["observation"]["collector"], "aap-demo readiness --json (configuration only)")
+        self.assertEqual(payload["inventory"]["cluster"]["state"], "running")
+        self.assertTrue(next(addon for addon in payload["addons"] if addon["id"] == "mcp-server")["enabled"])
+        self.assertTrue(all(addon["status_pending"] for addon in payload["addons"]))
+        run_cli.assert_called_once_with("readiness", "--json", timeout=10)
+
     def test_security_status_is_read_only_and_explicitly_refreshed(self) -> None:
         with patch.object(self.app, "security_status_payload", return_value={"state": "not_checked"}) as status_payload:
             status, payload = self.request("/api/security-status")
@@ -1187,6 +1403,19 @@ class DashboardHttpTests(unittest.TestCase):
         self.assertTrue(payload["records"])
         self.assertTrue({"timestamp", "source", "severity", "message"} <= payload["records"][0].keys())
         self.assertEqual(payload["live_refresh_seconds"], 5)
+
+    def test_ai_triage_requires_same_origin_session_and_forwards_only_validated_body(self) -> None:
+        body = {"consent": True, "prompt": "failure recorded", "provider": "project", "model": "qwen2.5:3b", "endpoint": ""}
+        status, _ = self.request("/api/ai-triage", method="POST", body=body)
+        self.assertEqual(status, 403)
+        with patch.object(self.app, "ai_triage", return_value={"response": "advisory"}) as triage:
+            status, payload = self.request(
+                "/api/ai-triage", method="POST", body=body,
+                token=self.app.session_token, origin=self.app.origin,
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(payload, {"response": "advisory"})
+        triage.assert_called_once_with(body)
 
     def test_clear_dashboard_log_requires_same_origin_session(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -1602,7 +1831,7 @@ class DashboardBackgroundTests(unittest.TestCase):
                 self.assertNotEqual(pid, os.getpid())
                 if os.name != "nt":
                     self.assertEqual(os.getsid(pid), pid)
-                self.assertTrue((Path(temp_dir) / "dashboard.log").is_file())
+                self.assertTrue((Path(temp_dir) / f"dashboard-{port}.log").is_file())
                 reused = subprocess.run(command, env=environment, capture_output=True,
                                         text=True, timeout=15, check=False)
                 self.assertEqual(reused.returncode, 0, reused.stderr)
@@ -1653,6 +1882,53 @@ class DashboardBackgroundTests(unittest.TestCase):
         }), patch.object(dashboard.webbrowser, "open") as open_browser:
             self.assertEqual(dashboard.launch_background(REPO_ROOT, 8765, True), 0)
             open_browser.assert_not_called()
+
+    def test_non_default_dashboard_port_uses_an_independent_log(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+                os.environ, {"AAP_DEMO_DIR": directory}):
+            self.assertEqual(
+                dashboard.dashboard_log_path().name,
+                "dashboard.log",
+            )
+            self.assertEqual(
+                dashboard.dashboard_log_path(8766).name,
+                "dashboard-8766.log",
+            )
+
+    def test_two_background_instances_coexist_on_separate_ports(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            ports: list[int] = []
+            for _ in range(2):
+                with socket.socket() as listener:
+                    listener.bind((dashboard.HOST, 0))
+                    ports.append(listener.getsockname()[1])
+            environment = os.environ.copy()
+            environment["AAP_DEMO_DIR"] = temp_dir
+            pids: list[int] = []
+            try:
+                for port in ports:
+                    command = [
+                        sys.executable, str(SERVER_PATH), "--background", "--no-open",
+                        "--repo-root", str(REPO_ROOT), "--port", str(port),
+                    ]
+                    result = subprocess.run(command, env=environment, capture_output=True,
+                                            text=True, timeout=15, check=False)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    health = dashboard.dashboard_health(port)
+                    self.assertIsNotNone(health)
+                    pids.append(health["pid"])
+                    self.assertTrue((Path(temp_dir) / f"dashboard-{port}.log").is_file())
+                self.assertNotEqual(*pids)
+            finally:
+                for pid in pids:
+                    try:
+                        os.kill(pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        continue
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline and any(
+                        dashboard.dashboard_health(port) for port in ports):
+                    time.sleep(0.1)
 
     def test_background_child_failure_is_not_reported_as_success(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir, \

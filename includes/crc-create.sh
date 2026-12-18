@@ -381,7 +381,12 @@ _crc_machine_exists() {
 }
 
 _crc_resource_prompt_needed() {
-  return 0
+  local name value
+  for name in CRC_CPUS CRC_MEMORY CRC_DISK CRC_PV_SIZE; do
+    value="${!name:-}"
+    [[ "$value" =~ ^[1-9][0-9]*$ ]] || return 0
+  done
+  return 1
 }
 
 _crc_should_prompt_resources() {
@@ -579,7 +584,26 @@ if [ -f "$_crc_config_file" ]; then
   [ -n "$_saved_memory" ] && _DEFAULT_MEMORY_GB=$(((_saved_memory + 512) / 1024))
 fi
 
-aap_demo_resolve_crc_storage
+# Prefer the one-time encrypted installation choices.  The legacy config is
+# still read above for existing installations, then migrated on the next save.
+if _vault_cpus=$(aap_demo_install_setting_get crc_cpus 2>/dev/null); then
+  :
+else
+  _vault_rc=$?
+  [ "$_vault_rc" -eq 1 ] || exit "$_vault_rc"
+  _vault_cpus=""
+fi
+if _vault_memory=$(aap_demo_install_setting_get crc_memory_mb 2>/dev/null); then
+  :
+else
+  _vault_rc=$?
+  [ "$_vault_rc" -eq 1 ] || exit "$_vault_rc"
+  _vault_memory=""
+fi
+[[ "${_vault_cpus:-}" =~ ^[1-9][0-9]*$ ]] && CRC_CPUS="${CRC_CPUS:-$_vault_cpus}"
+[[ "${_vault_memory:-}" =~ ^[1-9][0-9]*$ ]] && CRC_MEMORY="${CRC_MEMORY:-$_vault_memory}"
+
+aap_demo_resolve_crc_storage || exit 1
 _crc_persist_storage=false
 
 if _crc_should_prompt_resources; then
@@ -633,10 +657,7 @@ if _crc_should_prompt_resources; then
   fi
   _crc_persist_storage=true
 
-  _save_config_key "CRC_CPUS" "$CRC_CPUS"
-  _save_config_key "CRC_MEMORY" "$CRC_MEMORY"
-  _save_config_key "CRC_DISK" "$CRC_DISK"
-  _save_config_key "CRC_PV_SIZE" "$CRC_PV_SIZE"
+  aap_demo_save_crc_resources || exit 1
 else
   CRC_CPUS="${CRC_CPUS:-${VM_CPUS:-${_DEFAULT_CPUS}}}"
   CRC_MEMORY="${CRC_MEMORY:-${VM_MEMORY:-$((_DEFAULT_MEMORY_GB * 1024))}}"
@@ -667,7 +688,7 @@ if ! aap_demo_apply_crc_storage_config "$CRC_DISK" "$CRC_PV_SIZE"; then
   exit 1
 fi
 if [ "${_crc_persist_storage:-false}" = "true" ]; then
-  aap_demo_save_crc_storage
+  aap_demo_save_crc_resources || exit 1
 fi
 
 printf "${_GREEN}▸${_NC} Resources: ${CRC_CPUS} CPUs, $((CRC_MEMORY / 1024))GB RAM, ${CRC_DISK}GB disk (${CRC_PV_SIZE}GB for PVs)\n"

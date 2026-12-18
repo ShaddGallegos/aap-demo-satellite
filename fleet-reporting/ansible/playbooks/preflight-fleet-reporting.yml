@@ -1,0 +1,7 @@
+---
+- name: Read-only Fleet Reporting Node preflight
+  hosts: fleet_reporting
+  gather_facts: true
+  become: true
+  roles:
+    - role: fleet_reporting_preflight

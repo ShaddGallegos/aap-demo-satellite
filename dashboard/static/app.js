@@ -23,9 +23,13 @@ const state = {
   logSeverity: "all",
   logSort: "newest",
   mail: {messages: []},
+  mailFilter: "all",
   selectedMail: null,
+  aiTriageBusy: false,
   blueprintDraft: null,
   draggingBlueprintAddon: null,
+  esdCatalogDecisions: {},
+  esdImageDecision: "",
 };
 
 const elements = {
@@ -39,12 +43,28 @@ const elements = {
   securityStatusGrid: document.querySelector("#security-status-grid"),
   securityStatusMessage: document.querySelector("#security-status-message"),
   securityStatusActions: document.querySelector("#security-status-actions"),
+  securityStatusComponents: document.querySelector("#security-status-components"),
   securityStatusRefresh: document.querySelector("#security-status-refresh"),
-  observabilityPanel: document.querySelector("#observability-panel"),
-  observabilityStatus: document.querySelector("#observability-status"),
-  observabilityGrid: document.querySelector("#observability-grid"),
-  observabilityMessage: document.querySelector("#observability-message"),
-  observabilityActions: document.querySelector("#observability-actions"),
+  observabilityGrafana: document.querySelector("#observability-grafana"),
+  observabilityLiveStatus: document.querySelector("#observability-live-status"),
+  observabilityRefresh: document.querySelector("#observability-refresh"),
+  observabilityServiceDetail: document.querySelector("#observability-service-detail"),
+  observabilityServicesList: document.querySelector("#observability-services-list"),
+  observabilitySummaryGrid: document.querySelector("#observability-summary-grid"),
+  observabilityTopology: document.querySelector("#observability-topology"),
+  observabilityWorkspaceSummary: document.querySelector("#observability-workspace-summary"),
+  aiTriageClear: document.querySelector("#ai-triage-clear"),
+  aiTriageConsent: document.querySelector("#ai-triage-consent"),
+  aiTriageCopy: document.querySelector("#ai-triage-copy"),
+  aiTriageEndpoint: document.querySelector("#ai-triage-endpoint"),
+  aiTriageEndpointField: document.querySelector("#ai-triage-endpoint-field"),
+  aiTriageForm: document.querySelector("#ai-triage-form"),
+  aiTriageModel: document.querySelector("#ai-triage-model"),
+  aiTriagePrompt: document.querySelector("#ai-triage-prompt"),
+  aiTriageProvider: document.querySelector("#ai-triage-provider"),
+  aiTriageResponse: document.querySelector("#ai-triage-response"),
+  aiTriageStatus: document.querySelector("#ai-triage-status"),
+  aiTriageSubmit: document.querySelector("#ai-triage-submit"),
   blueprintBuilder: document.querySelector("#blueprint-builder"),
   openBlueprintBuilder: document.querySelector("#open-blueprint-builder"),
   workflowGrid: document.querySelector("#workflow-grid"),
@@ -75,6 +95,7 @@ const elements = {
   lastUpdated: document.querySelector("#last-updated"),
   logsList: document.querySelector("#logs-list"),
   logsClear: document.querySelector("#logs-clear"),
+  logsExport: document.querySelector("#logs-export"),
   logsLiveStatus: document.querySelector("#logs-live-status"),
   logsRefresh: document.querySelector("#logs-refresh"),
   logsScope: document.querySelector("#logs-scope"),
@@ -82,8 +103,11 @@ const elements = {
   logsSourceFilter: document.querySelector("#logs-source-filter"),
   logsSort: document.querySelector("#logs-sort"),
   logsSummary: document.querySelector("#logs-summary"),
+  notificationLogs: document.querySelector("#notification-logs"),
   mailContent: document.querySelector("#mail-content"),
   mailActions: document.querySelector("#mail-actions"),
+  mailFilter: document.querySelector("#mail-filter"),
+  mailFilterSummary: document.querySelector("#mail-filter-summary"),
   mailList: document.querySelector("#mail-list"),
   mailSubject: document.querySelector("#mail-subject"),
   namespaceList: document.querySelector("#namespace-list"),
@@ -104,6 +128,20 @@ const elements = {
   serviceDetail: document.querySelector("#service-detail"),
   servicesList: document.querySelector("#services-list"),
   summaryGrid: document.querySelector("#summary-grid"),
+  scenarioPanel: document.querySelector("#scenario-panel"),
+  scenarioHeading: document.querySelector("#scenario-heading"),
+  scenarioMessage: document.querySelector("#scenario-message"),
+  scenarioStatus: document.querySelector("#scenario-status"),
+  brandProduct: document.querySelector("#brand-product"),
+  dashboardTitle: document.querySelector("#dashboard-title"),
+  dashboardContext: document.querySelector("#dashboard-context"),
+  esdOverviewPanel: document.querySelector("#esd-overview-panel"),
+  esdOverviewStatus: document.querySelector("#esd-overview-status"),
+  esdOverviewMessage: document.querySelector("#esd-overview-message"),
+  esdOverviewGrid: document.querySelector("#esd-overview-grid"),
+  esdCatalogStatus: document.querySelector("#esd-catalog-status"),
+  esdCatalogMessage: document.querySelector("#esd-catalog-message"),
+  esdCatalogGrid: document.querySelector("#esd-catalog-grid"),
 };
 
 function escapeHtml(value) {
@@ -163,6 +201,60 @@ function summaryCard(label, value, tone = "") {
   return `<article class="summary-card ${escapeHtml(tone)}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`;
 }
 
+const MAIL_FILTER_LABELS = {
+  all: "All notifications",
+  attention: "Needs attention",
+  warning: "Warnings",
+  error: "Errors",
+  failure: "Failures",
+  security: "Security",
+};
+
+function notificationFilterForWorkflow(status) {
+  const normalized = String(status || "").toLowerCase();
+  if (/(fail|fatal)/.test(normalized)) return "failure";
+  if (/error/.test(normalized)) return "error";
+  if (/(warn|defer|interrupt|running)/.test(normalized)) return "warning";
+  return "attention";
+}
+
+function notificationFilterForService(service) {
+  const normalized = `${service?.state || ""} ${service?.detail || ""}`.toLowerCase();
+  if (/(fail|fatal)/.test(normalized)) return "failure";
+  if (/error/.test(normalized)) return "error";
+  if (/(warn|degrad|attention)/.test(normalized)) return "warning";
+  return "all";
+}
+
+function notificationFilterLabel(filter) {
+  return MAIL_FILTER_LABELS[filter] || MAIL_FILTER_LABELS.all;
+}
+
+function openNotifications(filter = "all") {
+  state.mailFilter = Object.hasOwn(MAIL_FILTER_LABELS, filter) ? filter : "all";
+  state.selectedMail = null;
+  selectView("mail");
+  renderMail(state.mail);
+  if (state.selectedMail) void loadMailMessage(state.selectedMail);
+  elements.mailFilter?.querySelector("button[aria-pressed='true']")?.focus();
+}
+
+function openNotificationLogs() {
+  selectView("mail");
+  renderLogs(state.logs);
+  window.requestAnimationFrame(() => {
+    elements.notificationLogs?.scrollIntoView({behavior: "smooth", block: "start"});
+    elements.notificationLogs?.focus({preventScroll: true});
+  });
+}
+
+function observabilityNotificationCard(label, value, tone, filter, description) {
+  return `<button class="summary-card observability-notification-card ${escapeHtml(tone)}" type="button"
+    data-observability-notifications="${escapeHtml(filter)}" aria-label="${escapeHtml(description || `Open ${notificationFilterLabel(filter).toLowerCase()}`)}">
+    <span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>Open ${escapeHtml(notificationFilterLabel(filter).toLowerCase())}</small>
+  </button>`;
+}
+
 function renderSummary(inventory) {
   const cluster = inventory.cluster;
   const running = cluster.state === "running";
@@ -189,6 +281,10 @@ function renderSummary(inventory) {
   const diskTone = diskPercent >= 90 ? "critical" : diskPercent >= 80 ? "warning" : "";
   const fleetV2Count = (inventory.fleet_v2 || []).length;
   const fleetTotal = (inventory.fleet || []).length + fleetV2Count;
+  const serviceState = (id) => {
+    const service = (state.payload?.services || []).find((item) => item.id === id);
+    return service?.state === "healthy" ? "Installed" : service ? "Attention" : "Not installed";
+  };
   elements.summaryGrid.innerHTML = [
     summaryCard("Namespaces ready", `${healthyNamespaces}/${inventory.namespaces.length}`),
     summaryCard("Pods ready", `${readyPods}/${inventory.pods.length}`),
@@ -196,6 +292,8 @@ function renderSummary(inventory) {
     summaryCard("Fleet nodes", fleetTotal || "0"),
     summaryCard("Disk usage", disk, diskTone),
     summaryCard("Blueprints", state.payload?.environment_blueprints?.length || "0"),
+    summaryCard("Local Gitea", serviceState("gitea"), serviceState("gitea") === "Installed" ? "" : "warning"),
+    summaryCard("Local Grafana", serviceState("grafana"), serviceState("grafana") === "Installed" ? "" : "warning"),
     summaryCard("Python v2 CLI", inventory.tool?.v2_available ? "Available" : "Not installed"),
   ].join("");
 }
@@ -204,7 +302,7 @@ const roleFocus = {
   operator: {
     title: "Operator workspace",
     message: "Review current workflow state, deferred work, and redacted diagnostics before taking an explicitly approved action.",
-    actions: [["logs", "Review diagnostics"], ["access", "Open service catalog"], ["mail", "Review notifications"]],
+    actions: [["mail-logs", "Review diagnostics"], ["access", "Open service catalog"], ["mail", "Review notifications"]],
   },
   learner: {
     title: "Learning workspace",
@@ -214,7 +312,7 @@ const roleFocus = {
   observer: {
     title: "Observability workspace",
     message: "Compare the live local inventory with normalized event evidence. Grafana is linked when installed, but no telemetry source is assumed.",
-    actions: [["access", "Inspect services"], ["logs", "Review events"], ["overview", "View environment summary"]],
+    actions: [["observability", "Open observability"], ["mail-logs", "Review events"], ["overview", "View environment summary"]],
   },
 };
 
@@ -226,7 +324,10 @@ function renderRoleFocus() {
     `<button class="button secondary" type="button" data-role-view="${escapeHtml(view)}">${escapeHtml(label)}</button>`,
   ).join("");
   elements.roleFocusActions.querySelectorAll("button[data-role-view]").forEach((button) => {
-    button.addEventListener("click", () => selectView(button.dataset.roleView));
+    button.addEventListener("click", () => {
+      if (button.dataset.roleView === "mail-logs") openNotificationLogs();
+      else selectView(button.dataset.roleView);
+    });
   });
   document.querySelectorAll("button[data-role]").forEach((button) => {
     const active = button.dataset.role === state.activeRole;
@@ -238,13 +339,62 @@ function renderRoleFocus() {
 function selectService(serviceId) {
   state.selectedService = serviceId;
   renderServiceCatalog(state.payload?.services || []);
+  renderObservabilityWorkspace(
+    state.payload?.inventory || {}, state.payload?.services || [], state.payload?.grafana_services || [],
+  );
 }
 
 function openServiceLogs(service) {
   state.logSource = service.source;
   state.logSeverity = "all";
-  selectView("logs");
-  renderLogs(state.logs);
+  openNotificationLogs();
+}
+
+function servicePillClass(service) {
+  return service.state === "healthy" ? "running" : service.state === "disabled" ? "disabled" : "degraded";
+}
+
+function serviceWorkflowText() {
+  const workflow = state.payload?.workflow;
+  if (!workflow) return "No local workflow journal is available.";
+  const progress = workflow.planned_total
+    ? `${workflow.completed_phases || 0}/${workflow.planned_total} planned phases complete`
+    : "workflow progress unavailable";
+  return workflow.current_phase?.name
+    ? `${workflow.workflow || "Local workflow"}: ${progress}; currently ${workflow.current_phase.name}.`
+    : `${workflow.workflow || "Local workflow"}: ${workflow.status || "unknown"}; ${progress}.`;
+}
+
+function serviceResourceText() {
+  const inventory = state.payload?.inventory || {};
+  const readyPods = (inventory.pods || []).filter(
+    (pod) => pod.phase === "Running" && pod.ready_containers === pod.total_containers,
+  ).length;
+  return `${readyPods}/${(inventory.pods || []).length} pods ready · ${(inventory.routes || []).filter((route) => route.admitted).length} admitted routes · ${(inventory.namespaces || []).length} namespaces observed`;
+}
+
+function serviceDetailMarkup(service, observability = false) {
+  const note = observability
+    ? "This view refreshes from local, redacted inventory. It does not claim per-service traffic, logs, CPU, memory, or time-series telemetry unless an approved source is configured in Grafana."
+    : "Recovery remains explicit: review local evidence first, then use only the targeted action shown by the workflow or native product console.";
+  return `
+    <div class="service-detail-heading"><div><p class="eyebrow">${escapeHtml(service.category)}</p><h3>${escapeHtml(service.name)}</h3></div><span class="pill ${servicePillClass(service)}">${escapeHtml(service.state)}</span></div>
+    <dl class="service-metadata"><div><dt>Current status</dt><dd>${escapeHtml(service.detail)}</dd></div><div><dt>Source node</dt><dd>${escapeHtml(service.node)}</dd></div><div><dt>Event source</dt><dd><code>${escapeHtml(service.source)}</code></dd></div><div><dt>Workflow position</dt><dd>${escapeHtml(serviceWorkflowText())}</dd></div><div><dt>Observed resource context</dt><dd>${escapeHtml(serviceResourceText())}</dd></div></dl>
+    <p class="muted">${escapeHtml(note)}</p>
+    ${featureGuidanceMarkup(service.id)}
+    <div class="service-detail-actions">
+      <button class="button secondary" type="button" data-service-logs>View related local events</button>
+      <button class="button secondary" type="button" data-service-notifications data-service-notification-filter="${escapeHtml(notificationFilterForService(service))}">Open ${escapeHtml(notificationFilterLabel(notificationFilterForService(service)).toLowerCase())}</button>
+      ${service.url ? `<a class="button secondary" href="${escapeHtml(service.url)}" target="_blank" rel="noopener noreferrer">Open native console</a>` : ""}
+    </div>`;
+}
+
+function bindServiceDetail(container, service) {
+  container.querySelector("button[data-service-logs]")?.addEventListener("click", () => openServiceLogs(service));
+  container.querySelector("button[data-service-notifications]")?.addEventListener("click", (event) => {
+    openNotifications(event.currentTarget.dataset.serviceNotificationFilter || "all");
+  });
+  bindFeatureGuidance(container);
 }
 
 function renderServiceCatalog(services) {
@@ -265,23 +415,8 @@ function renderServiceCatalog(services) {
     elements.serviceDetail.innerHTML = '<p class="empty-state">Choose a service to view its operational context.</p>';
     return;
   }
-  const workflow = state.payload?.workflow;
-  const workflowText = workflow
-    ? `Latest workflow: ${workflow.workflow || "local workflow"} is ${workflow.status || "unknown"}.`
-    : "No local workflow journal is available.";
-  elements.serviceDetail.innerHTML = `
-    <div class="service-detail-heading"><div><p class="eyebrow">${escapeHtml(service.category)}</p><h3>${escapeHtml(service.name)}</h3></div><span class="pill ${service.state === "healthy" ? "running" : service.state === "disabled" ? "disabled" : "degraded"}">${escapeHtml(service.state)}</span></div>
-    <dl class="service-metadata"><div><dt>Current status</dt><dd>${escapeHtml(service.detail)}</dd></div><div><dt>Source node</dt><dd>${escapeHtml(service.node)}</dd></div><div><dt>Event source</dt><dd><code>${escapeHtml(service.source)}</code></dd></div><div><dt>Workflow context</dt><dd>${escapeHtml(workflowText)}</dd></div></dl>
-    <p class="muted">Recovery remains explicit: review local evidence first, then use only the targeted action shown by the workflow or native product console.</p>
-    ${featureGuidanceMarkup(service.id)}
-    <div class="service-detail-actions">
-      <button class="button secondary" type="button" data-service-logs>View related local events</button>
-      <button class="button secondary" type="button" data-service-notifications>Open notifications</button>
-      ${service.url ? `<a class="button secondary" href="${escapeHtml(service.url)}" target="_blank" rel="noopener noreferrer">Open native console</a>` : ""}
-    </div>`;
-  elements.serviceDetail.querySelector("button[data-service-logs]")?.addEventListener("click", () => openServiceLogs(service));
-  elements.serviceDetail.querySelector("button[data-service-notifications]")?.addEventListener("click", () => selectView("mail"));
-  bindFeatureGuidance(elements.serviceDetail);
+  elements.serviceDetail.innerHTML = serviceDetailMarkup(service);
+  bindServiceDetail(elements.serviceDetail, service);
 }
 
 function formatGib(value) {
@@ -322,29 +457,84 @@ function renderCapacity(inventory) {
   }
 }
 
-function renderObservability(inventory, grafanaServices) {
-  const services = Array.isArray(grafanaServices) ? grafanaServices : [];
-  const grafana = services[0];
-  const readyPods = inventory.pods.filter(
+function topologyGroups(services) {
+  const items = Array.isArray(services) ? services : [];
+  return [
+    {label: "Foundation", match: (service) => service.category === "Platform" || service.id === "grafana" || service.id === "gitea"},
+    {label: "Automation", match: (service) => service.category === "Add-on" || service.category === "OpenShift route"},
+    {label: "Managed targets", match: (service) => service.category.includes("Fleet node")},
+    {label: "Evidence", match: () => false, synthetic: true},
+  ].map((group) => ({
+    ...group,
+    items: group.synthetic
+      ? [{id: "workflow-evidence", name: "Workflow and local event evidence", state: state.payload?.workflow?.status === "failed" ? "warning" : "healthy", category: "Evidence", node: "Dashboard"}]
+      : items.filter(group.match).slice(0, 8),
+  })).filter((group) => group.items.length);
+}
+
+function renderObservabilityWorkspace(inventory, services, grafanaServices) {
+  const items = Array.isArray(services) ? services : [];
+  const grafana = Array.isArray(grafanaServices) ? grafanaServices[0] : null;
+  if (!items.some((service) => service.id === state.selectedService)) {
+    state.selectedService = items[0]?.id || null;
+  }
+  const ready = items.filter((service) => service.state === "healthy").length;
+  const attention = items.filter((service) => service.state === "warning" || service.state === "error").length;
+  const readyPods = (inventory.pods || []).filter(
     (pod) => pod.phase === "Running" && pod.ready_containers === pod.total_containers,
   ).length;
-  const admittedRoutes = inventory.routes.filter((route) => route.admitted).length;
-  const configured = Boolean(grafana);
-  elements.observabilityPanel.classList.remove("warning");
-  elements.observabilityStatus.className = `pill ${configured ? "running" : "disabled"}`;
-  elements.observabilityStatus.textContent = configured ? "Grafana ready" : "Not configured";
-  elements.observabilityGrid.innerHTML = [
-    summaryCard("Cluster pods ready", `${readyPods}/${inventory.pods.length}`),
-    summaryCard("Admitted routes", admittedRoutes),
-    summaryCard("Fleet nodes", (inventory.fleet || []).length + (inventory.fleet_v2 || []).length),
-    summaryCard("Grafana endpoint", configured ? "Available" : "Not installed", configured ? "" : "warning"),
+  const workflow = state.payload?.workflow;
+  const workflowStatus = workflow?.status || "No workflow";
+  elements.observabilityWorkspaceSummary.textContent = `${ready}/${items.length} observed services healthy · ${attention} need attention · ${serviceWorkflowText()}`;
+  elements.observabilityLiveStatus.textContent = `Last dashboard refresh ${new Date().toLocaleTimeString()}`;
+  const workflowFilter = notificationFilterForWorkflow(workflowStatus);
+  elements.observabilitySummaryGrid.innerHTML = [
+    observabilityNotificationCard("Services healthy", `${ready}/${items.length}`, attention ? "warning" : "", attention ? "attention" : "all", "Open notifications for observed services"),
+    observabilityNotificationCard("Needs attention", attention || "0", attention ? "critical" : "", "attention", "Open warning, error, failure, and security notifications"),
+    observabilityNotificationCard("Pods ready", `${readyPods}/${(inventory.pods || []).length}`, readyPods === (inventory.pods || []).length ? "" : "warning", readyPods === (inventory.pods || []).length ? "all" : "attention", "Open notifications related to pod readiness"),
+    observabilityNotificationCard("Workflow", workflowStatus, workflowStatus === "failed" ? "critical" : workflowStatus === "running" ? "warning" : "", workflowFilter, "Open notifications related to the current workflow"),
+    observabilityNotificationCard("Grafana", grafana ? "Linked" : "Not installed", grafana ? "" : "warning", grafana ? "all" : "warning", "Open Grafana and observability notifications"),
   ].join("");
-  elements.observabilityMessage.textContent = configured
-    ? "This Red Hat-styled local overview is sourced from the dashboard's live, redacted inventory. Grafana is deliberately installed without a telemetry data source; add an approved Prometheus, Loki, or other source before expecting time-series data."
-    : "Install the local Grafana add-on to add a dedicated observability endpoint. This overview remains a local inventory visualization and does not imply that telemetry collection is configured.";
-  elements.observabilityActions.innerHTML = configured
-    ? `<a class="button secondary" href="${escapeHtml(grafana.url)}" target="_blank" rel="noopener noreferrer">Open local Grafana</a>`
-    : "";
+  elements.observabilitySummaryGrid.querySelectorAll("button[data-observability-notifications]").forEach((button) => {
+    button.addEventListener("click", () => openNotifications(button.dataset.observabilityNotifications));
+  });
+  elements.observabilityGrafana.classList.toggle("hidden", !grafana);
+  if (grafana) elements.observabilityGrafana.href = grafana.url;
+
+  elements.observabilityTopology.innerHTML = topologyGroups(items).map((group, index) => `
+    <section class="topology-stage" role="listitem">
+      <div class="topology-stage-heading"><span>${escapeHtml(group.label)}</span>${index < 3 ? '<span class="topology-arrow" aria-hidden="true">→</span>' : ""}</div>
+      <div class="topology-nodes">${group.items.map((service) => service.id === "workflow-evidence" ? `
+        <button class="topology-node ${service.state === "healthy" ? "healthy" : "warning"}" type="button" data-observability-notifications="${escapeHtml(workflowFilter)}"><strong>${escapeHtml(service.name)}</strong><small>${escapeHtml(service.category)} · Open ${escapeHtml(notificationFilterLabel(workflowFilter).toLowerCase())}</small></button>` : `
+        <button class="topology-node ${escapeHtml(service.state)} ${service.id === state.selectedService ? "active" : ""}" type="button" data-observability-service="${escapeHtml(service.id)}"><strong>${escapeHtml(service.name)}</strong><small>${escapeHtml(service.node)}</small></button>`).join("")}</div>
+    </section>`).join("") || '<p class="empty-state">No service relationships are available from the latest local inventory.</p>';
+  elements.observabilityTopology.querySelectorAll("button[data-observability-service]").forEach((button) => {
+    button.addEventListener("click", () => selectService(button.dataset.observabilityService));
+  });
+  elements.observabilityTopology.querySelectorAll("button[data-observability-notifications]").forEach((button) => {
+    button.addEventListener("click", () => openNotifications(button.dataset.observabilityNotifications));
+  });
+
+  elements.observabilityServicesList.innerHTML = items.length ? items.map((service) => `
+    <article class="observability-service-card ${service.id === state.selectedService ? "active" : ""}">
+      <button class="observability-service-open" type="button" data-observability-service="${escapeHtml(service.id)}" aria-label="Inspect ${escapeHtml(service.name)}">
+        <span class="service-state-mark ${servicePillClass(service)}" aria-hidden="true"></span><span><strong>${escapeHtml(service.name)}</strong><small>${escapeHtml(service.category)} · ${escapeHtml(service.node)}</small></span>
+      </button>
+      <button class="pill ${servicePillClass(service)} observability-notification-link" type="button" data-observability-notifications="${escapeHtml(notificationFilterForService(service))}" aria-label="Open ${escapeHtml(notificationFilterLabel(notificationFilterForService(service)).toLowerCase())} for ${escapeHtml(service.name)}">${escapeHtml(service.state)}</button>
+    </article>`).join("") : '<p class="empty-state">No observed services are available from the latest local inventory.</p>';
+  elements.observabilityServicesList.querySelectorAll("button[data-observability-service]").forEach((button) => {
+    button.addEventListener("click", () => selectService(button.dataset.observabilityService));
+  });
+  elements.observabilityServicesList.querySelectorAll("button[data-observability-notifications]").forEach((button) => {
+    button.addEventListener("click", () => openNotifications(button.dataset.observabilityNotifications));
+  });
+  const selected = items.find((service) => service.id === state.selectedService);
+  if (!selected) {
+    elements.observabilityServiceDetail.innerHTML = '<p class="empty-state">Choose a service to inspect its operational context.</p>';
+    return;
+  }
+  elements.observabilityServiceDetail.innerHTML = serviceDetailMarkup(selected, true);
+  bindServiceDetail(elements.observabilityServiceDetail, selected);
 }
 
 function renderBlueprints(blueprints) {
@@ -372,7 +562,76 @@ function renderBlueprints(blueprints) {
     "Select a saved blueprint to validate it and deploy its local foundation and chosen add-ons. Deployment requires a separate confirmation and uses only already-configured Vault references.";
 }
 
-function renderSecurityStatus(securityStatus) {
+function securityComponentVersion(value, fallback = "Runtime version not reported") {
+  const version = String(value || "").trim();
+  return version ? `Version ${version.replace(/^v(?=\d)/, "")}` : fallback;
+}
+
+function securityComponentCoverage(payload, status) {
+  const inventory = payload?.inventory || {};
+  const addons = Array.isArray(payload?.addons) ? payload.addons.filter((addon) => addon.enabled) : [];
+  const openDemoVersion = String(inventory.tool?.version || "").match(/\d+(?:\.\d+)+/)?.[0] || "";
+  return [
+    {
+      name: "Ansible Automation Platform",
+      version: securityComponentVersion(status.version),
+      category: "Platform",
+      state: ["clear", "review"].includes(status.state) ? status.state : "not_checked",
+      detail: ["clear", "review"].includes(status.state)
+        ? "Public AAP release summary checked" : "Public AAP release summary not checked",
+    },
+    {
+      name: "OpenShift local cluster",
+      version: securityComponentVersion(
+        inventory.cluster?.vm?.openshift_version || inventory.cluster?.kubernetes_version,
+      ),
+      category: "Platform",
+      state: inventory.cluster?.state === "running" ? "native_review" : "unavailable",
+      detail: inventory.cluster?.state === "running"
+        ? "Observed locally; use native OpenShift security and update guidance" : "Cluster is not running or cannot be observed",
+    },
+    ...addons.map((addon) => {
+      const configured = ["running", "enabled"].includes(addon.state);
+      const statusPending = addon.status_pending === true;
+      return {
+        name: addon.name,
+        // Add-on contracts do not claim a runtime product version. Show the
+        // local OpenDemo revision separately rather than inventing one.
+        version: securityComponentVersion(
+          addon.version,
+          openDemoVersion ? `OpenDemo configuration ${openDemoVersion}` : "Runtime version not reported",
+        ),
+        category: "Configured product",
+        state: statusPending ? "status_pending" : configured ? "native_review" : "attention",
+        detail: statusPending
+          ? "Configured locally; live runtime status is still being collected"
+          : configured
+            ? "Configured locally; product-specific advisories require native review"
+            : `${stateLabel(addon.state)} locally; review operational and security evidence`,
+      };
+    }),
+  ];
+}
+
+function securityComponentTone(component) {
+  if (component.state === "clear") return "running";
+  if (component.state === "review" || component.state === "attention") return "degraded";
+  return "disabled";
+}
+
+function securityComponentLabel(component) {
+  return {
+    clear: "No listed findings",
+    review: "Review advisories",
+    attention: "Needs attention",
+    native_review: "Native review needed",
+    status_pending: "Live status pending",
+    unavailable: "Unavailable",
+    not_checked: "Not checked",
+  }[component.state] || "Not checked";
+}
+
+function renderSecurityStatus(securityStatus, payload = state.payload) {
   const status = securityStatus && typeof securityStatus === "object"
     ? securityStatus : {state: "not_checked"};
   const stateName = String(status.state || "not_checked");
@@ -385,26 +644,37 @@ function renderSecurityStatus(securityStatus) {
   elements.securityStatusPanel.classList.toggle("warning", stateName === "review" || stateName === "unavailable");
   elements.securityStatusBadge.className = `pill ${tone}`;
   elements.securityStatusBadge.textContent = label;
-  elements.securityStatusGrid.innerHTML = hasSummary ? [
-    summaryCard("Configured release", `AAP ${version}`),
-    summaryCard("Support phase", status.support_phase || "Unknown"),
-    summaryCard("Published advisories", status.advisories ?? 0, Number(status.advisories) ? "warning" : ""),
-    summaryCard("New open CVEs", status.new_open_cves ?? 0, Number(status.new_open_cves) ? "warning" : ""),
-    summaryCard("Current-image findings", status.image_findings ?? 0, Number(status.image_findings) ? "critical" : ""),
-  ].join("") : [summaryCard("Configured release", `AAP ${version}`)].join("");
+  const components = securityComponentCoverage(payload, status);
+  const nativeReviewCount = components.filter((component) => component.state === "native_review").length;
+  elements.securityStatusGrid.innerHTML = [
+    summaryCard("Products in scope", components.length),
+    summaryCard("Configured products", components.filter((component) => component.category === "Configured product").length),
+    summaryCard("Native reviews needed", nativeReviewCount, nativeReviewCount ? "warning" : ""),
+    summaryCard("AAP advisories", status.advisories ?? "Not checked", Number(status.advisories) ? "warning" : ""),
+    ...(hasSummary ? [
+      summaryCard("AAP support phase", status.support_phase || "Unknown"),
+      summaryCard("New open CVEs", status.new_open_cves ?? 0, Number(status.new_open_cves) ? "warning" : ""),
+      summaryCard("Current-image findings", status.image_findings ?? 0, Number(status.image_findings) ? "critical" : ""),
+    ] : []),
+  ].join("");
+  elements.securityStatusComponents.innerHTML = components.map((component) => `
+    <article class="security-status-component">
+      <div><strong>${escapeHtml(component.name)} <span class="security-component-version">${escapeHtml(component.version)}</span></strong><span>${escapeHtml(component.category)} · ${escapeHtml(component.detail)}</span></div>
+      <span class="pill ${securityComponentTone(component)}">${escapeHtml(securityComponentLabel(component))}</span>
+    </article>`).join("");
   const updated = status.last_updated ? ` Source last updated ${status.last_updated}.` : "";
   const stale = status.stale ? " The saved result is over 15 minutes old; check again before relying on it." : "";
-  elements.securityStatusMessage.textContent = `${status.scope || "Public status is unavailable."}${updated}${stale}`;
+  elements.securityStatusMessage.textContent = `${status.scope || "AAP public status is unavailable."} ${components.length} installed or configured product${components.length === 1 ? " is" : "s are"} listed below from local inventory. A local configuration record does not establish product security posture.${updated}${stale}`;
   const details = typeof status.details_url === "string" ? status.details_url : "";
   const official = typeof status.official_guidance_url === "string" ? status.official_guidance_url : "";
   elements.securityStatusActions.innerHTML = [
-    '<button id="security-status-refresh" class="button secondary" type="button">Check security status</button>',
+    '<button id="security-status-refresh" class="button secondary" type="button">Check AAP release status</button>',
     details ? `<a class="button secondary" href="${escapeHtml(details)}" target="_blank" rel="noopener noreferrer">Open release details</a>` : "",
     official ? `<a class="button secondary" href="${escapeHtml(official)}" target="_blank" rel="noopener noreferrer">Red Hat security guidance</a>` : "",
   ].join("");
   elements.securityStatusRefresh = document.querySelector("#security-status-refresh");
   elements.securityStatusRefresh.disabled = state.securityStatusRefreshing;
-  elements.securityStatusRefresh.textContent = state.securityStatusRefreshing ? "Checking…" : "Check security status";
+  elements.securityStatusRefresh.textContent = state.securityStatusRefreshing ? "Checking AAP…" : "Check AAP release status";
   elements.securityStatusRefresh.addEventListener("click", refreshSecurityStatus);
 }
 
@@ -461,6 +731,12 @@ function newBlueprintDraft(profile) {
     customer_id: "", operator: "", approval_contact: "", cost_center: "",
     cluster_preset: "openshift", optional_addons: [...profile.optional_addons],
   };
+}
+
+function blueprintCommand(profile, preset) {
+  const profileFlag = profile?.create_profile;
+  const presetFlag = preset === "openshift" ? "--sno" : "--microshift";
+  return profileFlag ? `aap-demo create --${profileFlag} ${presetFlag}` : "";
 }
 
 function blueprintPortableDocument(draft) {
@@ -585,7 +861,7 @@ function renderBlueprintBuilder(profiles) {
       <section><h3>3. Choose the local cluster</h3><fieldset class="blueprint-select-group"><legend>Cluster type <span>(choose one)</span></legend><div class="blueprint-choice-row">
         <label class="blueprint-choice ${draft.cluster_preset === "openshift" ? "active" : ""}"><input type="radio" name="blueprint-preset" value="openshift" data-blueprint-preset="openshift" ${draft.cluster_preset === "openshift" ? "checked" : ""}> <span>Single-node OpenShift</span></label>
         <label class="blueprint-choice ${draft.cluster_preset === "microshift" ? "active" : ""}"><input type="radio" name="blueprint-preset" value="microshift" data-blueprint-preset="microshift" ${draft.cluster_preset === "microshift" ? "checked" : ""}> <span>MicroShift</span></label>
-      </div></fieldset></section>
+      </div></fieldset><p class="muted">CLI equivalent after review: <code>${escapeHtml(blueprintCommand(profile, draft.cluster_preset))}</code>. Saving this plan does not run that command.</p></section>
       <section><h3>4. Add optional capabilities</h3><p class="muted">Choose any that belong in this plan. Leave a box clear when it is not part of the review.</p>
         <fieldset class="blueprint-select-group"><legend>Optional capabilities <span>(choose any)</span></legend><div class="blueprint-options">
           ${profile.optional_addons.map((addon) => `<label class="blueprint-option"><input type="checkbox" data-blueprint-addon="${escapeHtml(addon)}" value="${escapeHtml(addon)}" ${draft.optional_addons.includes(addon) ? "checked" : ""}><span>${escapeHtml(addon.replace(/-/g, " "))}</span></label>`).join("")}
@@ -759,7 +1035,7 @@ function renderCategories(addons) {
 }
 
 function selectView(view) {
-  if (!["overview", "platform-plans", "demos", "howto", "patch-labs", "readiness", "logs", "addons", "capabilities", "access", "mail"].includes(view)) {
+  if (!["overview", "platform-plans", "demos", "howto", "patch-labs", "readiness", "observability", "install", "addons", "capabilities", "access", "mail"].includes(view)) {
     return;
   }
   state.activeView = view;
@@ -771,13 +1047,14 @@ function selectView(view) {
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   });
-  if (view === "logs") refreshLogs();
+  if (view === "mail") refreshLogs();
 }
 
 const workbooks = [
   {
     id: "getting-started", title: "2. Start here: verify the learning lab",
     synopsis: "Confirm the local platform is ready before using a demo. This separates installed configuration from live integration evidence.",
+    diagram: "Learner → Dashboard → Demo readiness\nDashboard → redacted local status and integration evidence\nLearner → native AAP controls → approved inventory and template\nAAP → scoped target → job evidence and local notification",
     caveats: ["Readiness is local and non-destructive; it does not prove external credentials or a complete scenario.", "Never paste a password, token, pull secret, or private key into a workbook or job extra vars."],
     steps: ["Open Overview and confirm the cluster is running and the latest workflow has no failed phase.", "Open Demo readiness to see configured add-ons and missing dependencies.", "Use Check integrations from a demo or run aap-demo check-integrations for authenticated, read-only evidence.", "Open Services and Fleet; confirm the AAP route and required Fleet nodes are running.", "Only then open AAP and launch the selected template with the operator-approved inventory and credential."],
     lookFor: ["AAP Controller, Private Automation Hub, and Fleet-ping show PASS in integration evidence.", "The dashboard displays no secret values; credentials stay in the encrypted Vault."],
@@ -785,6 +1062,7 @@ const workbooks = [
   {
     id: "product-demos", title: "3. Product Demos and Automation Orchestrator catalog",
     synopsis: "Product Demos imports repeatable AAP templates and supporting records. The Automation Orchestrator catalog adds visual workflow demos that launch those reviewed AAP templates.",
+    diagram: "Learner → AAP Controller template → APD project / inventory / execution environment\nAPD → Fleet or Linux target\nAPD ⇢ operator-supplied Windows, network, cloud, or OpenShift target\nAutomation Orchestrator ⇢ reviewed visual workflow → AAP template",
     caveats: ["Installation does not run domain templates or AO workflows for you.", "Cloud, Windows, OpenShift, Lightspeed, ServiceNow, Mattermost, and AWS examples can require external resources, approvals, or specialized infrastructure. Review template survey inputs and credential requirements first."],
     steps: ["Open Demos and select the Product Demos entry; confirm it is configured.", "Open AAP from Services and Fleet, then select Templates.", "For visual orchestration, open Automation Orchestrator and inspect the matching workflow before launch.", "Choose an APD or AAP Orchestrator Demos template appropriate for your lab.", "Read the template description, inventory, credential, execution environment, and survey before Launch.", "Launch one domain at a time and watch its Job output and AO event stream to learn the execution flow.", "Record changes and outcomes in your own lab notes before trying another domain."],
     lookFor: ["Successful AAP job status, expected APD organization/project records, and matching AO workflow nodes.", "A scheduled execution pod; capacity problems and missing external credentials should be reported before job launch."],
@@ -792,13 +1070,31 @@ const workbooks = [
   {
     id: "lightwell", title: "4. Lightwell CI/CD and approval flow",
     synopsis: "A safe simulation of a pull-request, CI, remediation, and approval workflow across Gitea, AAP, and Automation Orchestrator.",
+    diagram: "Operator → owned Gitea repository → scoped CI runner → AAP template\nAAP → dedicated Fleet application host\nOpenFlake change simulation → Automation Orchestrator → human approval\nApproved → controlled promotion | Rejected → review or stop",
     caveats: ["This is a simulation, not a real Lightwell backport service.", "A dedicated Fleet application host, owned Gitea repository/runner, and OpenFlake configuration are required."],
     steps: ["Open Demos and select Lightwell CI/CD; use its read-only integration check first.", "Open Gitea and inspect the owned repository, branch, and CI pipeline configuration.", "In AAP, launch the simulation template deliberately; review the generated job output and PR link.", "Review the change in Gitea. Do not merge an unexpected or unreviewed PR.", "Open Automation Orchestrator to inspect the approval and promotion workflow.", "Approve only after validating scope, target host, and expected rollback path."],
     lookFor: ["Verified TLS endpoints and a repository-scoped, unprivileged runner.", "A human approval boundary before a production-like promotion."],
   },
   {
+    id: "enterprise-delivery", title: "4a. Enterprise solution-delivery reference",
+    synopsis: "Discuss a governed solution-bundle model in an owned disposable lab: assemble, approve, demonstrate, observe, and improve.",
+    diagram: "Reference blueprint → named learning approval\nOwned Gitea + Private Automation Hub → AAP template / execution environment\nSatellite ↔ AAP → owned disposable lab target\nAutomation Orchestrator → approval and workflow evidence\nLab + AAP + Satellite → Grafana and Local Capture Mailbox → learning review",
+    caveats: ["This is a non-production reference model, not a customer deployment, remote installer, or replacement for customer change management.", "Do not connect it to a production customer inventory, entitlement, network, identity system, credential, or scheduling system."],
+    steps: ["Open Platform Plans and create or import a reviewable blueprint for one owned disposable solution bundle.", "Record the lab scope, owner, supported target, exercise window, rollback owner, and acceptance evidence; never add secrets to the blueprint.", "Keep the template, playbook, collection version, and execution environment in the owned Gitea and Private Automation Hub supply path.", "In Satellite and AAP, select only an authorized lab lifecycle environment, inventory, and least-privilege lab credential.", "Use the native AAP survey for non-secret options and Automation Orchestrator for a named learning approval before the changing lab job.", "Review redacted AAP results, Satellite state, Grafana evidence, and Local Capture Mailbox notifications before closing the exercise."],
+    lookFor: ["A traceable link from blueprint to source version, AAP template, approval, job result, and learning evidence.", "No secrets in plans, surveys, logs, dashboard cards, or notifications; Vault-backed credentials remain local."],
+  },
+  {
+    id: "community-practice-scenarios", title: "4b. Community of Practice scenarios",
+    synopsis: "Choose a consulting, education, partner-service prototype, or outreach learning pattern without crossing into production deployment.",
+    diagram: "Participant → Red Hat OpenDemo workbook → owned disposable learning lab\nConsulting: consultant-led sandbox demonstration\nEducation: separate student or team labs → peer learning\nPartner model: time-boxed lab exercise → reset or remove\nOutreach: guided practice → discuss authorized training and certification paths\nProduction customer environments ⇢ explicitly out of scope",
+    caveats: ["Red Hat OpenDemo is an idea, prototype, and proof of concept. It must never deploy, operate, schedule, or remotely install a production environment.", "The project does not grant licenses, subscriptions, entitlements, vouchers, certifications, customer access, or a managed-service authorization."],
+    steps: ["Choose the audience and use only an owned or explicitly approved disposable learning lab.", "For consulting, demonstrate a known scenario and leave redacted learning evidence; discuss production design separately.", "For education, give each student or team a separate lab and keep Vault files, tokens, and private keys private.", "For a partner-service prototype, manually time-box an instructor-led lab exercise, then stop, reset, or remove the lab at the end.", "For outreach, use the workbooks to explore Red Hat concepts and refer learners to current authorized Red Hat programs for any licensing, training, or certification opportunity."],
+    lookFor: ["A named lab owner, disposable target, learning objective, and reset plan.", "No production inventory, remote installer, schedule, customer credential, or promise of licensing/certification access."],
+  },
+  {
     id: "event-driven", title: "5. Event-Driven Ansible and AI-assisted remediation",
     synopsis: "Learn the pattern: observe an event, enrich it, request approval, automate a bounded remediation, and report the result.",
+    diagram: "Operator-supplied event source ⇢ EDA rulebook activation → rulebook match\nRulebook match → approved AAP job template → explicit non-production target\nLocal model / MCP ⇢ advisory only → reviewed source control\nAAP → event, job, approval, and result audit trail",
     caveats: ["The guarded EDA demo does not create Kafka, cloud resources, credentials, event sources, or rulebook activations.", "AI output is advisory. Keep approval gates and validate generated playbooks before execution."],
     steps: ["Select the guarded EDA demo in Demos and read its prerequisite notice.", "Prepare an approved external event source outside the dashboard.", "In AAP/EDA, inspect the rulebook, decision environment, and target inventory.", "Send a harmless test event and observe the activation event log.", "Review the proposed action and its playbook in source control before approval.", "Run remediation only against an explicitly approved non-production target, then verify and report the outcome."],
     lookFor: ["Events matched by a rulebook and an audit trail linking event, approval, job, and result.", "No automatic privileged or external action without an operator decision."],
@@ -806,6 +1102,7 @@ const workbooks = [
   {
     id: "satellite", title: "6. Satellite lifecycle and content demo",
     synopsis: "Use Satellite for managed-host content, inventory, reporting, and controlled remediation after its separate lab prerequisites are ready.",
+    diagram: "Red Hat CDN ⇢ entitled content → Satellite\nSatellite → content, lifecycle data, and registered managed hosts\nAAP Controller ↔ credentialed inventory and templates ↔ Satellite\nAAP → approved job → selected managed host",
     caveats: ["Satellite is opt-in and disabled until its server, subscription content, credentials, and network are prepared.", "A configured demo does not prove current content sync, reporting, or remote execution."],
     steps: ["Enable the Satellite scenario only after the Satellite server is healthy and its credentials are in the encrypted Vault.", "Run the dashboard read-only check and inspect the Satellite Inventory source in AAP.", "Open Satellite and verify content/sync state before registering hosts.", "Open Hosts → Compliance → SCAP Content and confirm the default SCAP Security Guide content is present; do not assign a policy until its profile matches the target RHEL version.", "In AAP, review the Satellite inventory, credential, and project before launching a demo template.", "Use a disposable managed host for the first remediation run.", "Review job output and Satellite reporting before expanding scope."],
     lookFor: ["Successful inventory-source synchronization and managed host check-in.", "OpenSCAP proxy and default SCAP content are present, but no compliance policy is auto-assigned.", "Certificate validation stays enabled; no insecure TLS bypass."],
@@ -813,6 +1110,7 @@ const workbooks = [
   {
     id: "rhel-leapp", title: "7. RHEL Leapp: evidence and approval before upgrade",
     synopsis: "Offer governed RHEL upgrades as a small AAP service catalog: Ops and application teams can assess, request, and track a campaign, while AAP RBAC and AO keep host access, approvals, and reboots controlled.",
+    diagram: "Requester → AAP assessment and evidence → protected Leapp report\nAAP → remediation review → Automation Orchestrator human approval\nApproved → one host / one consecutive upgrade hop → post-upgrade validation\nFailed evidence or application check → stop and review",
     caveats: ["Leapp supports one consecutive major-version hop; a request for the newest release requires separately approved hops with fresh reports.", "Never auto-answer the Leapp answerfile or bypass entitlement, content signatures, TLS, Satellite lifecycle policy, recovery review, or change approval.", "Snapshots and validation reduce recovery time and risk; they cannot guarantee zero application impact, and bare metal needs a tested recovery procedure."],
     steps: ["Open Patch Labs and select RHEL major upgrade (Leapp); create and validate the reference-only rhel-leapp plan, including recovery, application-validation, and compliance evidence references.", "Prepare the guarded asset pack with RHEL_LEAPP_UPGRADE_PREPARE=true aap-demo enable rhel-leapp-upgrade.", "Import the asset pack into an owned AAP project and attach only a reviewed RHEL inventory and Vault-backed least-privilege credential. Give requesters read-only assessment access; keep the rebooting template and credentials with platform operators.", "Run RHEL | Leapp Estate Report and RHEL | Leapp Assess to categorize readiness without copying full host reports into AO or an LLM.", "Run the separately approved RHEL | Leapp Pre-upgrade job with the exact target minor release. Review the Leapp report and answerfile, resolve every inhibitor, and rerun it.", "Use only a source-controlled remediation adapter for standard entitlement, monitoring, middleware, or agent changes. Never accept an arbitrary command or role through a survey, AO, or MCP prompt.", "In Automation Orchestrator, obtain a fresh human approval for this single host, exact target, recovery/rollback evidence, application plan, compliance baseline, and reboot.", "Run RHEL | Leapp Upgrade serially, then RHEL | Leapp Post-upgrade and RHEL | Leapp Compliance Validate. Stop for review on a failed application service or compliance finding before planning another hop."],
     lookFor: ["Redacted AAP artifacts show RHEL major, report/inhibitor state, expected-service result, and compliance outcome; full reports remain protected in AAP or on the host.", "An MCP/LLM identity can inspect and prepare campaigns only through a restricted AAP role. A named human approval boundary remains before the rebooting job."],
@@ -820,6 +1118,7 @@ const workbooks = [
   {
     id: "windows-operations", title: "8. Windows operations: evidence before change",
     synopsis: "Prepare clean-room Windows health, patching, and limited service-recovery playbooks without importing or launching them.",
+    diagram: "Operator → owned AAP project → least-privilege WinRM or PSRP TLS credential\nRead-only health check → change request and maintenance window review\nApproved scoped change → allow-listed service recovery or patch action\nAAP → redacted job evidence → operator review",
     caveats: ["Use a disposable target first and trusted PSRP or WinRM TLS.", "Patching and service recovery require an explicit approval variable and maintenance-window identifier."],
     steps: ["Enable Windows Operations Lab and review its local asset pack.", "Import it into an owned private AAP project and attach a least-privilege Vault-backed credential.", "Run the read-only health check.", "Review the change request, then supply the approval and maintenance-window variables only for a scoped changing job."],
     lookFor: ["No TLS bypass or Basic WinRM transport in the assets.", "Only W3SVC and WinRM are allow-listed for service recovery."],
@@ -827,6 +1126,7 @@ const workbooks = [
   {
     id: "windows-winpe", title: "9. Windows recovery: plan before provider action",
     synopsis: "Prepare a provider-neutral WinPE recovery preflight, rollback checklist, and post-recovery health check.",
+    diagram: "Operator → local recovery preflight → change ID, exact target, and rollback record\nPreflight ⇢ no provider connection, media upload, VM power, or boot-order change\nIndependently approved provider action → post-recovery health check → evidence",
     caveats: ["The supplied preflight intentionally cannot generate/upload media or change a virtual machine.", "Provider implementation needs a separately reviewed change, exact target, trusted transport, and rollback test."],
     steps: ["Enable Windows WinPE Recovery Lab and read the runbook.", "Record the change ID, target, provider, and rollback reference.", "Run the local preflight, which does not contact a provider.", "After an independently approved recovery, run the post-recovery health check and attach evidence to the change."],
     lookFor: ["No provider credentials in project variables or source control.", "No virtual-media, power, or boot-order action in the packaged assets."],
@@ -834,6 +1134,7 @@ const workbooks = [
   {
     id: "infrastructure", title: "10. Infrastructure template: deliberate external provisioning",
     synopsis: "The Infrastructure demo imports an upstream setup template, leaving cloud, broker, and managed-host decisions under operator control.",
+    diagram: "Learner → imported AAP Infrastructure template\nAAP ⇢ explicit launch and scoped credential → cloud or virtualization provider\nProvider ⇢ approved network → managed hosts\nAAP → reviewed automation → tagged resources and cleanup decision",
     caveats: ["It never launches automatically.", "Cloud spend, network reachability, quotas, and credentials are external prerequisites."],
     steps: ["Select Infrastructure Demo in Demos and confirm its status.", "Open AAP Templates and locate the imported Infrastructure setup template.", "Read every survey field and credential attachment before Launch.", "Use a sandbox account, explicit tags, budget limits, and a scoped network.", "Launch once, observe the job output, and validate created resources through the provider console.", "Destroy or retain resources only through the approved lifecycle workflow."],
     lookFor: ["Clear ownership tags and an auditable resource inventory.", "No unbounded cloud credentials or unmanaged public exposure."],
@@ -841,6 +1142,7 @@ const workbooks = [
   {
     id: "pqc-readiness", title: "11. PQC readiness: inventory before cryptographic change",
     synopsis: "Use the PQC readiness asset pack to collect a compact, read-only cryptographic posture snapshot, then keep review and protocol-specific remediation under named human control.",
+    diagram: "AAP → scoped canary or Satellite-managed inventory → read-only PQC discovery\nDiscovery → compact protected evidence → remediation review record\nAutomation Orchestrator → named human approval\nApproved protocol-specific implementation remains separately reviewed",
     caveats: ["A package version, policy name, or successful TLS connection does not prove PQC readiness, CNSA 2.0/FIPS compliance, or application interoperability.", "Do not allow an AI identity, AO workflow, or survey to choose arbitrary cryptographic settings, certificates, commands, or hosts."],
     steps: ["Enable PQC Readiness from Add-ons; this validates local assets only and does not contact a host.", "Import the playbooks into an owned AAP project and attach a reviewed RHEL 8/9/10 canary or Satellite-managed inventory with a least-privilege Vault-backed credential.", "Run PQC | Discovery and review its compact artifact; retain detailed certificate, SSH, firmware, and application evidence in protected systems of record.", "If periodic evidence is approved, schedule PQC | Monitor with the same scoped inventory. Treat a failed collection as unknown, not as a trigger for remediation.", "Use PQC | Remediation Review to record the change, exact protocol, canary compatibility, and rollback evidence. It deliberately makes no host change.", "Use Automation Orchestrator for a named human approval before a separately reviewed protocol-specific implementation. Lightspeed may explain the compact evidence but must remain advisory-only."],
     lookFor: ["A compact read-only artifact that distinguishes collected facts from a PQC/compliance decision.", "An explicit canary, rollback, and human-approval boundary before any cryptographic configuration change."],
@@ -881,6 +1183,26 @@ const workbookGuidance = {
     blocked: "If the repository, runner, or application host differs from the expected owned lab resource, stop. Use the read-only integration check and correct the prepared service rather than reviewing an unexpected PR.",
     stop: "Reject or leave an unreviewed PR open; do not merge it to continue the exercise.",
     next: {view: "demos", label: "Open demo controls"},
+  },
+  "enterprise-delivery": {
+    goal: "Discuss and demonstrate one solution bundle in a repeatable, evidence-led disposable lab.",
+    time: "Plan time varies; use an agreed learning window for the changing lab job",
+    scope: "Blueprint and evidence review are local; a changing lab job and learning approval remain deliberate native AAP and AO actions.",
+    ready: "The bundle has a lab owner, supported disposable target, authorized lab content, scoped inventory, least-privilege Vault-backed lab credential, and a reset owner.",
+    checkpoints: ["The blueprint identifies a source version, lab boundary, learning approval, reset path, and acceptance evidence.", "The AAP template uses only the selected lab inventory and credential.", "Grafana, Satellite where applicable, and the Local Capture Mailbox contain redacted learning evidence."],
+    blocked: "If ownership, reset, content authorization, or approval is unclear, stop. Do not broaden a credential, substitute a target, create customer resources, or connect to production to continue the exercise.",
+    stop: "Stop after any failed acceptance check and triage with redacted evidence; create a new reviewed lab plan before retrying a changing action.",
+    next: {view: "platform-plans", label: "Open Platform Plans"},
+  },
+  "community-practice-scenarios": {
+    goal: "Select the right Community of Practice learning pattern while keeping every activity in a disposable lab.",
+    time: "A short orientation, then a time-boxed exercise appropriate to the audience",
+    scope: "Guidance only; the dashboard does not offer remote deployment, production scheduling, tenancy, licensing, or certification actions.",
+    ready: "A named lab owner has approved a disposable environment, learning objective, exercise window, and reset or removal plan.",
+    checkpoints: ["The selected scenario uses only owned or explicitly approved lab resources.", "Shared learning uses redacted evidence and never shares a Vault, token, private key, or production credential.", "The exercise ends with a reset, removal, or documented handoff to the proper authorized program."],
+    blocked: "If the request needs production access, a customer remote install, scheduling, a commercial commitment, or a license/certification promise, stop and use the responsible customer, Red Hat, or partner process instead.",
+    stop: "Stop at the boundary between hands-on learning and a real customer or production change. The prototype must not cross it.",
+    next: {view: "platform-plans", label: "Open Platform Plans"},
   },
   "event-driven": {
     goal: "Trace one harmless, approved event to a defined non-production action and its audit trail.",
@@ -1026,7 +1348,8 @@ function renderWorkbooks() {
     elements.workbookContent.innerHTML = renderDemoMaps(workbook);
     return;
   }
-  elements.workbookContent.innerHTML = `<h3>${escapeHtml(workbook.title)}</h3>${renderLearningGuidance(workbookGuidance[workbook.id])}<section><h4>Synopsis</h4><p>${escapeHtml(workbook.synopsis)}</p></section><section><h4>Line-by-line how to</h4><ol>${workbook.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol></section><section><h4>Caveats and notes</h4><ul>${workbook.caveats.map((note) => `<li>${escapeHtml(note)}</li>`).join("")}</ul></section><section><h4>What to look for</h4><ul>${workbook.lookFor.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></section><p class="muted">Workbook guidance is informational. Use native AAP, AO, Gitea, Satellite, or cloud controls for any launch or approval.</p>`;
+  const diagram = workbook.diagram ? `<section class="workbook-diagram"><h4>Scenario architecture and flow</h4><pre class="connection-diagram" role="img" aria-label="${escapeHtml(`${workbook.title} architecture and flow diagram`)}">${escapeHtml(workbook.diagram)}</pre><p class="demo-map-note">→ is an intended controlled connection. ⇢ marks an optional or external dependency. Operator approval remains a separate decision.</p></section>` : "";
+  elements.workbookContent.innerHTML = `<h3>${escapeHtml(workbook.title)}</h3>${renderLearningGuidance(workbookGuidance[workbook.id])}<section><h4>Synopsis</h4><p>${escapeHtml(workbook.synopsis)}</p></section>${diagram}<section><h4>Line-by-line how to</h4><ol>${workbook.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol></section><section><h4>Caveats and notes</h4><ul>${workbook.caveats.map((note) => `<li>${escapeHtml(note)}</li>`).join("")}</ul></section><section><h4>What to look for</h4><ul>${workbook.lookFor.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></section><p class="muted">Workbook guidance is informational. Use native AAP, AO, Gitea, Satellite, or cloud controls for any launch or approval.</p>`;
   elements.workbookContent.querySelectorAll("button[data-workbook-view]").forEach((button) => {
     button.addEventListener("click", () => selectView(button.dataset.workbookView));
   });
@@ -1107,6 +1430,57 @@ function sortLogRecords(records) {
   });
 }
 
+function visibleLogRecords(records) {
+  return sortLogRecords(records.filter((record) =>
+    (state.logSource === "all" || record.source === state.logSource) &&
+    (state.logSeverity === "all" || record.severity === state.logSeverity),
+  ));
+}
+
+function logExportFilename() {
+  const timestamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+  return `aap-demo-live-local-diagnostics-${timestamp}.txt`;
+}
+
+function exportVisibleLogs() {
+  const records = Array.isArray(state.logs?.records) ? state.logs.records : [];
+  const visible = visibleLogRecords(records);
+  if (!visible.length) {
+    showAlert("There are no visible log records to export.");
+    return;
+  }
+  const filters = `Source: ${state.logSource}; severity: ${state.logSeverity}; sort: ${state.logSort}`;
+  const lines = [
+    "aap-demo live local diagnostics",
+    `Exported: ${new Date().toISOString()}`,
+    `Scope: ${state.logs?.scope || "Redacted local diagnostic evidence."}`,
+    `Filters: ${filters}`,
+    `Records: ${visible.length}`,
+    "",
+  ];
+  visible.forEach((record) => {
+    lines.push(
+      `[${record.timestamp || "Observed now"}] ${logSeverityLabel(logSeverityClass(record.severity))} — ${record.source || "Local dashboard"}`,
+      `Event: ${record.event_type || "system"} | Node: ${record.node || "Local dashboard host"}`,
+      String(record.message || "No detail provided."),
+    );
+    if (record.guidance) lines.push(`Next step: ${record.guidance}`);
+    if (record.report_guidance) lines.push(`Report-ready evidence: ${record.report_guidance}`);
+    lines.push("");
+  });
+  const blob = new Blob([`${lines.join("\n")}\n`], {type: "text/plain;charset=utf-8"});
+  const download = document.createElement("a");
+  const downloadUrl = URL.createObjectURL(blob);
+  download.href = downloadUrl;
+  download.download = logExportFilename();
+  download.hidden = true;
+  document.body.append(download);
+  download.click();
+  download.remove();
+  window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 0);
+  elements.logsLiveStatus.textContent = `Exported ${visible.length} visible redacted record${visible.length === 1 ? "" : "s"}.`;
+}
+
 function logTriage(record, severity) {
   if (!["error", "failure"].includes(severity)) return "";
   const guidance = record.guidance || "Review the source, timestamp, and message above. Run aap-demo status --json to collect current local state before retrying.";
@@ -1123,10 +1497,8 @@ function renderLogs(payload) {
   elements.logsSourceFilter.value = state.logSource;
   elements.logsSeverityFilter.value = state.logSeverity;
   elements.logsSort.value = state.logSort;
-  const visible = sortLogRecords(records.filter((record) =>
-    (state.logSource === "all" || record.source === state.logSource) &&
-    (state.logSeverity === "all" || record.severity === state.logSeverity),
-  ));
+  const visible = visibleLogRecords(records);
+  elements.logsExport.disabled = visible.length === 0;
   const totals = ["warning", "error", "failure"].map((severity) => ({
     severity,
     count: records.filter((record) => record.severity === severity).length,
@@ -1219,8 +1591,42 @@ async function copyRecommendedMailCommand(command) {
   }
 }
 
+async function loadMailMessage(messageId) {
+  state.selectedMail = messageId;
+  try {
+    const message = await api(`/api/mail/${encodeURIComponent(messageId)}`);
+    state.mail.messages = state.mail.messages.map((item) => item.id === message.id ? {...item, ...message} : item);
+    renderMail(state.mail);
+  } catch (error) {
+    showAlert(error.message);
+  }
+}
+
 function renderMail(mail) {
   const messages = Array.isArray(mail?.messages) ? mail.messages : [];
+  const visibleMessages = messages.filter((message) => {
+    const category = message.category || "notification";
+    return state.mailFilter === "all" || (state.mailFilter === "attention" ? category !== "notification" : category === state.mailFilter);
+  });
+  const counts = messages.reduce((result, message) => {
+    const category = message.category || "notification";
+    result[category] = (result[category] || 0) + 1;
+    return result;
+  }, {});
+  elements.mailFilter.innerHTML = Object.entries(MAIL_FILTER_LABELS).map(([filter, label]) => {
+    const count = filter === "all" ? messages.length : filter === "attention"
+      ? messages.length - (counts.notification || 0) : (counts[filter] || 0);
+    return `<button class="filter-button ${state.mailFilter === filter ? "active" : ""}" type="button" data-mail-filter="${filter}" aria-pressed="${state.mailFilter === filter}">${escapeHtml(label)} <span>${count}</span></button>`;
+  }).join("");
+  elements.mailFilter.querySelectorAll("button[data-mail-filter]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.mailFilter = button.dataset.mailFilter;
+      state.selectedMail = null;
+      renderMail(state.mail);
+      if (state.selectedMail) void loadMailMessage(state.selectedMail);
+    });
+  });
+  elements.mailFilterSummary.textContent = `${visibleMessages.length} of ${messages.length} local notification${messages.length === 1 ? "" : "s"} shown: ${notificationFilterLabel(state.mailFilter)}.`;
   if (!messages.length) {
     elements.mailList.innerHTML = '<p class="empty-state">No project notifications have been captured locally yet.</p>';
     elements.mailSubject.textContent = "No notification selected";
@@ -1228,22 +1634,24 @@ function renderMail(mail) {
     elements.mailActions.innerHTML = "";
     return;
   }
-  if (!messages.some((message) => message.id === state.selectedMail)) {
-    state.selectedMail = messages[0].id;
+  if (!visibleMessages.length) {
+    elements.mailList.innerHTML = `<p class="empty-state">No ${escapeHtml(notificationFilterLabel(state.mailFilter).toLowerCase())} are captured locally.</p>`;
+    elements.mailSubject.textContent = notificationFilterLabel(state.mailFilter);
+    elements.mailContent.textContent = "Choose another filter to review all locally captured project notifications.";
+    elements.mailActions.innerHTML = "";
+    return;
   }
-  const selected = messages.find((message) => message.id === state.selectedMail);
-  elements.mailList.innerHTML = messages.map((message) => `
+  if (!visibleMessages.some((message) => message.id === state.selectedMail)) {
+    state.selectedMail = visibleMessages[0].id;
+  }
+  const selected = visibleMessages.find((message) => message.id === state.selectedMail);
+  elements.mailList.innerHTML = visibleMessages.map((message) => `
     <button class="mail-item ${message.id === state.selectedMail ? "active" : ""}" type="button" data-mail-id="${escapeHtml(message.id)}">
-      ${escapeHtml(message.subject)}<span>${escapeHtml(message.created)}</span>
+      ${escapeHtml(message.subject)}<span>${escapeHtml(message.created)} · <b>${escapeHtml(message.category || "notification")}</b></span>
     </button>`).join("");
   elements.mailList.querySelectorAll("button[data-mail-id]").forEach((button) => {
-    button.addEventListener("click", async () => {
-      state.selectedMail = button.dataset.mailId;
-      try {
-        const message = await api(`/api/mail/${encodeURIComponent(state.selectedMail)}`);
-        state.mail.messages = state.mail.messages.map((item) => item.id === message.id ? message : item);
-        renderMail(state.mail);
-      } catch (error) { showAlert(error.message); }
+    button.addEventListener("click", () => {
+      void loadMailMessage(button.dataset.mailId);
     });
   });
   elements.mailSubject.textContent = selected?.subject || "Project notification";
@@ -1361,6 +1769,18 @@ function stateLabel(addonState) {
   }[addonState] || "Unknown";
 }
 
+function evidenceLabel(category) {
+  return {
+    configured: "Configured only",
+    reachable: "Reachable",
+    authenticated: "Authenticated",
+    "operation-verified": "Operation verified",
+    simulated: "Simulated",
+    deferred: "Deferred",
+    failed: "Failed",
+  }[category] || "Deferred";
+}
+
 function safetyLabel(safety) {
   return {
     stable: "Standard",
@@ -1459,7 +1879,9 @@ function renderAddons(addons) {
       const enableLabel = independentVm ? "Install / start VM" : "Enable";
       const disableLabel = independentVm ? "Stop VM (retain data)" : "Disable";
       const safety = addon.safety || {};
-      const button = addon.supported === false
+      const button = addon.status_pending
+        ? '<button class="button secondary" type="button" disabled>Checking status…</button>'
+        : addon.supported === false
         ? '<button class="button" type="button" disabled>Unavailable on Windows</button>'
         : addon.enabled
         ? `<button class="button danger" type="button" data-action="disable" data-addon="${addon.id}" ${operationRunning ? "disabled" : ""}>${disableLabel}</button>`
@@ -1468,18 +1890,21 @@ function renderAddons(addons) {
         <article class="addon-card">
           <div class="addon-heading">
             <h3>${escapeHtml(addon.name)}</h3>
-            <span class="pill ${escapeHtml(addon.state)}">${escapeHtml(stateLabel(addon.state))}</span>
+            <span class="pill ${escapeHtml(addon.evidence_category || "deferred")}">${escapeHtml(addon.status_pending ? "Status pending" : evidenceLabel(addon.evidence_category))}</span>
           </div>
-          <p class="category">${escapeHtml(addon.category)}</p>
-          <p class="description">${escapeHtml(addon.description)}</p>
-          <p class="addon-safety ${escapeHtml(safetyTone(safety))}"><strong>${escapeHtml(safetyLabel(safety))}:</strong> ${escapeHtml(safety.notice || "Review the add-on contract before enabling.")}</p>
-          <p class="addon-meta">${escapeHtml(dependencies + availability)}</p>
-          <p class="addon-capacity">${escapeHtml(addon.id === "gitea"
-            ? "Outside CRC: 2 CPUs, 2 GiB RAM, 40 GiB thin OS disk + host NFS"
-            : addon.id === "grafana"
-              ? "Outside CRC: 2 CPUs, 4 GiB RAM, 40 GiB thin OS disk + retained Grafana data"
-              : capacityText)}</p>
-          ${featureGuidanceMarkup(addon.id)}
+          <div class="addon-content">
+            <p class="category">${escapeHtml(addon.category)}</p>
+            <p class="description">${escapeHtml(addon.description)}</p>
+            <p class="addon-meta"><strong>Evidence:</strong> ${escapeHtml(evidenceLabel(addon.evidence_category))}. ${addon.evidence_category === "configured" ? "Saved configuration is not end-to-end verification." : ""}</p>
+            <p class="addon-safety ${escapeHtml(safetyTone(safety))}"><strong>${escapeHtml(safetyLabel(safety))}:</strong> ${escapeHtml(safety.notice || "Review the add-on contract before enabling.")}</p>
+            <p class="addon-meta">${escapeHtml(dependencies + availability)}</p>
+            <p class="addon-capacity">${escapeHtml(addon.id === "gitea"
+              ? "Outside CRC: 2 CPUs, 2 GiB RAM, 40 GiB thin OS disk + host NFS"
+              : addon.id === "grafana"
+                ? "Outside CRC: 2 CPUs, 4 GiB RAM, 40 GiB thin OS disk + retained Grafana data"
+                : capacityText)}</p>
+            ${featureGuidanceMarkup(addon.id)}
+          </div>
           <div class="addon-footer">
             <span class="muted">${escapeHtml(addon.short_name || addon.id)}</span>
             ${button}
@@ -1493,15 +1918,43 @@ function renderAddons(addons) {
   bindFeatureGuidance(elements.addonGrid);
 }
 
+async function renderAddonCatalog() {
+  try {
+    const payload = await api("/api/addons");
+    if (state.payload || !Array.isArray(payload.addons)) return;
+    renderCategories(payload.addons);
+    renderAddons(payload.addons);
+  } catch (_) {
+    // The status refresh supplies the normal error message. Keep the initial
+    // loading state when even the local, static catalog cannot be read.
+  }
+}
+
+async function renderBootstrapDashboard() {
+  try {
+    const payload = await api("/api/bootstrap");
+    if (state.payload || !payload?.observation?.fallback) return;
+    render(payload);
+    // Bootstrap data keeps the dashboard useful while the first full probe is
+    // in progress. Do not raise an outage alert unless that probe actually
+    // fails; status_pending labels already make the limited observation clear.
+  } catch (_) {
+    // refresh() reports a live-status failure. Keep static learning and catalog
+    // content available even if the configuration-only fallback is unavailable.
+  }
+}
+
 function renderCapabilities(capabilities) {
   const items = Array.isArray(capabilities) ? capabilities : [];
   elements.capabilitiesList.innerHTML = items.length ? items.map((capability) => `
     <article class="capability-card">
       <div class="addon-heading"><h3>${escapeHtml(capability.name)}</h3><span class="pill ${capability.dashboard_action ? "enabled" : "disabled"}">${capability.dashboard_action ? "Dashboard ready" : "Read-only"}</span></div>
-      <p class="category">${escapeHtml(capability.category)}</p>
-      <p class="description">${escapeHtml(capability.summary)}</p>
-      <p class="addon-safety ${["preview", "experimental"].includes(capability.maturity) ? "warning" : ""}"><strong>${escapeHtml(capability.maturity)}:</strong> ${escapeHtml(capability.notice)}</p>
-      ${featureGuidanceMarkup(capability.id)}
+      <div class="capability-content">
+        <p class="category">${escapeHtml(capability.category)} · ${escapeHtml(capability.command_surface || "unavailable")}</p>
+        <p class="description">${escapeHtml(capability.summary)}</p>
+        <p class="addon-safety ${["preview", "experimental"].includes(capability.maturity) ? "warning" : ""}"><strong>${escapeHtml(capability.maturity)}:</strong> ${escapeHtml(capability.notice)}</p>
+        ${featureGuidanceMarkup(capability.id)}
+      </div>
       <div class="addon-footer"><span class="muted">${escapeHtml(capability.id)}</span>${capability.dashboard_action ? '<button class="button secondary" type="button" data-capability-view="addons">Open Add-ons</button>' : '<span class="muted">Dashboard controls require explicit review.</span>'}</div>
     </article>`).join("") : '<p class="empty-state">No valid project capability contracts were found.</p>';
   elements.capabilitiesList.querySelectorAll("button[data-capability-view]").forEach((button) => {
@@ -1529,14 +1982,17 @@ function renderRoutes(routes, fleet = [], fleetV2 = [], externalServices = []) {
           <span class="pill ${route.admitted ? "running" : "degraded"}">${route.admitted ? "Admitted" : "Pending"}</span>
         </div>`,
     )
-    .join("") + externalServices.map((service) => `
+    .join("") + externalServices.map((service) => {
+      const action = service.name.startsWith("Local Grafana") ? "Open Grafana" : "Open Gitea";
+      return `
       <div class="route-row">
         <div class="route-main">
-          <a href="${escapeHtml(service.url)}" target="_blank" rel="noopener noreferrer">Open Gitea</a>
+          <a href="${escapeHtml(service.url)}" target="_blank" rel="noopener noreferrer">${action}</a>
           <span class="route-name">${escapeHtml(service.name)}</span>
         </div>
         <span class="pill">External VM</span>
-      </div>`).join("") + fleet.map((node) => `
+      </div>`;
+    }).join("") + fleet.map((node) => `
       <div class="route-row">
         <div class="route-main">
           <a href="/terminal?node=${encodeURIComponent(node.index)}" target="_blank" rel="noopener noreferrer">
@@ -1651,12 +2107,77 @@ function renderOperation(operation) {
   }
 }
 
+function isEsdScenario(scenario) {
+  return scenario?.id === "esd";
+}
+
+function renderEsdWorkspace(scenario, catalog = {}) {
+  const isEsd = isEsdScenario(scenario);
+  document.body.classList.toggle("esd-dashboard", isEsd);
+  elements.esdOverviewPanel.hidden = !isEsd;
+  if (!isEsd) {
+    elements.brandProduct.textContent = "Red Hat OpenDemo";
+    elements.dashboardTitle.textContent = "Red Hat Community of Practice Console";
+    elements.dashboardContext.textContent = "Red Hat CoP Platform learning environment";
+    return;
+  }
+  elements.brandProduct.textContent = "Red Hat OpenDemo · ESD";
+  elements.dashboardTitle.textContent = "Enterprise Software Delivery";
+  elements.dashboardContext.textContent = "RHIS installation planning workspace";
+  elements.esdOverviewStatus.textContent = "Simulated";
+  elements.esdOverviewMessage.textContent = "A role-focused delivery view for a reviewed RHIS container catalog, installation planning, local observability, and redacted notifications.";
+  const imageApproval = catalog.installed ? `<fieldset class="esd-radio-group"><legend>Approve pinned image</legend><label><input type="radio" name="esd-image-approval" value="approved" data-esd-image-approval ${state.esdImageDecision === "approved" ? "checked" : ""}> Approve</label><label><input type="radio" name="esd-image-approval" value="disapproved" data-esd-image-approval ${state.esdImageDecision === "disapproved" ? "checked" : ""}> Disapprove</label></fieldset>` : `<p class="muted">A reviewed image must be installed before an approval decision can be recorded.</p>`;
+  elements.esdOverviewGrid.innerHTML = [
+    summaryCard("Scenario", "Enterprise Software Delivery"),
+    summaryCard("Container catalog", catalog.installed ? "Installed" : "Not installed", catalog.installed ? "success" : "warning"),
+    summaryCard("Execution mode", "Simulated only"),
+    `<article class="summary-card warning esd-next-control ${catalog.installed && !state.esdImageDecision ? "esd-approval-pending" : ""}"><span>Next control</span>${imageApproval}<p class="muted" data-esd-image-status>${state.esdImageDecision ? `Image ${state.esdImageDecision}; no browser action will run.` : "Approval required: choose approve or disapprove before selecting a catalog action."}</p></article>`,
+  ].join("");
+  elements.esdOverviewGrid.querySelectorAll("[data-esd-image-approval]").forEach((input) => input.addEventListener("change", () => {
+    state.esdImageDecision = input.value;
+    renderEsdWorkspace(scenario, catalog);
+  }));
+}
+
+function renderEsdCatalog(scenario, catalog = {}) {
+  if (!isEsdScenario(scenario)) return;
+  if (!catalog.installed) {
+    elements.esdCatalogStatus.textContent = "Not installed";
+    elements.esdCatalogMessage.textContent = catalog.message || "No approved RHIS provisioner image is installed locally.";
+    elements.esdCatalogGrid.innerHTML = `<article class="esd-catalog-empty"><h3>Container catalog unavailable</h3><p>The dashboard will inspect only its allow-listed local RHIS image. It never pulls or runs a container from the browser.</p></article>`;
+    return;
+  }
+  elements.esdCatalogStatus.textContent = "Installed";
+  elements.esdCatalogMessage.textContent = `${catalog.message} Image: ${catalog.image}.`;
+  elements.esdCatalogGrid.innerHTML = (catalog.items || []).map((item) => {
+    const decision = state.esdCatalogDecisions[item.id] || {};
+    const itemId = escapeHtml(item.id);
+    return `<article class="esd-catalog-item"><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.summary)}</p><p class="muted"><code>${escapeHtml(item.script)}</code></p><fieldset class="esd-radio-group"><legend>Approval decision</legend><label><input type="radio" name="esd-approval-${itemId}" value="approved" data-esd-item="${itemId}" data-esd-decision="approval" ${decision.approval === "approved" ? "checked" : ""}> Approve</label><label><input type="radio" name="esd-approval-${itemId}" value="disapproved" data-esd-item="${itemId}" data-esd-decision="approval" ${decision.approval === "disapproved" ? "checked" : ""}> Disapprove</label></fieldset><fieldset class="esd-radio-group"><legend>Requested action</legend><label><input type="radio" name="esd-action-${itemId}" value="install" data-esd-item="${itemId}" data-esd-decision="action" ${decision.action === "install" ? "checked" : ""}> Install</label><label><input type="radio" name="esd-action-${itemId}" value="configure" data-esd-item="${itemId}" data-esd-decision="action" ${decision.action === "configure" ? "checked" : ""}> Configure</label></fieldset><p class="muted" data-esd-selection-status="${itemId}">${decision.approval && decision.action ? `${escapeHtml(decision.approval)}; ${escapeHtml(decision.action)} selected. No browser action will run.` : "Select an approval decision and an install or configure intent."}</p></article>`;
+  }).join("");
+  elements.esdCatalogGrid.querySelectorAll("[data-esd-decision]").forEach((input) => input.addEventListener("change", () => {
+    const itemId = input.dataset.esdItem;
+    const decision = input.dataset.esdDecision;
+    state.esdCatalogDecisions[itemId] = {...(state.esdCatalogDecisions[itemId] || {}), [decision]: input.value};
+    renderEsdCatalog(scenario, catalog);
+  }));
+}
+
+function renderScenario(scenario, catalog) {
+  renderEsdWorkspace(scenario, catalog);
+  renderEsdCatalog(scenario, catalog);
+  if (!scenario || isEsdScenario(scenario)) { elements.scenarioPanel.classList.add("hidden"); return; }
+  elements.scenarioPanel.classList.remove("hidden");
+  elements.scenarioHeading.textContent = scenario.name;
+  elements.scenarioStatus.textContent = scenario.phase;
+  elements.scenarioMessage.textContent = "Installed as a local simulated design profile. No RHIS connection, infrastructure, credentials, or Git changes were created.";
+}
+
 function render(payload) {
   state.payload = payload;
   renderSummary(payload.inventory);
   renderRoleFocus();
   renderCapacity(payload.inventory);
-  renderObservability(payload.inventory, payload.grafana_services || []);
+  renderObservabilityWorkspace(payload.inventory, payload.services || [], payload.grafana_services || []);
   renderBlueprints(payload.environment_blueprints);
   renderSecurityStatus(state.securityStatus);
   renderBlueprintBuilder(payload.environment_blueprint_profiles);
@@ -1676,6 +2197,7 @@ function render(payload) {
   renderNamespaces(payload.inventory.namespaces);
   renderMail(state.mail);
   renderOperation(payload.operation);
+  renderScenario(payload.scenario, payload.rhis_catalog);
   const observation = payload.observation || {};
   const freshness = observation.fresh ? " (fresh probe)" : "";
   elements.lastUpdated.textContent = `Updated ${new Date().toLocaleTimeString()}${freshness}`;
@@ -1701,7 +2223,11 @@ async function refresh(fresh = false) {
     clearAlert();
     render(payload);
   } catch (error) {
-    showAlert(error.message);
+    if (state.payload?.observation?.fallback) {
+      showAlert(`Live status is temporarily unavailable: ${error.message} Showing configured local state; workload health and routes will refresh automatically.`);
+    } else {
+      showAlert(error.message);
+    }
   } finally {
     state.refreshing = false;
     elements.refreshButton.disabled = false;
@@ -1710,6 +2236,10 @@ async function refresh(fresh = false) {
 
 async function toggleAddon(addonId, action) {
   if (state.restarting) {
+    return;
+  }
+  if (state.payload?.observation?.fallback) {
+    showAlert("Live status is still recovering. Wait for it to refresh before changing an add-on.");
     return;
   }
   if (action === "disable") {
@@ -1932,6 +2462,96 @@ async function restartDashboard() {
   }
 }
 
+function renderAITriageResponse(result) {
+  const notice = result.input_redacted
+    ? '<p class="ai-triage-redaction">Credential-like text was redacted before the model request.</p>'
+    : "";
+  elements.aiTriageResponse.innerHTML = `
+    <div class="ai-triage-response-heading"><strong>${escapeHtml(result.provider)}</strong><span class="pill disabled">Advisory only · ${escapeHtml(result.model)}</span></div>
+    ${notice}<pre>${escapeHtml(result.response)}</pre>
+    <p class="muted">Review every recommendation before acting. The assistant did not run commands or verify this environment.</p>`;
+  elements.aiTriageCopy.classList.remove("hidden");
+}
+
+function setAITriageBusy(busy, message = "") {
+  state.aiTriageBusy = busy;
+  elements.aiTriageSubmit.disabled = busy;
+  elements.aiTriageClear.disabled = busy;
+  elements.aiTriageProvider.disabled = busy;
+  elements.aiTriageModel.disabled = busy;
+  elements.aiTriageEndpoint.disabled = busy;
+  elements.aiTriageConsent.disabled = busy;
+  elements.aiTriageStatus.className = `pill ${busy ? "degraded" : "disabled"}`;
+  elements.aiTriageStatus.textContent = busy ? "Generating advisory" : "Opt-in required";
+  if (message) {
+    elements.aiTriageResponse.innerHTML = `<p class="empty-state">${escapeHtml(message)}</p>`;
+  }
+}
+
+function updateAITriageProvider() {
+  const custom = elements.aiTriageProvider.value === "local-url";
+  elements.aiTriageEndpointField.hidden = !custom;
+  elements.aiTriageEndpoint.required = custom;
+}
+
+async function submitAITriage(event) {
+  event.preventDefault();
+  if (state.aiTriageBusy) return;
+  const prompt = elements.aiTriagePrompt.value.trim();
+  if (!elements.aiTriageConsent.checked) {
+    showAlert("Explicit opt-in is required before evidence is sent to a local model.");
+    elements.aiTriageConsent.focus();
+    return;
+  }
+  if (!prompt) {
+    showAlert("Paste redacted evidence or a troubleshooting question before requesting triage.");
+    elements.aiTriagePrompt.focus();
+    return;
+  }
+  clearAlert();
+  setAITriageBusy(true, "Sending only the pasted text to the selected local model…");
+  try {
+    const result = await api("/api/ai-triage", {
+      method: "POST",
+      body: JSON.stringify({
+        consent: true,
+        prompt,
+        provider: elements.aiTriageProvider.value,
+        model: elements.aiTriageModel.value.trim(),
+        endpoint: elements.aiTriageEndpoint.value.trim(),
+      }),
+    });
+    renderAITriageResponse(result);
+  } catch (error) {
+    elements.aiTriageResponse.innerHTML = `<p class="empty-state">No suggestion was generated: ${escapeHtml(error.message)}</p>`;
+  } finally {
+    setAITriageBusy(false);
+  }
+}
+
+async function copyAITriageSuggestion() {
+  const response = elements.aiTriageResponse.querySelector("pre")?.textContent || "";
+  if (!response) return;
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable");
+    await navigator.clipboard.writeText(response);
+    showAlert("Copied the advisory suggestion. Review it before running any command.");
+  } catch (_) {
+    showAlert("Clipboard access is unavailable. Copy the advisory directly from the console.");
+  }
+}
+
+function clearAITriageConsole() {
+  if (state.aiTriageBusy) return;
+  elements.aiTriagePrompt.value = "";
+  elements.aiTriageConsent.checked = false;
+  elements.aiTriageResponse.innerHTML = '<p class="empty-state">No model request has been sent. Opt in, paste redacted evidence, and request advisory triage.</p>';
+  elements.aiTriageCopy.classList.add("hidden");
+  elements.aiTriageStatus.className = "pill disabled";
+  elements.aiTriageStatus.textContent = "Opt-in required";
+  elements.aiTriagePrompt.focus();
+}
+
 elements.viewMenu.querySelectorAll("button[data-view]").forEach((button) => {
   button.addEventListener("click", () => selectView(button.dataset.view));
 });
@@ -1968,9 +2588,16 @@ function startOperationPolling() {
 async function initialize() {
   const requestedView = new URLSearchParams(window.location?.search || "").get("view");
   if (requestedView) selectView(requestedView);
+  // Workbooks and patch-lab guidance are local, static learning material. Render
+  // them before any live-status request so a slow cluster probe cannot leave
+  // the How To screen looking empty while the dashboard is loading.
+  renderPatchLabs();
+  renderWorkbooks();
   try {
     const session = await api("/api/session");
     state.sessionToken = session.token;
+    await renderAddonCatalog();
+    await renderBootstrapDashboard();
     const preferences = await api("/api/report-preferences");
     if (!preferences.configured) {
       const captureEnabled = window.confirm(
@@ -1980,7 +2607,6 @@ async function initialize() {
         method: "POST", body: JSON.stringify({capture_enabled: captureEnabled}),
       });
     }
-    renderPatchLabs();
     await refresh();
     if (state.payload?.operation?.status === "running") {
       startOperationPolling();
@@ -1993,7 +2619,7 @@ async function initialize() {
       }
     }, 45000);
     window.setInterval(() => {
-      if (state.activeView === "logs") {
+      if (state.activeView === "mail") {
         refreshLogs();
       }
     }, 5000);
@@ -2005,8 +2631,14 @@ async function initialize() {
 elements.refreshButton.addEventListener("click", () => refresh(true));
 elements.restartButton.addEventListener("click", restartDashboard);
 elements.logsRefresh.addEventListener("click", () => refreshLogs(true));
+elements.logsExport.addEventListener("click", exportVisibleLogs);
+elements.observabilityRefresh.addEventListener("click", () => refresh(true));
 elements.logsClear.addEventListener("click", clearDashboardLog);
-elements.workflowLogs.addEventListener("click", () => selectView("logs"));
+elements.workflowLogs.addEventListener("click", openNotificationLogs);
+elements.aiTriageProvider.addEventListener("change", updateAITriageProvider);
+elements.aiTriageForm.addEventListener("submit", submitAITriage);
+elements.aiTriageClear.addEventListener("click", clearAITriageConsole);
+elements.aiTriageCopy.addEventListener("click", copyAITriageSuggestion);
 elements.operationDismiss.addEventListener("click", () => {
   const operation = state.payload?.operation;
   if (operation) {
@@ -2020,4 +2652,5 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 window.addEventListener("focus", refresh);
+updateAITriageProvider();
 initialize();

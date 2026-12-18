@@ -10,6 +10,231 @@ attempts are omitted unless they explain a requirement of the final fix.
 
 ## Unreleased - cumulative changes since `39564b5`
 
+### Honest v2 command surface
+
+The v2 parser no longer advertises `addon`, `playbooks`, `gui`, or
+`completion` as commands that only fail at runtime. It rejects those unavailable
+names at parsing time, while its help and command reference direct users to the
+supported older-command path. Focused parser tests prove both the absence from
+normal help and the refusal behavior.
+
+### Versioned add-on capability registry
+
+One packaged, versioned registry now classifies every advertised dashboard
+add-on as `v2-native`, `v2-legacy`, or `legacy-only`. The v2 `enable` listing
+and structured result, dashboard add-on and capability payloads, and the
+read-only `aap-demo capabilities` command use that contract. A legacy-only v2
+request names the supported `aap-demo-v1` alternative instead of presenting an
+ambiguous generic failure. Validation proves the registry is unique, covers
+the dashboard catalog and v2 implementations, ships in the wheel, and is
+rendered by both command surfaces and the dashboard.
+
+### Truthful operational evidence
+
+Structured v2 status now labels local observations as configured, reachable, or
+deferred instead of implying that a saved configuration proves health. The
+dashboard applies the same evidence vocabulary to add-ons and also records
+observed operation-verified, simulated, deferred, and failed evidence. Its UI
+labels saved configuration “Configured only,” and reserves authenticated
+evidence for the existing read-only integration check. Focused status,
+dashboard, route, lint, and documentation tests cover the boundary.
+
+### Reproducible Python package quality gate
+
+The Python CI workflow now reports the measured test-coverage baseline without
+introducing an arbitrary threshold. A dedicated Ubuntu job builds both source
+and wheel distributions, installs the wheel in a fresh pipx environment, and
+smoke-tests `aap-demo --help`. Local validation repeated that path in a new
+temporary virtual environment after installing the missing `build`, coverage,
+and pipx tooling: 1,103 tests passed with 88% coverage.
+
+### Roadmap delivery sequence
+
+The open roadmap now makes the requested improvement sequence explicit:
+honest commands, one add-on capability registry, truthful operational evidence,
+reproducible quality gates, approved RHIS supply-chain evidence, then
+artifact-first ESD configuration and dependency-aware pre-flight work. This is
+planning only; no integration or release capability is claimed as delivered.
+
+### Validation wiring repairs
+
+The complete non-live gate now verifies the RHIS Gitea temporary-netrc cleanup
+across its subshell boundary, includes the shared dependency resolver in the
+isolated Gitea lifecycle harness, and supplies explicit synthetic consent and
+pull-secret fixtures before testing the full-demo Fleet-credential failure
+boundary. Dashboard operation-state tests use deterministic synthetic IDs so
+the secret scanner remains a meaningful guard rather than accepting a false
+positive. No live services, credentials, or customer data were changed.
+
+Cleared the remaining YAML style warnings by preserving the existing manifest
+and Ansible semantics while wrapping long expressions, explicit examples, and
+role-directory mappings for reviewability.
+
+### Upfront local ESD create consent and prerequisites
+
+`aap-demo create --esd` and `aap-demo create --rhis` now select the local ESD
+foundation. The flow records the invoking user's scoped consent in the encrypted
+Vault, then gathers known feature confirmations and Red Hat, Fleet, Automation
+Hub, and registry prerequisites before any workflow phase. Uppercase
+`scenario --RHIS` remains the non-live dashboard shortcut. The local profile
+does not accept, retain, or use remote-RHIS target credentials.
+
+The same exact-scope consent and early prerequisite boundary now applies to all
+`create` profiles. CRC-backed profiles confirm that a Vault-backed pull secret
+is available before CRC starts; Satellite-only keeps its focused manifest path.
+
+### Roadmap executor deferred-item policy
+
+The roadmap executor now records blocked or failed work, moves its unchanged
+row to the terminal deferred section of the open roadmap, and then assesses the
+next row. It still refuses automatic external retries and stops if a failure
+leaves unsafe or unexplained partial state.
+
+### Bounded executor batches and RHIS artifact intake guard
+
+An explicitly invoked roadmap-executor session now processes up to five
+consecutive rows sequentially, with each completed, blocked, or failed result
+counting toward the bound. It requires documented, version-constrained local
+tooling and stops for unsafe partial state. It also selects existing secret,
+non-interactive configuration, and security guards by boundary.
+
+The new artifact-provenance guard requires a reviewed immutable source revision
+or image digest, compatibility and license evidence, and appropriate SBOM,
+signature, vulnerability, and allow-list evidence before RHIS source, package,
+chart, or container intake. It does not pull, run, install, publish, or execute
+the artifact.
+
+### Installed RHIS catalog and Vault-backed Gitea credential helper
+
+The ESD Install view now checks only the allow-listed local
+`localhost/rhis-provisioner-9-2.7:*` image with `podman image inspect` and,
+when it is present, displays a non-secret, approval-required menu for the
+pinned AAP, hub, Satellite, IdM, and managed-fleet workflows. The browser
+cannot pull, create, run, or execute a container. The local RHIS Gitea helper
+retrieves `aap_demo.gitea.admin_password` through the encrypted Vault and
+provides it only in a temporary mode-0600 `.netrc` file for an approved local
+operation; it never exposes the value through the dashboard, API, logs, or
+command-line arguments.
+
+The `aap-demo rhis-sync` command now uses that helper to inspect or create a
+private local-Gitea repository, stage pending source changes, create a local
+commit, and push the selected branch using the local Gitea CA. It does not use
+`status --show-secrets`, disable TLS verification, or put the password in a Git
+remote. ESD catalog cards now offer explicit radio selections for approve or
+disapprove and for install or configure intent. These selections are retained
+only in the current dashboard session and never execute a container or install
+operation from the browser.
+
+While the installed image has no decision, its overview approval radio group
+uses a high-visibility pulsing cue and explicitly says approval is required.
+The cue stops as soon as an operator selects either decision, and respects the
+browser reduced-motion preference.
+
+### Experimental AAP 2.7 RHIS provisioner build and private source mirrors
+
+Created the private `aap-demo/rhis-provisioner-27` Gitea fork on its
+`aap-2.7-experimental` branch, plus nineteen private RHIS builder source
+mirrors. The build contract pins every selected builder source to an immutable
+commit, uses the AAP 2.7 supported RHEL 9 execution environment, routes AAP
+integration through platform gateway, and records the installed Automation
+Orchestrator `2026.8.1797504103` baseline without creating a direct RHIS-to-AO
+API dependency.
+
+The verified local builds are `rhis-base-9-2.7:0.1.3` and
+`rhis-provisioner-9-2.7:0.1.2`; the provisioner contains the pinned source
+trees and its runtime reports Ansible Core 2.16.20 with the required AAP and
+community collections. The temporary Gitea credential was used only for
+host-side staging and is not in either image. Two failed pre-release build
+attempts exposed and resolved the unsupported `dnf` assumption and an Ansible
+loop-result field mismatch. SBOM, signature, vulnerability evidence, reviewed
+catalog extraction, and the upstream-use approval remain open roadmap work.
+
+### Focused ESD dashboard workspace
+
+The simulated Enterprise Software Delivery profile now identifies itself to the
+dashboard and switches it to a dedicated RHIS delivery workspace. Its visible
+navigation is limited to Overview, Observability, Install, and Notifications;
+the general lab plans, demos, add-ons, fleet, and capability controls are not
+presented as ESD actions. The Install page clearly reports that no RHIS
+provisioner container is installed and therefore no container-derived catalog
+is available. It does not pull, run, or inspect an arbitrary container.
+
+### Concurrent local dashboards
+
+`aap-demo dashboard --port PORT` now starts or reuses a dashboard instance by
+its localhost port, so multiple views can coexist. Non-default instances use
+their own health endpoint and `dashboard-PORT.log`; the default keeps
+`dashboard.log`. The simulated ESD shortcut accepts the same port selection,
+so `aap-demo scenario --RHIS --port 8766` opens its ESD view without replacing
+the default dashboard.
+
+### Explicit local dependency resolution
+
+Added `aap-demo dependencies check|install TARGET` and a shared resolver for
+the dashboard and supported add-on host-tool profiles. It reports missing tools
+before the service starts and can install only named packages through `dnf`,
+`apt-get`, or Homebrew when the operator explicitly requests installation (or
+sets `AAP_DEMO_AUTO_INSTALL_DEPENDENCIES=true`).
+
+The resolver deliberately does not download CRC, `oc`, or an external service
+client: those artifacts need a vendor-supported source and version decision.
+The roadmap retains the wider work of declaring every command, package version,
+Python dependency, and external-service prerequisite.
+
+### Cooperative dashboard cancellation
+
+The authenticated dashboard cancellation endpoint now requests cancellation
+without killing an in-flight subprocess. Blueprint operations stop only before
+or after an individual CLI command; single-command add-on operations stop only
+before launch or after exit. The persisted operation state records
+`cancellation_requested` and then `cancelled` at the safe boundary. Explicit
+retry, retention, and recovery remain open work.
+
+### Redacted operation retention
+
+Terminal dashboard operation metadata is now archived locally with mode-0600
+permissions and pruned after 30 days or the newest 100 records per scope. The
+archive uses the same redacted schema and excludes output and messages.
+
+### Dashboard and CLI operation-state foundation
+
+Added an owner-approved local operation/state contract and a shared redacted
+operation record. Confirmed dashboard add-on and environment-blueprint actions
+now validate their state transitions and persist only an opaque ID, scope,
+action, state, attempt, safe error category, next action, and UTC timestamps
+with owner-only file permissions. Dashboard output and messages remain outside
+the record.
+
+`aap-demo status --json` now exposes the same validated metadata in its
+read-only `operation` field and returns `null` for a missing, malformed,
+oversized, or symlinked record. Focused dashboard transition/redaction tests
+and Bash reader/module-boundary tests passed. Cancellation, retry, historical
+retention, and interrupted-operation recovery remain open roadmap work; no
+operation API, remote control plane, or live operation was added.
+
+### Bounded roadmap execution tooling
+
+Added a user-invocable roadmap executor skill and compatible agent. They select
+one eligible roadmap item at a time, require focused local tests, record a
+redacted execution outcome, and stop on a failed test, missing tool, unresolved
+decision, or unapproved live/external action. The new execution log starts
+empty and is review evidence, not a scheduler or an authorization mechanism.
+
+### Product-coherence roadmap and scenario-dashboard planning
+
+Added the RHIS scenario-dashboard reference architecture: a non-production
+design for a role-scoped dashboard, versioned configuration catalog,
+pre-flight, secret-reference-only rendering, Git review, execution correlation,
+observability, teardown/TTL controls, and one-playbook simulated-demo mode.
+It does not implement a dashboard or authorize RHIS/customer deployment.
+
+Reordered the remaining roadmap by precedence and expected product impact.
+Open work now starts with operation-state safety, honest command discoverability,
+unified add-on capability status, operational evidence, quality/packaging gates,
+and RHIS provenance before dashboard or live integration expansion. The roadmap
+now explicitly contains open work only: completed entries are removed and their
+implementation and validation are recorded here instead.
+
 ### Automation Hub sync visibility and guarded demo services
 
 `setup-pah` now validates the Vault-backed Automation Hub token, updates the
@@ -2112,3 +2337,52 @@ dependency order:
 After each stage, run the smallest related tests before continuing. Run the full
 non-live suite, linting, and a disposable live qualification flow before treating
 the replayed patch as complete.
+
+<!-- markdownlint-disable MD013 -->
+
+## Edit history
+
+- `2026-12-17T17:28:51Z` — Requested by: user — Change: reorganize and add product improvements to the roadmap in order of precedence and impact — Synopsis: Recorded the scenario-dashboard design and the reordered open-work policy in the unreleased changelog.
+- `2026-12-17T17:41:11Z` — Requested by: user — Change: create a skill and agent to cycle roadmap
+  items with testing and failure logging — Synopsis: Recorded the delivered bounded executor, agent,
+  and redacted execution-log capability.
+- `2026-12-17T18:41:30Z` — Requested by: user — Change: proceed with the authorized roadmap item —
+  Synopsis: Recorded the proposed operation-state contract and its owner-review boundary.
+- `2026-12-17T18:53:40Z` — Requested by: user — Change: approve the operation-state contract and proceed — Synopsis: Recorded the delivered redacted dashboard/CLI operation-state foundation and its focused local validation.
+- `2026-12-17T19:07:30Z` — Requested by: user — Change: resolve or install service dependencies — Synopsis: Recorded the delivered explicit host dependency resolver while retaining the complete catalog as open work.
+- `2026-12-17T19:19:01Z` — Requested by: user — Change: proceed — Synopsis: Recorded cooperative dashboard cancellation and its no-child-process-termination boundary.
+- `2026-12-17T19:21:41Z` — Requested by: user — Change: proceed — Synopsis: Recorded bounded redacted terminal-operation retention.
+- `2026-12-17T19:38:27Z` — Requested by: user — Change: allow multiple dashboards and open the ESD dashboard when complete — Synopsis: Recorded port-scoped local dashboard instances, independent logs, and the ESD port option.
+- `2026-12-17T19:50:40Z` — Requested by: user — Change: make ESD distinct with focused navigation and a container service catalog — Synopsis: Recorded the dedicated ESD workspace and its explicit no-container catalog state.
+- `2026-12-17T19:55:22Z` — Requested by: user — Change: update the RHIS provisioner to AAP 2.7,
+  mirror it to Gitea, and catalog its components — Synopsis: Recorded the private provisioner and
+  nineteen builder-source mirrors, the AAP 2.7/AO compatibility contract, successful local base and
+  provisioner images, and the resolved build failures while retaining provenance and catalog evidence as open.
+- `2026-12-17T20:41:41Z` — Requested by: user — Change: automate Gitea credentials and populate the
+  RHIS installation catalog — Synopsis: Recorded the Vault-backed temporary credential helper and the
+  non-executing, allow-listed local RHIS catalog menu with its approval boundary.
+- `2026-12-17T20:49:17Z` — Requested by: user — Change: add explicit ESD approval and action controls —
+  Synopsis: Added session-only approval/disapproval and install/configure radio controls, plus the
+  Vault-backed local-Gitea repository creation, commit, and push command.
+- `2026-12-17T20:51:40Z` — Requested by: user — Change: make the pending pinned-image approval obvious —
+  Synopsis: Added an accessible high-visibility pulse to the pending approval radio group and stopped
+  it once a decision is selected.
+- `2026-12-17T20:57:15Z` — Requested by: user — Change: requeue blocked or failed roadmap items —
+  Synopsis: Recorded the executor policy that defers blocked or failed rows and continues safely.
+- `2026-12-17T21:29:41Z` — Requested by: user — Change: collect ESD approvals and credentials before create —
+  Synopsis: Recorded the upfront local ESD consent and Vault-backed prerequisite intake.
+- `2026-12-17T21:34:09Z` — Requested by: user — Change: use the same approval action for all scenarios —
+  Synopsis: Recorded the shared per-create-profile consent and early prerequisite check.
+- `2026-12-17T21:59:37Z` — Requested by: user — Change: check the project for accuracy, blockers,
+  broken code, problems, and errors and fix them — Synopsis: Recorded the repaired non-live test
+  wiring, secret-scan-safe synthetic test identifiers, and YAML lint cleanup.
+- `2026-12-17T22:22:37Z` — Requested by: user — Change: add all proposed project improvements to the roadmap —
+  Synopsis: Recorded the dependency-ordered open-work sequence without claiming implementation.
+- `2026-12-17T22:29:54Z` — Requested by: user — Change: run the next five roadmap components —
+  Synopsis: Recorded the completed honest v2 command surface and versioned add-on registry, with focused
+  parser, CLI, dashboard, shell, package, lint, and documentation validation; also recorded the truthful
+  operational-evidence categories, configuration-is-not-verification behavior, and reproducible Python
+  coverage, wheel-build, pipx-install, and console-entry-point gate.
+- `2026-12-18T02:52:26Z` — Requested by: user — Change: recommend and institute skills or guardrails
+  before continuing — Synopsis: Recorded the bounded five-row executor behavior and non-executing RHIS
+  artifact provenance intake guard.

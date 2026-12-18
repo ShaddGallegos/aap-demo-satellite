@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "modes": {
+    "v2-native": [
+      "fleet"
+    ],
+    "v2-legacy": [
+      "eda",
+      "product-demos",
+      "product-demos-base",
+      "product-demo-linux",
+      "product-demo-windows",
+      "product-demo-network",
+      "product-demo-cloud",
+      "product-demo-openshift",
+      "product-demo-satellite",
+      "product-demo-infrastructure",
+      "product-demo-eda"
+    ],
+    "legacy-only": [
+      "ao",
+      "ao-pr-testing",
+      "apme-eap",
+      "fleet-reporting",
+      "gitea",
+      "grafana",
+      "keycloak",
+      "lightspeed",
+      "lightwell",
+      "local-cache",
+      "mcp-server",
+      "ollama",
+      "opa",
+      "openshift-acm",
+      "openshift-delivery",
+      "openshift-quay",
+      "openshift-security",
+      "portal",
+      "portal-operator",
+      "pqc-readiness",
+      "rhel-leapp-upgrade",
+      "satellite-manifest",
+      "servicenow-ai-remediation",
+      "setup-pah",
+      "windows-operations-lab",
+      "windows-winpe-recovery"
+    ]
+  }
+}

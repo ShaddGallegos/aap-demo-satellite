@@ -3,6 +3,8 @@
 APD_SATELLITE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../includes/fleet-access.sh
 source "${APD_SATELLITE_DIR}/../../includes/fleet-access.sh"
+# shellcheck source=../../includes/lab-ssh.sh
+source "${APD_SATELLITE_DIR}/../../includes/lab-ssh.sh"
 
 apd_satellite_is_lab() {
   [ "${SATELLITE_URL:-https://${SATELLITE_LAB_HOST:-satellite.demo.lab}}" = \
@@ -32,8 +34,19 @@ apd_discover_satellite_lab() {
         and (.repository_ids | length > 0) and .version_count > 0)
         | select($org == "" or .organization.name == $org)]
     | group_by(.organization_id)
-    | if length != 1 then error("Expected one organization with published RHEL9/10 content; set SAT_ORG")
-      else .[0] end
+    | map(select(any(.[]; .name == "RHEL9")))
+    # The local lab content reconciler owns Default Organization. Older lab
+    # iterations may leave an additional published view behind, so prefer the
+    # owned local profile rather than forcing an unattended full-demo to stop.
+    # SAT_ORG remains an exact explicit override for a deliberately different
+    # organization; two non-default candidates remain ambiguous and are never
+    # chosen arbitrarily.
+    | (map(select(.[0].organization.name == "Default Organization"))) as $local_lab
+    | if length == 1 then .[0]
+      elif $org == "" and ($local_lab | length) == 1 then $local_lab[0]
+      else error("Expected one published RHEL9 content organization; set SAT_ORG to one of: "
+        + (map(.[0].organization.name) | unique | join(", ")))
+      end
     | if any(.[]; .name == "RHEL9") | not then error("Published RHEL9 content is required for Fleet") else . end
     | {organization: .[0].organization,
        content_views: map({name, latest_version}),
@@ -117,14 +130,26 @@ apd_satellite_active_overlay_update() {
     | .id] | first // empty' <<<"$response"
 }
 
+apd_satellite_overlay_sync_is_transient_failure() {
+  local update_id="$1" response content
+  response=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
+    "${AAP_API}/project_updates/${update_id}/stdout/?format=json" 2>/dev/null) || return 1
+  content=$(jq -r '.content // empty' <<<"$response" 2>/dev/null) || return 1
+  # A controller project update can fail while the cluster's upstream DNS is
+  # still recovering after CRC/OpenShift starts. A fresh SCM update is safe:
+  # this project is owned, clean-on-update, and contains no credentials.
+  printf '%s' "$content" | grep -Eqi \
+    'could not resolve host|temporary failure in name resolution|name or service not known|dns.*(fail|error)'
+}
+
 apd_wait_for_project_update() {
   local update_id="$1" attempt response status detail
   for attempt in $(seq 1 120); do
     response=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
       "${AAP_API}/project_updates/${update_id}/") || {
-        echo "WARNING: Controller was temporarily unavailable while checking Satellite overlay sync ${update_id}." >&2
-        return 75
-      }
+      echo "WARNING: Controller was temporarily unavailable while checking Satellite overlay sync ${update_id}." >&2
+      return 75
+    }
     status=$(jq -er '.status // empty' <<<"$response") || {
       echo "ERROR: Controller returned an invalid status for Satellite overlay sync ${update_id}." >&2
       return 1
@@ -135,6 +160,10 @@ apd_wait_for_project_update() {
         echo "ERROR: Satellite overlay project sync ${update_id} ended as ${status}." >&2
         detail=$(apd_satellite_controller_detail <<<"$response")
         [ -z "$detail" ] || echo "  Controller detail: ${detail}" >&2
+        if apd_satellite_overlay_sync_is_transient_failure "$update_id"; then
+          echo "WARNING: Satellite overlay sync ${update_id} encountered a temporary DNS failure; a fresh owned sync will be retried." >&2
+          return 75
+        fi
         return 1
         ;;
     esac
@@ -181,13 +210,13 @@ apd_ensure_satellite_overlay_project() {
   encoded_name=$(jq -rn --arg name "$managed_project_name" '$name | @uri') || return 1
   response=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
     "${AAP_API}/projects/?name=${encoded_name}&organization=${org_id}") || {
-      echo "WARNING: Controller was temporarily unavailable while locating the managed Satellite overlay project." >&2
-      return 75
-    }
+    echo "WARNING: Controller was temporarily unavailable while locating the managed Satellite overlay project." >&2
+    return 75
+  }
   project_id=$(jq -er 'if .count == 1 then .results[0].id elif .count == 0 then "" else error("duplicate Satellite overlay projects") end' <<<"$response") || {
-      echo "ERROR: Controller returned an invalid managed Satellite overlay project response." >&2
-      return 1
-    }
+    echo "ERROR: Controller returned an invalid managed Satellite overlay project response." >&2
+    return 1
+  }
   payload=$(jq -cn --arg name "$managed_project_name" --arg repo "$repository" \
     --arg ref "$ref" --argjson organization "$org_id" '{name:$name, organization:$organization, scm_type:"git", scm_url:$repo, scm_branch:$ref, scm_clean:true, scm_update_on_launch:true, scm_delete_on_update:true}') || return 1
 
@@ -210,18 +239,18 @@ apd_ensure_satellite_overlay_project() {
   if [ -z "$project_id" ]; then
     create_response=$(curl -sSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
       -H 'Content-Type: application/json' -d "$payload" "${AAP_API}/projects/") || {
-        echo "WARNING: Controller was temporarily unavailable while creating the managed Satellite overlay project." >&2
-        return 75
-      }
+      echo "WARNING: Controller was temporarily unavailable while creating the managed Satellite overlay project." >&2
+      return 75
+    }
     project_id=$(jq -r '.id // empty' <<<"$create_response" 2>/dev/null || true)
     if [ -z "$project_id" ]; then
       # A competing retained run can win the create race. Re-read the exact
       # owned project once so a repeat invocation converges instead of failing.
       response=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
         "${AAP_API}/projects/?name=${encoded_name}&organization=${org_id}") || {
-          echo "WARNING: Controller was temporarily unavailable while reconciling the managed Satellite overlay project." >&2
-          return 75
-        }
+        echo "WARNING: Controller was temporarily unavailable while reconciling the managed Satellite overlay project." >&2
+        return 75
+      }
       project_id=$(jq -er 'if .count == 1 then .results[0].id elif .count == 0 then "" else error("duplicate Satellite overlay projects") end' <<<"$response") || {
         echo "ERROR: Controller returned an invalid managed Satellite overlay project response." >&2
         return 1
@@ -239,9 +268,9 @@ apd_ensure_satellite_overlay_project() {
   else
     response=$(curl -sSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X PATCH \
       -H 'Content-Type: application/json' -d "$payload" "${AAP_API}/projects/${project_id}/") || {
-        echo "WARNING: Controller was temporarily unavailable while reconciling the managed Satellite overlay project." >&2
-        return 75
-      }
+      echo "WARNING: Controller was temporarily unavailable while reconciling the managed Satellite overlay project." >&2
+      return 75
+    }
     if ! jq -e '.id' >/dev/null <<<"$response"; then
       detail=$(apd_satellite_controller_detail <<<"$response")
       echo "ERROR: Controller rejected the managed Satellite overlay project update." >&2
@@ -253,9 +282,9 @@ apd_ensure_satellite_overlay_project() {
 
   response=$(curl -sSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
     "${AAP_API}/projects/${project_id}/update/") || {
-      echo "WARNING: Controller was temporarily unavailable while starting Satellite overlay sync." >&2
-      return 75
-    }
+    echo "WARNING: Controller was temporarily unavailable while starting Satellite overlay sync." >&2
+    return 75
+  }
   update_id=$(jq -r '.id // empty' <<<"$response" 2>/dev/null || true)
   if [ -z "$update_id" ]; then
     # Controller returns a validation response when an update was launched by
@@ -423,6 +452,377 @@ apd_configure_satellite_lab_templates() {
         "${AAP_API}/job_templates/$(jq -r '.id' <<<"$template")/survey_spec/" >/dev/null || return 1
     fi
   done
+  apd_configure_satellite_scap_profile_request
+  apd_configure_satellite_next_stage_requests
+}
+
+# Satellite's default content is tied to the Satellite server minor version.
+# Refresh choices from Satellite at wire time so an operator can select only a
+# currently imported RHEL 9 or RHEL 10 profile.  This is intentionally a
+# read-only Hammer call: importing content, creating a policy, deploying a
+# client, and scanning hosts are all separate approved actions.
+apd_satellite_scap_profile_survey_choices() {
+  local profiles
+  profiles=$(lab_ssh_satellite \
+    'hammer --output json scap-content-profile list --per-page all') || return 1
+  jq -er '
+    if type != "array" then error("Satellite returned an invalid SCAP profile list") else . end
+    | map(select((."Scap Content Title" // "") | test("rhel(9|10) default content$"; "i")))
+    | map(select((."Profile Id" // "") | type == "string" and length > 0))
+    | sort_by(."Scap Content Title", .Title, ."Profile Id")
+    | .[]
+    | "[\(."Scap Content Title" | gsub("[\\r\\n]"; " "))] "
+      + "\(.Title | gsub("[\\r\\n]"; " ")) — \(."Profile Id")"
+  ' <<<"$profiles"
+}
+
+# A survey records an affirmative, reviewable profile choice without turning
+# profile discovery into an unattended compliance deployment.  The request
+# playbook is a no-change artifact: it does not create a Satellite policy,
+# assign it, install the SCAP client, or scan a host.
+apd_configure_satellite_scap_profile_request() {
+  local org_id source request request_id payload survey choices
+  org_id=$(apd_apd_org_id) || return 1
+  source=$(apd_satellite_template "LINUX | Compliance Scan with Satellite" \
+    "$APD_SATELLITE_PROJECT_ID" "$APD_PROJECT_ID") || return 1
+  choices=$(apd_satellite_scap_profile_survey_choices) || return 1
+  if [ -z "$choices" ]; then
+    choices='No eligible RHEL 9 or RHEL 10 profile is currently imported — refresh trusted SCAP content, run aap-demo wire, then relaunch.'
+  fi
+
+  request=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
+    "${AAP_API}/job_templates/?name=SATELLITE%20%7C%20SCAP%20Profile%20Selection%20Request&organization=${org_id}") || return 1
+  payload=$(jq -cn --argjson source "$source" --argjson project "$APD_SATELLITE_OVERLAY_PROJECT_ID" \
+    --argjson ee "$APD_EE_ID" '
+      {name: "SATELLITE | SCAP Profile Selection Request",
+       description: "Managed by aap-demo: records an approved RHEL9/RHEL10 SCAP profile selection. It never creates or deploys a Satellite compliance policy.",
+       organization: $source.organization,
+       inventory: $source.inventory,
+       project: $project,
+       playbook: "addons/product-demo-satellite/playbooks/scap-profile-selection-request.yml",
+       execution_environment: $ee,
+       job_type: "check",
+       survey_enabled: true,
+       ask_variables_on_launch: true,
+       ask_inventory_on_launch: false,
+       ask_credential_on_launch: false,
+       ask_limit_on_launch: false}') || return 1
+  case "$(jq -r '.count' <<<"$request")" in
+    0)
+      request=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
+        -H "Content-Type: application/json" -d "$payload" "${AAP_API}/job_templates/") || return 1
+      request_id=$(jq -er '.id' <<<"$request") || return 1
+      ;;
+    1)
+      request_id=$(jq -er '.results[0].id' <<<"$request") || return 1
+      curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X PATCH \
+        -H "Content-Type: application/json" -d "$payload" \
+        "${AAP_API}/job_templates/${request_id}/" >/dev/null || return 1
+      ;;
+    *)
+      echo "ERROR: Expected at most one managed SCAP profile selection request template" >&2
+      return 1
+      ;;
+  esac
+
+  survey=$(jq -cn --arg choices "$choices" '
+    {name: "SCAP Profile Selection Request",
+     description: "Choose an imported RHEL 9/10 profile and record approval metadata. This request creates no policy, host assignment, client configuration, or scan.",
+     spec: [
+       {question_name: "Imported RHEL 9/10 SCAP profile", question_description: "Choices are refreshed from Satellite during aap-demo wire. A profile is not a compliance decision until the owner approves its scope and any tailoring.", required: true, type: "multiplechoice", variable: "satellite_scap_profile_selection", choices: $choices},
+       {question_name: "Change / approval ID", question_description: "Approved change or lab reference; never enter credentials.", required: true, type: "text", variable: "satellite_scap_change_id", min: 1, max: 128},
+       {question_name: "Baseline / tailoring reference", question_description: "Reference the approved baseline, tailoring review, or documented decision. This request does not upload tailoring content.", required: true, type: "text", variable: "satellite_scap_baseline_reference", min: 1, max: 512},
+       {question_name: "Requested next action", question_description: "This template only records a request. Policy creation and deployment require separately reviewed work.", required: true, type: "multiplechoice", variable: "satellite_scap_requested_action", choices: "prepare policy request only — no policy, deployment, or scan", default: "prepare policy request only — no policy, deployment, or scan"},
+       {question_name: "Profile choice acknowledged", question_description: "Select only after reviewing target RHEL minor compatibility, expected impact, and any tailoring requirements.", required: true, type: "multiplechoice", variable: "satellite_scap_profile_acknowledged", choices: "yes — I reviewed the profile choice and accept this request is non-deploying"}
+     ]}') || return 1
+  curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
+    -H "Content-Type: application/json" -d "$survey" \
+    "${AAP_API}/job_templates/${request_id}/survey_spec/" >/dev/null || return 1
+  printf '%s\n' '  ✓ SCAP profile choices are refreshed from Satellite and require an explicit non-deploying AAP survey acknowledgement'
+}
+
+# A request survey records an exact, non-secret operator choice. It is never a
+# license to invent an image, registry location, repository URL, credential, or
+# trust exception: the shared playbook only records the request as job evidence.
+apd_configure_satellite_nondeploying_request() {
+  local name="$1" category="$2" question="$3" choices="$4" survey_kind="${5:-standard}"
+  local playbook="${6:-addons/product-demo-satellite/playbooks/satellite-nondeploying-request.yml}"
+  local org_id source request request_id payload survey
+  case "$survey_kind" in
+    standard | bootc_implementation_contract | bootc_read_only_preflight | bootc_build_design) ;;
+    *)
+      echo "ERROR: Unknown Satellite request survey kind '$survey_kind'" >&2
+      return 2
+      ;;
+  esac
+  org_id=$(apd_apd_org_id) || return 1
+  source=$(apd_satellite_template "LINUX | Compliance Scan with Satellite" \
+    "$APD_SATELLITE_PROJECT_ID" "$APD_PROJECT_ID") || return 1
+  request=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
+    "${AAP_API}/job_templates/?name=$(jq -rn --arg name "$name" '$name | @uri')&organization=${org_id}") || return 1
+  payload=$(jq -cn --argjson source "$source" --argjson project "$APD_SATELLITE_OVERLAY_PROJECT_ID" \
+    --argjson ee "$APD_EE_ID" --arg name "$name" --arg category "$category" --arg playbook "$playbook" '
+      {name: $name,
+       description: ("Managed by aap-demo: records a reviewed " + $category + " request only; it does not change Satellite or a host."),
+       organization: $source.organization,
+       inventory: $source.inventory,
+       project: $project,
+       playbook: $playbook,
+       execution_environment: $ee,
+       extra_vars: {satellite_request_category: $category} | tojson,
+       job_type: "check",
+       survey_enabled: true,
+       ask_variables_on_launch: true,
+       ask_inventory_on_launch: false,
+       ask_credential_on_launch: false,
+       ask_limit_on_launch: false}') || return 1
+  case "$(jq -r '.count' <<<"$request")" in
+    0)
+      request=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
+        -H "Content-Type: application/json" -d "$payload" "${AAP_API}/job_templates/") || return 1
+      request_id=$(jq -er '.id' <<<"$request") || return 1
+      ;;
+    1)
+      request_id=$(jq -er '.results[0].id' <<<"$request") || return 1
+      curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X PATCH \
+        -H "Content-Type: application/json" -d "$payload" \
+        "${AAP_API}/job_templates/${request_id}/" >/dev/null || return 1
+      ;;
+    *)
+      echo "ERROR: Expected at most one managed Satellite request template named '$name'" >&2
+      return 1
+      ;;
+  esac
+  case "$survey_kind" in
+    standard)
+      survey=$(jq -cn --arg name "$name" --arg category "$category" --arg question "$question" --arg choices "$choices" '
+        {name: ($name + " controls"),
+         description: ("Record the approved " + $category + " decision. This is an evidence-only request: no resource, repository, image, policy, host, or credential is changed."),
+         spec: [
+           {question_name: $question, question_description: "Choose only a listed, reviewable option. Free-form endpoints, credentials, and trust exceptions are deliberately not accepted.", required: true, type: "multiplechoice", variable: "satellite_request_selection", choices: $choices},
+           {question_name: "Change / approval ID", question_description: "Approved change or lab reference; never enter credentials.", required: true, type: "text", variable: "satellite_request_change_id", min: 1, max: 128},
+           {question_name: "Maintenance window", question_description: "Include timezone and approved time range, even though this request makes no change.", required: true, type: "text", variable: "satellite_request_maintenance_window", min: 1, max: 256},
+           {question_name: "Rollback / recovery reference", question_description: "Reference approved image cleanup, rebuild, or recovery evidence.", required: true, type: "text", variable: "satellite_request_rollback_reference", min: 1, max: 512},
+           {question_name: "Request acknowledged", question_description: "Selecting this records that the request is non-deploying and requires a separately reviewed implementation.", required: true, type: "multiplechoice", variable: "satellite_request_acknowledged", choices: "yes — record this request only; do not change Satellite or a host"}
+         ]}') || return 1
+      ;;
+    bootc_implementation_contract)
+      survey=$(jq -cn --arg name "$name" --arg choices "$choices" '
+        {name: ($name + " implementation contract"),
+         description: "Record the six owner-approved bootc implementation decisions. This is evidence only: it does not build, publish, provision, switch, roll back, or grant registry, builder, signing, or Satellite access.",
+         spec: [
+           {question_name: "Approved RHEL image source", question_description: "Choose an immutable RHEL 9/10 source from the reviewed manifest catalog. Free-form image references, URLs, credentials, and trust exceptions are not accepted.", required: true, type: "multiplechoice", variable: "satellite_request_selection", choices: $choices},
+           {question_name: "Dedicated builder approval reference", question_description: "Record the approved builder identity or architecture-review reference only; do not enter an endpoint, credential, token, key, or command.", required: true, type: "text", variable: "satellite_bootc_builder_approval_reference", min: 1, max: 256},
+           {question_name: "Destination registry / repository approval reference", question_description: "Record the approved push-only registry/repository decision reference only; do not enter a registry URL, credential, token, or pull secret.", required: true, type: "text", variable: "satellite_bootc_registry_approval_reference", min: 1, max: 256},
+           {question_name: "Signing / verification authority approval reference", question_description: "Record the approved signing and verification authority reference only; do not enter a signing key, certificate, token, or verification bypass.", required: true, type: "text", variable: "satellite_bootc_signing_approval_reference", min: 1, max: 256},
+           {question_name: "Retention approval reference", question_description: "Record the approved retention policy and duration reference for the image, evidence, and recovery artifact; do not enter a credential.", required: true, type: "text", variable: "satellite_bootc_retention_approval_reference", min: 1, max: 256},
+           {question_name: "Rollback window / recovery approval reference", question_description: "Record the approved rollback window and recovery evidence reference. This does not authorize a switch or rollback.", required: true, type: "text", variable: "satellite_bootc_rollback_window_reference", min: 1, max: 512},
+           {question_name: "Change / approval ID", question_description: "Approved change or lab reference; never enter credentials.", required: true, type: "text", variable: "satellite_request_change_id", min: 1, max: 128},
+           {question_name: "Maintenance window", question_description: "Include timezone and approved time range, even though this request makes no change.", required: true, type: "text", variable: "satellite_request_maintenance_window", min: 1, max: 256},
+           {question_name: "Implementation contract acknowledged", question_description: "Selecting this records that the contract is non-deploying and that a separate native AO approval is required before each later implementation stage.", required: true, type: "multiplechoice", variable: "satellite_request_acknowledged", choices: "yes — record this bootc implementation contract only; do not change Satellite or a host"}
+         ]}') || return 1
+      ;;
+    bootc_read_only_preflight)
+      survey=$(jq -cn --arg name "$name" --arg choices "$choices" '
+        {name: ($name + " controls"),
+         description: "Record the read-only evidence required before a separately approved bootc build design. This stage validates only bounded survey data; it does not contact a builder, registry, signing service, Satellite, or storage system and cannot build, publish, provision, switch, or roll back an image.",
+         spec: [
+           {question_name: "Approved immutable RHEL image source", question_description: "Choose only a reviewed RHEL 9/10 manifest with a sha256 digest. A mutable tag, free-form image reference, URL, credential, or trust exception is not accepted.", required: true, type: "multiplechoice", variable: "satellite_bootc_preflight_manifest", choices: $choices},
+           {question_name: "Source signature / attestation evidence reference", question_description: "Reference the approved source-signature or provenance evidence only; do not enter a signature, certificate, token, key, endpoint, or command.", required: true, type: "text", variable: "satellite_bootc_preflight_signature_reference", min: 1, max: 256},
+           {question_name: "Push-only destination repository verification reference", question_description: "Reference the approved proof that the destination is a dedicated push-only repository; do not enter a registry URL, credential, token, or pull secret.", required: true, type: "text", variable: "satellite_bootc_preflight_destination_reference", min: 1, max: 256},
+           {question_name: "Satellite capability / version evidence reference", question_description: "Reference the reviewed Satellite version and bootc-capability evidence; do not enter an endpoint or credential.", required: true, type: "text", variable: "satellite_bootc_preflight_satellite_reference", min: 1, max: 256},
+           {question_name: "Builder connectivity design reference", question_description: "Reference the approved, least-privilege AAP-to-builder connectivity design; this stage never tests or creates a connection.", required: true, type: "text", variable: "satellite_bootc_preflight_builder_reference", min: 1, max: 256},
+           {question_name: "Storage evidence reference", question_description: "Reference the reviewed builder, registry, and Satellite storage-capacity evidence; do not enter a credential or endpoint.", required: true, type: "text", variable: "satellite_bootc_preflight_storage_reference", min: 1, max: 256},
+           {question_name: "Rollback reference", question_description: "Reference the approved immutable rollback digest or recovery record. This does not authorize a switch or rollback.", required: true, type: "text", variable: "satellite_bootc_preflight_rollback_reference", min: 1, max: 512},
+           {question_name: "Change / approval ID", question_description: "Approved change or lab reference; never enter credentials.", required: true, type: "text", variable: "satellite_bootc_preflight_change_id", min: 1, max: 128},
+           {question_name: "Read-only preflight acknowledged", question_description: "Selecting this records that all external verification remains separately authorized and no build, publication, provision, switch, or rollback will run.", required: true, type: "multiplechoice", variable: "satellite_bootc_preflight_acknowledged", choices: "yes — record this read-only preflight evidence only; do not change Satellite or a host"}
+         ]}') || return 1
+      ;;
+    bootc_build_design)
+      survey=$(jq -cn --arg name "$name" --arg choices "$choices" '
+        {name: ($name + " controls"),
+         description: "Record the separately reviewed Bootc build-design inputs. This stage validates only bounded non-secret references; it never resolves a credential, creates a builder, pulls or pushes an image, signs an artifact, scans content, or changes Satellite or a host.",
+         spec: [
+           {question_name: "Approved immutable RHEL image source", question_description: "Choose only a reviewed RHEL 9/10 manifest with a sha256 digest. Free-form image references, URLs, credentials, and trust exceptions are not accepted.", required: true, type: "multiplechoice", variable: "satellite_bootc_build_manifest", choices: $choices},
+           {question_name: "Disposable builder approval reference", question_description: "Reference the approved disposable builder and execution boundary; do not enter a builder endpoint, credential, token, key, or command.", required: true, type: "text", variable: "satellite_bootc_build_builder_reference", min: 1, max: 256},
+           {question_name: "Scoped AAP registry credential object reference", question_description: "Enter only the reviewed AAP credential object name or reference. Do not enter a registry URL, username, password, token, pull secret, or credential value.", required: true, type: "text", variable: "satellite_bootc_build_registry_credential_reference", min: 1, max: 128},
+           {question_name: "Registry write-authority approval reference", question_description: "Reference the approved least-privilege destination write authority; do not enter an endpoint or credential.", required: true, type: "text", variable: "satellite_bootc_build_registry_authority_reference", min: 1, max: 256},
+           {question_name: "Scoped AAP signing credential object reference", question_description: "Enter only the reviewed AAP credential object name or reference. Do not enter a signing key, certificate, token, or credential value.", required: true, type: "text", variable: "satellite_bootc_build_signing_credential_reference", min: 1, max: 128},
+           {question_name: "SBOM / provenance publication reference", question_description: "Reference the approved SBOM and provenance format, storage, and retention decision; do not enter an endpoint or credential.", required: true, type: "text", variable: "satellite_bootc_build_provenance_reference", min: 1, max: 256},
+           {question_name: "Image scan policy reference", question_description: "Reference the approved immutable-image scan policy and disposition owner; do not enter scanner credentials or an endpoint.", required: true, type: "text", variable: "satellite_bootc_build_scan_reference", min: 1, max: 256},
+           {question_name: "Artifact cleanup / retention reference", question_description: "Reference the approved artifact cleanup and retention policy; do not enter a credential or a destructive command.", required: true, type: "text", variable: "satellite_bootc_build_retention_reference", min: 1, max: 256},
+           {question_name: "Change / approval ID", question_description: "Approved change or lab reference; never enter credentials.", required: true, type: "text", variable: "satellite_bootc_build_change_id", min: 1, max: 128},
+           {question_name: "Build design acknowledged", question_description: "Selecting this records that this is a design-only request. A separate native AO approval and an implementation adapter are required before any build action.", required: true, type: "multiplechoice", variable: "satellite_bootc_build_acknowledged", choices: "yes — record this Bootc build design only; do not resolve credentials or build an image"}
+         ]}') || return 1
+      ;;
+  esac
+  curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
+    -H "Content-Type: application/json" -d "$survey" \
+    "${AAP_API}/job_templates/${request_id}/survey_spec/" >/dev/null || return 1
+}
+
+apd_configure_satellite_next_stage_requests() {
+  local images image_choices bootc_choices
+  images=$(lab_ssh_satellite \
+    'hammer --output json compute-resource images --name "KVM-Host"') || return 1
+  jq -e 'type == "array"' <<<"$images" >/dev/null || {
+    echo "ERROR: Satellite returned an invalid compute image list" >&2
+    return 1
+  }
+  image_choices=$(jq -r '
+    map(.Name // .name // empty | select(type == "string" and length > 0))
+    | unique | sort | .[]?
+  ' <<<"$images") || return 1
+  [ -n "$image_choices" ] || image_choices='No image is registered on KVM-Host — request an approved image import; PXE fallback is prohibited.'
+  apd_configure_satellite_nondeploying_request \
+    'SATELLITE | General Node Provisioning Request' 'general-node image provisioning' \
+    'Approved Satellite image or image-import request' "$image_choices" || return 1
+  bootc_choices=$(apd_satellite_bootc_manifest_survey_choices) || return 1
+  [ -n "$bootc_choices" ] || bootc_choices='No approved immutable bootc manifest is registered — add one to the reviewed manifest catalog, then run aap-demo wire.'
+  apd_configure_satellite_nondeploying_request \
+    'SATELLITE | Bootc Image Mode Request' 'bootc image-mode onboarding' \
+    'Approved RHEL image source' "$bootc_choices" bootc_implementation_contract || return 1
+  apd_configure_satellite_nondeploying_request \
+    'SATELLITE | Bootc Read-Only Preflight' 'bootc read-only preflight' \
+    'Approved immutable RHEL image source' "$bootc_choices" bootc_read_only_preflight \
+    'addons/product-demo-satellite/playbooks/bootc-read-only-preflight.yml' || return 1
+  apd_configure_satellite_nondeploying_request \
+    'SATELLITE | Bootc Build Design Request' 'bootc build design' \
+    'Approved immutable RHEL image source' "$bootc_choices" bootc_build_design \
+    'addons/product-demo-satellite/playbooks/bootc-build-design-request.yml' || return 1
+  apd_configure_satellite_nondeploying_request \
+    'SATELLITE | Custom Content Catalog Request' 'custom content catalog onboarding' \
+    'Approved catalog platform and authority pattern' \
+    'Windows — Microsoft Update or WSUS evidence catalog\nOracle Linux or SUSE — reviewed custom RPM relay\nUbuntu — APT or Landscape artifact catalog\nSUSE — SCC/RMT or SUSE Manager artifact catalog' || return 1
+  printf '%s\n' '  ✓ Provisioning, bootc, and catalog selections require explicit non-deploying AAP surveys; Insights readiness remains automatic'
+}
+
+apd_satellite_bootc_manifest_survey_choices() {
+  local path
+  while IFS= read -r -d '' path; do
+    jq -er '
+      select(.schema_version == 1)
+      | select(.name | type == "string" and test("^[a-z][a-z0-9-]{2,48}$"))
+      | select(.rhel_major == 9 or .rhel_major == 10)
+      | select(.source_image | type == "string" and test("^registry\\.redhat\\.io/rhel(9|10)/rhel-bootc@sha256:[0-9a-f]{64}$"))
+      | "\(.name) — RHEL \(.rhel_major), \(.source_image | split("@")[-1])"
+    ' "$path"
+  done < <(find "${APD_SATELLITE_DIR}/../../satellite-lab/bootc" -maxdepth 1 \
+    -type f -name 'manifest-*.json' -print0 2>/dev/null | sort -z)
+}
+
+# Reconcile the existing APD Patch Dev workflow into a one-host lab canary.
+# The upstream workflow targets env_DEV, which includes every retained Fleet
+# record.  The local lab has exactly one approved disposable canary: node 1.
+# Its survey contains approval metadata only—never a credential—and the
+# workflow's native approval node remains the stop point before the run-mode
+# apply template can change that node.
+apd_configure_satellite_canary_patch_workflow() {
+  local org_id workflow canonical canary nodes check_node apply_node payload survey
+  local workflow_id canonical_id canary_id encoded
+  org_id=$(apd_apd_org_id) || return 1
+
+  workflow=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
+    "${AAP_API}/workflow_job_templates/?name=Patch%20Dev&organization=${org_id}") || return 1
+  workflow_id=$(jq -er 'if .count == 1 then .results[0].id
+    else error("Expected one Patch Dev workflow") end' <<<"$workflow") || return 1
+
+  canonical=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
+    "${AAP_API}/job_templates/?name=LINUX%20%7C%20Patching&organization=${org_id}") || return 1
+  canonical_id=$(jq -er 'if .count == 1 then .results[0].id
+    else error("Expected one LINUX | Patching template") end' <<<"$canonical") || return 1
+  canonical=$(jq -ce '.results[0]' <<<"$canonical") || return 1
+
+  encoded=$(jq -rn --arg name 'LINUX | Patching (DEV Canary Apply)' '$name | @uri')
+  canary=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
+    "${AAP_API}/job_templates/?name=${encoded}&organization=${org_id}") || return 1
+  payload=$(jq -cn --argjson source "$canonical" --arg name 'LINUX | Patching (DEV Canary Apply)' '
+    {name: $name,
+     description: "Managed by aap-demo: run-mode patching for the single approved DEV canary after workflow approval.",
+     organization: $source.organization,
+     inventory: $source.inventory,
+     project: $source.project,
+     playbook: $source.playbook,
+     execution_environment: $source.execution_environment,
+     job_type: "run",
+     survey_enabled: true,
+     ask_variables_on_launch: true,
+     ask_inventory_on_launch: false,
+     ask_credential_on_launch: false,
+     ask_limit_on_launch: false}') || return 1
+  case "$(jq -r '.count' <<<"$canary")" in
+    0)
+      canary=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
+        -H "Content-Type: application/json" -d "$payload" "${AAP_API}/job_templates/") || return 1
+      canary_id=$(jq -er '.id' <<<"$canary") || return 1
+      while IFS= read -r credential_id; do
+        curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
+          -H "Content-Type: application/json" -d "$(jq -cn --argjson id "$credential_id" '{id:$id}')" \
+          "${AAP_API}/job_templates/${canary_id}/credentials/" >/dev/null || return 1
+      done < <(jq -r '.summary_fields.credentials[]?.id' <<<"$canonical")
+      ;;
+    1)
+      canary_id=$(jq -er '.results[0].id' <<<"$canary") || return 1
+      curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X PATCH \
+        -H "Content-Type: application/json" -d "$payload" \
+        "${AAP_API}/job_templates/${canary_id}/" >/dev/null || return 1
+      ;;
+    *)
+      echo "ERROR: Expected at most one managed DEV canary patch template" >&2
+      return 1
+      ;;
+  esac
+  # The workflow must be allowed to provide _hosts, but a direct launch of the
+  # run-mode template must still be constrained to this one disposable node.
+  # A one-choice survey is stricter than an unrestricted extra-vars prompt.
+  survey=$(jq -cn '
+    {name: "DEV Canary Apply Target",
+     description: "This managed run-mode template is limited to the approved disposable canary.",
+     spec: [{question_name: "Canary target", required: true,
+             type: "multiplechoice", variable: "_hosts",
+             choices: "aap-fleet-node-1", default: "aap-fleet-node-1"}]}') || return 1
+  curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
+    -H "Content-Type: application/json" -d "$survey" \
+    "${AAP_API}/job_templates/${canary_id}/survey_spec/" >/dev/null || return 1
+
+  payload=$(jq -cn '
+    {survey_enabled: true, ask_variables_on_launch: true,
+     description: "Approval-gated single-host RHEL9 DEV canary patch workflow. The native workflow approval node must be approved before applying patches."}') || return 1
+  curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X PATCH \
+    -H "Content-Type: application/json" -d "$payload" \
+    "${AAP_API}/workflow_job_templates/${workflow_id}/" >/dev/null || return 1
+  survey=$(jq -cn '
+    {name: "DEV Canary Patch Controls",
+     description: "Required non-secret change metadata. Scope is permanently limited to aap-fleet-node-1; the workflow approval node is the final apply gate.",
+     spec: [
+       {question_name: "Change / approval ID", question_description: "Approved change or lab reference; never enter credentials.", required: true, type: "text", variable: "canary_change_id", min: 1, max: 128},
+       {question_name: "Maintenance window", question_description: "Include timezone and the approved time range.", required: true, type: "text", variable: "canary_maintenance_window", min: 1, max: 256},
+       {question_name: "Patch scope", question_description: "The managed run template applies the approved RHEL9 DEV content to the one canary only.", required: true, type: "multiplechoice", variable: "canary_patch_scope", choices: "all approved RHEL9 DEV content", default: "all approved RHEL9 DEV content"},
+       {question_name: "Approved canary target", question_description: "The workflow is permanently limited to this disposable Fleet node.", required: true, type: "multiplechoice", variable: "canary_target", choices: "aap-fleet-node-1", default: "aap-fleet-node-1"},
+       {question_name: "Canary acknowledged", question_description: "Selecting this records that node 1 is the approved canary. The native workflow approval still controls the apply step.", required: true, type: "multiplechoice", variable: "canary_acknowledged", choices: "yes - aap-fleet-node-1 is the approved canary"},
+       {question_name: "Rollback / recovery reference", question_description: "Reference an approved snapshot, rebuild, or recovery runbook; do not enter a password or key.", required: true, type: "text", variable: "canary_rollback_reference", min: 1, max: 512},
+       {question_name: "Post-patch validation reference", question_description: "Reference the expected health and compliance checks.", required: true, type: "text", variable: "canary_validation_reference", min: 1, max: 512}
+     ]}') || return 1
+  curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X POST \
+    -H "Content-Type: application/json" -d "$survey" \
+    "${AAP_API}/workflow_job_templates/${workflow_id}/survey_spec/" >/dev/null || return 1
+
+  nodes=$(curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" \
+    "${AAP_API}/workflow_job_templates/${workflow_id}/workflow_nodes/?page_size=100") || return 1
+  check_node=$(jq -er '[.results[] | select(.identifier == "Check for Updates") | .id]
+    | if length == 1 then .[0] else error("Expected one check node") end' <<<"$nodes") || return 1
+  apply_node=$(jq -er '[.results[] | select(.identifier == "Apply Patches") | .id]
+    | if length == 1 then .[0] else error("Expected one apply node") end' <<<"$nodes") || return 1
+  curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X PATCH \
+    -H "Content-Type: application/json" \
+    -d '{"extra_data":{"_hosts":"aap-fleet-node-1"}}' \
+    "${AAP_API}/workflow_job_template_nodes/${check_node}/" >/dev/null || return 1
+  payload=$(jq -cn --argjson template "$canary_id" \
+    '{unified_job_template:$template, extra_data:{_hosts:"aap-fleet-node-1"}}') || return 1
+  curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X PATCH \
+    -H "Content-Type: application/json" -d "$payload" \
+    "${AAP_API}/workflow_job_template_nodes/${apply_node}/" >/dev/null || return 1
+  printf '%s\n' '  ✓ Patch Dev is limited to the approved aap-fleet-node-1 canary with a required survey and workflow approval gate'
 }
 
 apd_sync_satellite_lab_inventory() {
@@ -474,14 +874,19 @@ apd_sync_satellite_lab_inventory() {
     "${AAP_API}/workflow_job_templates/${workflow_id}/workflow_nodes/?page_size=100") || return 1
   jq -e '.count == (.results | length)' <<<"$workflows" >/dev/null || return 1
   while IFS= read -r node; do
-    payload=$(jq -c '{extra_data: (.extra_data
+    payload=$(jq -c '. as $node | {extra_data: (
+      $node.extra_data
       | if has("content_view") then .content_view = "RHEL9" else . end
-      | if has("_hosts") then ._hosts = "env_DEV" else . end
+      | if ($node.identifier == "Check for Updates" or $node.identifier == "Apply Patches")
+          then .
+        elif has("_hosts") then ._hosts = "env_DEV"
+        else . end
       | if has("feedback") then .feedback |= gsub("RHEL8_Dev"; "DEV") else . end)}' <<<"$node") || return 1
     curl -fsSk -u "${AAP_USERNAME}:${AAP_PASSWORD}" -X PATCH \
       -H "Content-Type: application/json" -d "$payload" \
       "${AAP_API}/workflow_job_template_nodes/$(jq -r '.id' <<<"$node")/" >/dev/null || return 1
   done < <(jq -c '.results[]' <<<"$workflows")
+  apd_configure_satellite_canary_patch_workflow
 }
 
 apd_wire_satellite_credentials() {

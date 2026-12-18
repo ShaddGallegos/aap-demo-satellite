@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Fleet reporting</title>
+    <link rel="stylesheet" href="assets/styles.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <header class="masthead">
+      <div>
+        <p class="product-name">Fleet reporting</p>
+        <p class="product-context">Security, PQC readiness, and operational evidence</p>
+      </div>
+      <div class="masthead-actions">
+        <p id="last-updated" class="timestamp" aria-live="polite">Waiting for evidence</p>
+        <button id="refresh" class="button button-secondary" type="button">Refresh now</button>
+      </div>
+    </header>
+    <main id="main-content" tabindex="-1">
+      <section id="source-state" class="alert alert-info" aria-live="polite">
+        Loading the current evidence snapshot.
+      </section>
+      <section class="page-header" aria-labelledby="page-title">
+        <div>
+          <h1 id="page-title">Fleet overview</h1>
+          <p>Current state from approved telemetry sources. A missing source is shown as unknown.</p>
+        </div>
+        <div class="action-list" aria-label="Report exports">
+          <button id="export-html" class="button button-secondary" type="button">Export standalone HTML</button>
+          <a id="export-pdf" class="button button-primary" href="reports/latest.pdf">Export PDF</a>
+        </div>
+      </section>
+
+      <section class="kpi-grid" aria-label="Fleet health summary">
+        <article class="card"><p class="card-title">Registered nodes</p><p id="total-nodes" class="metric">—</p><p id="node-coverage" class="card-detail">No current inventory evidence</p></article>
+        <article class="card"><p class="card-title">Active incidents</p><p id="active-incidents" class="metric">—</p><p id="incident-summary" class="card-detail">No incident evidence</p></article>
+        <article class="card"><p class="card-title">PQC readiness</p><p id="pqc-score" class="metric">—</p><p id="pqc-summary" class="card-detail">Readiness not assessed</p></article>
+        <article class="card"><p class="card-title">Active remediation jobs</p><p id="remediation-jobs" class="metric">—</p><p class="card-detail">Jobs are evidence only; this page cannot launch automation.</p></article>
+      </section>
+
+      <div class="layout-two-column">
+        <section class="card panel" aria-labelledby="topology-title">
+          <div class="panel-header"><div><h2 id="topology-title">Dependency impact map</h2><p>Known dependency evidence and downstream impact.</p></div></div>
+          <div id="topology" class="topology" role="img" aria-label="Fleet dependency topology"></div>
+          <div id="topology-description" class="sr-only"></div>
+        </section>
+        <section class="card panel" aria-labelledby="recommendations-title">
+          <div class="panel-header"><div><h2 id="recommendations-title">Recommendations</h2><p>Advisory findings; high-impact action requires approval.</p></div></div>
+          <ul id="recommendations" class="recommendation-list"><li class="empty">No recommendation evidence is available.</li></ul>
+        </section>
+      </div>
+
+      <section class="card panel" aria-labelledby="issues-title">
+        <div class="panel-header"><div><h2 id="issues-title">Issue and security ledger</h2><p>Open incidents, drift, and advisories from the current snapshot.</p></div></div>
+        <div class="table-wrap"><table><caption class="sr-only">Active issues and security findings</caption><thead><tr><th scope="col">Severity</th><th scope="col">Finding</th><th scope="col">Affected systems</th><th scope="col">Status</th><th scope="col">Updated</th></tr></thead><tbody id="issues"><tr><td colspan="5" class="empty">No issue evidence is available.</td></tr></tbody></table></div>
+      </section>
+
+      <section class="card panel" aria-labelledby="nodes-title">
+        <div class="panel-header"><div><h2 id="nodes-title">Node posture</h2><p>Resource signals are informational and may be unavailable for a host.</p></div><label class="filter-label" for="node-filter">Filter nodes <input id="node-filter" type="search" placeholder="Name, platform, or status"></label></div>
+        <div class="table-wrap"><table><caption class="sr-only">Node posture and current resource signals</caption><thead><tr><th scope="col">Node</th><th scope="col">Platform</th><th scope="col">CPU</th><th scope="col">Memory</th><th scope="col">PQC</th><th scope="col">Status</th></tr></thead><tbody id="nodes"><tr><td colspan="6" class="empty">No node evidence is available.</td></tr></tbody></table></div>
+      </section>
+
+      <section class="card panel" aria-labelledby="activity-title">
+        <div class="panel-header"><div><h2 id="activity-title">User and security activity</h2><p>Only approved, minimized activity summaries are shown.</p></div></div>
+        <ul id="activity" class="activity-list"><li class="empty">No approved activity evidence is available.</li></ul>
+      </section>
+    </main>
+    <footer>Fleet reporting shows evidence it receives. It does not change infrastructure.</footer>
+    <script src="assets/app.js"></script>
+  </body>
+</html>

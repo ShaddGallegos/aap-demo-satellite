@@ -37,6 +37,16 @@ curl() { cat "$TMPDIR/ca.pem"; }
 # shellcheck source=includes/fleet-satellite.sh
 source "${REPO_ROOT}/includes/fleet-satellite.sh"
 
+# Loading Fleet support must not make an implicit organization choice.  During
+# full-demo this helper is loaded before addon wiring discovers the published
+# Satellite content profile; a default here would be treated as a caller's
+# explicit SAT_ORG filter and hide the actual local-lab profile.
+if [ -z "${SAT_ORG:-}" ] && [ -z "${SAT_ORG_LABEL:-}" ]; then
+  _pass "sourcing_preserves_automatic_content_organization_discovery"
+else
+  _fail "sourcing_preserves_automatic_content_organization_discovery"
+fi
+
 # Stub AFTER sourcing: fleet-satellite.sh sources fleet-access.sh, which defines
 # the real fleet_access_inventory/fleet_stack_ssh. Override them here so the test
 # drives two fake running nodes and never touches real SSH/Vault/fleet state.
@@ -79,6 +89,15 @@ if (
   _pass "activation_key_ensure_validates_name_and_remote_failure"
 else
   _fail "activation_key_ensure_validates_name_and_remote_failure"
+fi
+
+if rg -Fq "read -r SAT_ORG SAT_FLEET_AK SAT_FLEET_CV SAT_FLEET_LCE" \
+  "$REPO_ROOT/includes/fleet-satellite.sh" \
+  && rg -Fq "\\t'\"'\"' read" "$REPO_ROOT/includes/fleet-satellite.sh" \
+  && ! rg -Fq 'IFS="$(printf "\\t")"' "$REPO_ROOT/includes/fleet-satellite.sh"; then
+  _pass "activation_key_input_uses_a_literal_tab_delimiter"
+else
+  _fail "activation_key_input_loses_its_tab_delimiter"
 fi
 
 if (

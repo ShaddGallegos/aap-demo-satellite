@@ -58,11 +58,17 @@ with a **deferred** warning after independently safe phases complete.
 | `subscription-manager`, `oc`, OpenShift Local (`crc`) | `0` or command-specific nonzero | These tools do not share a cross-product numeric error catalog. Their subcommand output is authoritative. | Run the same command with `--help` or the product diagnostic command; do not infer one tool's code from another. |
 | Ansible / AAP jobs | shell status and job state | A playbook command's status is not enough to describe a Controller job. Use the job's **successful**, **failed**, **error**, or **canceled** state and its redacted job output. | Inspect the AAP job record or use the dashboard integration evidence; do not suppress task failures blindly. |
 
-The `dnf` contract is documented in the [DNF command reference](https://dnf.readthedocs.io/en/latest/command_ref.html#check-update-command). For Satellite, use Red Hat's [health and service-status guidance](https://docs.redhat.com/en/documentation/red_hat_satellite/6.19/html/administering_red_hat_satellite/retrieving-the-status-of-services-by-using-cli_dr-backup-restore) and [Hammer CLI reference](https://docs.redhat.com/en/documentation/red_hat_satellite/6.19/html/using_the_hammer_cli_tool/using-the-hammer-cli-tool). Ansible task failure handling is documented in the [Ansible error-handling guide](https://docs.ansible.com/projects/ansible-core/latest/playbook_guide/playbooks_error_handling.html).
+The `dnf` contract is documented in the [DNF command reference](https://dnf.readthedocs.io/en/latest/command_ref.html#check-update-command).
+For Satellite, use Red Hat's [health and service-status guidance](https://docs.redhat.com/en/documentation/red_hat_satellite/6.19/html/administering_red_hat_satellite/retrieving-the-status-of-services-by-using-cli_dr-backup-restore)
+and [Hammer CLI reference](https://docs.redhat.com/en/documentation/red_hat_satellite/6.19/html/using_the_hammer_cli_tool/using-the-hammer-cli-tool).
+Ansible task failure handling is documented in the [Ansible error-handling guide](https://docs.ansible.com/projects/ansible-core/latest/playbook_guide/playbooks_error_handling.html).
 
 See the [demo system map](demo-systems.md) for how these pieces are connected in
 each learning scenario.
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-08T17:39:26Z` — Requested by: user — Change: add Red Hat and project exit codes to the glossary — Synopsis: Added the documented aap-demo workflow signals, shell and DNF codes, and safe interpretation boundaries for Satellite, Hammer, OpenShift, and Ansible outcomes.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Wrapped the public reference links and preserved the complete audit trail without weakening content linting.

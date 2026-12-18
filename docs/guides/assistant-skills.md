@@ -23,6 +23,9 @@ as background health checks.
 | [aap-release-validation](../../.claude/skills/aap-release-validation/SKILL.md) | Validation before publishing | "Check these changes before I push and open a PR." |
 | [aap-resource-diagnostics](../../.claude/skills/aap-resource-diagnostics/SKILL.md) | HPA metrics, memory, scheduling, and storage | "Explain why the HPA reports unknown CPU utilization." |
 | [aap-feature-surface](../../.claude/skills/aap-feature-surface/SKILL.md) | Keeping a feature discoverable and consistent across CLI help, docs, dashboard, and tests | "Add this feature and update every user-facing surface." |
+| [aap-roadmap-changelog](../../.claude/skills/aap-roadmap-changelog/SKILL.md) | Prioritizing open work and recording completed outcomes accurately | "Move this completed roadmap item to the changelog and reprioritize the remaining work." |
+| [aap-roadmap-executor](../../.claude/skills/aap-roadmap-executor/SKILL.md) | Advancing up to five consecutive eligible roadmap items with tests and redacted review evidence | "Advance up to five eligible roadmap items; defer and log each failure or missing approval." |
+| [aap-artifact-provenance-guard](../../.claude/skills/aap-artifact-provenance-guard/SKILL.md) | Reviewing third-party source, package, chart, and container provenance before intake | "Review this RHIS image and source intake; do not install or run it." |
 | [aap-security-guardrails](../../.claude/skills/aap-security-guardrails/SKILL.md) | Reviewing secrets, trust boundaries, and destructive-operation safety | "Review this integration before enabling it; do not change the live lab." |
 
 These complement the existing environment-management, addon-development,
@@ -54,6 +57,7 @@ for compatible Copilot clients:
 | [aap-integration-validator](../../.github/agents/aap-integration-validator.agent.md) | Inspect live wiring without repairing services | `aap-integration-validation` |
 | [aap-regression-tester](../../.github/agents/aap-regression-tester.agent.md) | Run focused isolated tests; report failures without editing code | `aap-idempotency-testing` |
 | [aap-release-reviewer](../../.github/agents/aap-release-reviewer.agent.md) | Review publication readiness without committing or publishing | `aap-release-validation` |
+| [aap-roadmap-executor](../../.github/agents/aap-roadmap-executor.agent.md) | Advance up to five consecutive locally eligible roadmap items, test them, and log review evidence | `aap-roadmap-executor` |
 
 These are optional assistant roles, not cluster addons, daemons, CLI
 dependencies, or mandatory steps. Normal `aap-demo` usage is unchanged.
@@ -107,3 +111,17 @@ integrations. None of these workflows certify production readiness.
 Contribution and release requirements remain in
 [CONTRIBUTING](../../CONTRIBUTING.md). These skills are not a replacement for
 that policy or the indexed project documentation.
+
+## Edit history
+
+- `2026-12-17T17:31:59Z` — Requested by: user — Change: create a skill to automate roadmap and
+  changelog updates — Synopsis: Added the roadmap and changelog maintenance skill to the operational
+  workflow catalog.
+- `2026-12-17T17:41:11Z` — Requested by: user — Change: create a skill and agent to cycle roadmap
+  items with testing and failure logging — Synopsis: Added the bounded roadmap executor workflow and
+  its explicitly selected agent to the catalog.
+- `2026-12-17T20:57:15Z` — Requested by: user — Change: requeue blocked or failed roadmap items —
+  Synopsis: Documented the executor's deferred-row continuation behavior.
+- `2026-12-18T02:52:26Z` — Requested by: user — Change: recommend and institute skills or guardrails
+  before continuing — Synopsis: Documented five-row executor batches and the new artifact provenance
+  intake guard.

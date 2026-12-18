@@ -1,0 +1,200 @@
+#!/usr/bin/env bash
+# Secret-safe local Gitea credentials for RHIS source mirroring/build staging.
+
+if [ -n "${_AAP_DEMO_RHIS_GITEA_LOADED:-}" ]; then return 0; fi
+_AAP_DEMO_RHIS_GITEA_LOADED=1
+
+aap_demo_rhis_gitea_with_netrc() (
+  local callback="$1" netrc_dir netrc_file password
+  shift
+  password=$(aap_demo_vault_get aap_demo.gitea.admin_password) || {
+    _err "Cannot read the Gitea administrator password from encrypted Vault"
+    return 1
+  }
+  netrc_dir=$(mktemp -d "${TMPDIR:-/tmp}/aap-demo-rhis-gitea.XXXXXX") || return 1
+  netrc_file="$netrc_dir/.netrc"
+  trap 'unset password; shred -u "$netrc_file" 2>/dev/null || true; rmdir "$netrc_dir" 2>/dev/null || true' EXIT
+  umask 077
+  printf 'machine 192.168.122.39 login aap-demo password %s\n' "$password" >"$netrc_file"
+  unset password
+  "$callback" "$netrc_file" "$@"
+)
+
+_aap_demo_rhis_gitea_usage() {
+  cat <<'EOF'
+Usage: aap-demo rhis-sync --source DIRECTORY --repo NAME [options]
+
+Create a private repository in the local Gitea service, then add, commit, and
+push the selected local Git checkout. The Gitea password is read only from the
+encrypted Ansible Vault and is passed to curl through a temporary mode-0600
+netrc file.
+
+Options:
+  --source DIRECTORY   Existing local Git checkout to synchronize (required)
+  --repo NAME          New or existing Gitea repository name (required)
+  --branch NAME        Branch to push (default: current branch)
+  --message TEXT       Commit message (default: Synchronize RHIS source)
+  --ca-file FILE       Local Gitea CA certificate
+                        (default: ~/.local/share/aap-demo/gitea/ca.crt)
+EOF
+}
+
+_aap_demo_rhis_gitea_http_status() {
+  local netrc_file="$1" ca_file="$2" method="$3" url="$4" payload="${5:-}"
+  local -a request=(curl --silent --show-error --output /dev/null --write-out '%{http_code}'
+    --netrc --netrc-file "$netrc_file" --cacert "$ca_file" --connect-timeout 5 --max-time 30)
+  if [ "$method" = POST ]; then
+    request+=(--request POST --header 'Content-Type: application/json' --data "$payload")
+  fi
+  "${request[@]}" "$url"
+}
+
+_aap_demo_rhis_gitea_sync_with_netrc() {
+  local netrc_file="$1" source_dir="$2" repository="$3" branch="$4" message="$5" ca_file="$6"
+  local api_base="https://192.168.122.39/api/v1" status payload
+
+  status=$(_aap_demo_rhis_gitea_http_status "$netrc_file" "$ca_file" GET \
+    "$api_base/repos/aap-demo/$repository") || {
+    _err "Unable to reach the local Gitea API using its configured CA certificate"
+    return 1
+  }
+  case "$status" in
+    200) ;;
+    404)
+      payload=$(printf '{"name":"%s","private":true}' "$repository")
+      status=$(_aap_demo_rhis_gitea_http_status "$netrc_file" "$ca_file" POST \
+        "$api_base/user/repos" "$payload") || {
+        _err "Unable to create the private Gitea repository"
+        return 1
+      }
+      case "$status" in
+        201 | 409) ;;
+        *)
+          _err "Gitea did not create repository '$repository' (HTTP $status)"
+          return 1
+          ;;
+      esac
+      ;;
+    *)
+      _err "Gitea did not inspect repository '$repository' (HTTP $status)"
+      return 1
+      ;;
+  esac
+
+  if ! git -C "$source_dir" config user.name >/dev/null; then
+    git -C "$source_dir" config user.name 'AAP Demo RHIS Sync'
+  fi
+  if ! git -C "$source_dir" config user.email >/dev/null; then
+    git -C "$source_dir" config user.email 'aap-demo-rhis@localhost'
+  fi
+  git -C "$source_dir" add -A
+  if ! git -C "$source_dir" diff --cached --quiet; then
+    git -C "$source_dir" commit --message "$message"
+  fi
+  if git -C "$source_dir" remote get-url rhis-gitea >/dev/null 2>&1; then
+    git -C "$source_dir" remote set-url rhis-gitea "https://aap-demo@192.168.122.39/aap-demo/$repository.git"
+  else
+    git -C "$source_dir" remote add rhis-gitea "https://aap-demo@192.168.122.39/aap-demo/$repository.git"
+  fi
+  git -C "$source_dir" -c "http.sslCAInfo=$ca_file" push --set-upstream rhis-gitea "$branch"
+  printf '%s\n' "Synchronized $source_dir to local Gitea repository aap-demo/$repository on $branch."
+}
+
+aap_demo_rhis_gitea_sync() {
+  local source_dir="" repository="" branch="" message="Synchronize RHIS source"
+  local ca_file="${AAP_DEMO_GITEA_CA_FILE:-$HOME/.local/share/aap-demo/gitea/ca.crt}"
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --source)
+        [ "$#" -ge 2 ] || {
+          _err "--source requires a directory"
+          return 2
+        }
+        source_dir="$2"
+        shift 2
+        ;;
+      --repo)
+        [ "$#" -ge 2 ] || {
+          _err "--repo requires a name"
+          return 2
+        }
+        repository="$2"
+        shift 2
+        ;;
+      --branch)
+        [ "$#" -ge 2 ] || {
+          _err "--branch requires a name"
+          return 2
+        }
+        branch="$2"
+        shift 2
+        ;;
+      --message)
+        [ "$#" -ge 2 ] || {
+          _err "--message requires text"
+          return 2
+        }
+        message="$2"
+        shift 2
+        ;;
+      --ca-file)
+        [ "$#" -ge 2 ] || {
+          _err "--ca-file requires a file"
+          return 2
+        }
+        ca_file="$2"
+        shift 2
+        ;;
+      --help | -h)
+        _aap_demo_rhis_gitea_usage
+        return 0
+        ;;
+      *)
+        _err "Unknown rhis-sync option: $1"
+        _aap_demo_rhis_gitea_usage >&2
+        return 2
+        ;;
+    esac
+  done
+
+  [ -n "$source_dir" ] && [ -n "$repository" ] || {
+    _err "rhis-sync requires both --source and --repo"
+    _aap_demo_rhis_gitea_usage >&2
+    return 2
+  }
+  case "$repository" in
+    *[!A-Za-z0-9._-]* | .* | *.)
+      _err "Repository name contains unsupported characters"
+      return 2
+      ;;
+  esac
+  if ! { [ -d "$source_dir" ] && git -C "$source_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; }; then
+    _err "--source must be an existing Git checkout"
+    return 2
+  fi
+  source_dir=$(cd "$source_dir" && pwd -P) || return 1
+  if [ -z "$branch" ]; then
+    branch=$(git -C "$source_dir" symbolic-ref --quiet --short HEAD) || {
+      _err "--branch is required when the source checkout is detached"
+      return 2
+    }
+  fi
+  git check-ref-format --branch "$branch" >/dev/null 2>&1 || {
+    _err "Invalid Git branch: $branch"
+    return 2
+  }
+  [ -f "$ca_file" ] || {
+    _err "Local Gitea CA certificate is missing: $ca_file"
+    return 1
+  }
+  command -v curl >/dev/null 2>&1 || {
+    _err "curl is required for Gitea synchronization"
+    return 1
+  }
+  command -v git >/dev/null 2>&1 || {
+    _err "git is required for Gitea synchronization"
+    return 1
+  }
+  aap_demo_rhis_gitea_with_netrc _aap_demo_rhis_gitea_sync_with_netrc \
+    "$source_dir" "$repository" "$branch" "$message" "$ca_file"
+}

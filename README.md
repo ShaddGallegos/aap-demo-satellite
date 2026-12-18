@@ -149,6 +149,7 @@ aap-demo enable product-demo-infrastructure # Imports Infrastructure templates o
 PRODUCT_DEMOS_ENABLE_EDA=true aap-demo enable product-demo-eda # Guarded EDA scenario
 RHEL_LEAPP_UPGRADE_PREPARE=true aap-demo enable rhel-leapp-upgrade # Prepare Leapp assets only; no host is changed
 aap-demo enable pqc-readiness # Prepare read-only PQC readiness assets; no host cryptography is changed
+aap-demo enable fleet-reporting # Prepare reporting, dashboard, triage, and simulator assets; no host is changed
 
 # Satellite lab
 aap-demo enable satellite-manifest   # Attach eligible subscriptions, create + download a manifest
@@ -166,6 +167,7 @@ aap-demo deploy              # Deploy AAP 2.7
 aap-demo create --ansible    # AAP + Ollama/AO/MCP + three RHEL 9 Fleet nodes + boot recovery + dashboard
 aap-demo create --satellite  # Builds and configures only the local Satellite lab
 aap-demo create --ansible --satellite  # AAP demo plus Satellite and Satellite Demo content
+aap-demo create --esd                  # Local ESD foundation; collects known approvals/credentials first
 aap-demo create --lightspeed # Includes --ansible, then enables local-model Lightspeed
 aap-demo create --lightwell  # Includes Ansible, Satellite, Lightspeed, and local Gitea prerequisites
 aap-demo --gitea             # Start only the retained local Gitea VM outside CRC
@@ -193,8 +195,9 @@ aap-demo update              # Pull latest code and reinstall
 aap-demo help                # Full command reference
 ```
 
-For the ordered local learning bundle that adds Grafana, PQC readiness, and
-the local-only ServiceNow demonstration assets after the Lightwell foundation,
+Every `aap-demo create` profile reconciles the retained local Grafana
+observability VM. For the ordered local learning bundle that adds PQC readiness
+and the local-only ServiceNow demonstration assets after the Lightwell foundation,
 see [Complete local learning and observability lab](docs/guides/complete-local-learning-lab.md).
 
 `aap-demo create --full-demo` is a fail-fast demo bootstrap.
@@ -243,9 +246,11 @@ The Guarded EDA Demo asks for an explicit confirmation before it imports its
 templates. That confirmation applies only to the current dashboard operation;
 it does not create or configure external event sources.
 
-The default address is `http://127.0.0.1:8765`; set `AAP_DEMO_DASHBOARD_PORT`
-to choose another port. Logs go to `~/.aap-demo/dashboard.log` (or
-`$AAP_DEMO_DIR/dashboard.log`). It also starts automatically after `aap-demo create`,
+The default address is `http://127.0.0.1:8765`. Start another local dashboard
+alongside it with `aap-demo dashboard --port 8766` (or set
+`AAP_DEMO_DASHBOARD_PORT`). The default logs go to `~/.aap-demo/dashboard.log`
+(or `$AAP_DEMO_DIR/dashboard.log`); another port uses its own
+`dashboard-PORT.log`. It also starts automatically after `aap-demo create`,
 `start` and `restart` (set `AAP_DEMO_DASHBOARD_AUTOSTART=false` to disable).
 On Linux the first run also adds a desktop login entry
 (`~/.config/autostart/aap-demo-dashboard.desktop`) so the dashboard opens after
@@ -285,6 +290,7 @@ the unmet requirements when the host is too small):
 
 ```bash
 aap-demo create --ansible --satellite --sno        # hands-free SNO plus Satellite Demo
+aap-demo create --lightwell --sno                  # Lightwell, Satellite, Lightspeed, Gitea, and local Grafana on SNO
 aap-demo create --ansible --satellite --microshift # hands-free MicroShift plus Satellite Demo
 ```
 
@@ -349,6 +355,8 @@ for retention, security, recovery and disabling instructions.
 - [Design decisions](docs/adr/README.md)
 - [Contributing](CONTRIBUTING.md)
 
+<!-- markdownlint-disable MD013 -->
+
 ## Edit history
 
 - `2026-12-07T18:35:34Z` — Requested by: user — Change: make `aap-demo create --satellite` create and configure only Red Hat Satellite — Synopsis: Distinguished the focused Satellite-only command from the explicit AAP-plus-Satellite demo profile.
@@ -363,3 +371,10 @@ for retention, security, recovery and disabling instructions.
   Gitea, Lightwell, and ServiceNow and provide one install command — Synopsis: Linked the friendly
   quick start to the ordered complete local learning-lab guide.
 - `2026-12-08T17:39:26Z` — Requested by: user — Change: add Red Hat and project exit codes to the glossary and install readmes — Synopsis: Linked the quick start to the exit-status and deferred-work reference.
+- `2026-12-09T16:00:17Z` — Requested by: user — Change: make Grafana a standard part of every
+  create scenario — Synopsis: Clarified that each create profile reconciles the retained local
+  observability VM before continuing.
+- `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
+- `2026-12-17T19:38:27Z` — Requested by: user — Change: allow multiple dashboards and open the ESD dashboard when complete — Synopsis: Documented the friendly command for a parallel local dashboard and its independent log.
+- `2026-12-17T21:29:41Z` — Requested by: user — Change: collect ESD approvals and credentials before create —
+  Synopsis: Documented the local ESD create profile and its upfront Vault-backed intake.

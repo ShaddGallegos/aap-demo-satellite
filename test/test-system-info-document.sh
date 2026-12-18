@@ -215,6 +215,11 @@ grep -q 'Unable to discover the OpenShift OAuth route' "$TEST_DIR/oauth-error"
       *) _mock_inventory_kubectl "$@" ;;
     esac
   }
+  _addons_list() { printf '%s' 'mcp-server ao grafana'; }
+  aap_demo_vault_get() {
+    [ "${1:-}" = aap_demo.grafana.admin_password ] || return 1
+    printf '%s' 'grafana-password-fixture'
+  }
   AVAILABLE_ADDONS=""
   SHOW_SECRETS=true
   revealed=$(cmd_status) || exit 1
@@ -223,10 +228,11 @@ grep -q 'Unable to discover the OpenShift OAuth route' "$TEST_DIR/oauth-error"
   grep -q '^  https://console-openshift-console.apps-crc.testing$' <<<"$revealed"
   awk '/^Credentials:$/ {credentials=1; next} credentials && /openshift: +kubeadmin \/ kubeadmin-fixture/ {found=1} END {exit !found}' <<<"$revealed"
   grep -q 'admin / aap-password' <<<"$revealed"
+  grep -q 'grafana:.*aap-demo / grafana-password-fixture' <<<"$revealed"
   SHOW_SECRETS=false
   hidden=$(cmd_status) || exit 1
   grep -q '^Credentials: hidden' <<<"$hidden"
-  if grep -q 'kubeadmin-fixture\|aap-password' <<<"$hidden"; then
+  if grep -q 'kubeadmin-fixture\|aap-password\|grafana-password-fixture' <<<"$hidden"; then
     echo "Normal status exposed credentials" >&2
     exit 1
   fi

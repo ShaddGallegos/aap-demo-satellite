@@ -16,6 +16,28 @@ _reports_prepare_dir() {
 
 _reports_config() { printf '%s/config.json' "$(_reports_dir)"; }
 
+_reports_html_url() {
+  local path="$1"
+  python3 - "$path" <<'PY'
+from pathlib import Path
+import sys
+from urllib.parse import quote
+
+print("file://" + quote(str(Path(sys.argv[1]).resolve())))
+PY
+}
+
+_reports_print_html_link() {
+  local path="$1" url
+  url=$(_reports_html_url "$path") || {
+    echo "  Open HTML report: $path"
+    return 0
+  }
+  # OSC 8 makes the visible file URI clickable in supporting terminals. The
+  # URI itself remains a usable copy-and-paste fallback everywhere else.
+  printf '  Open HTML report: \033]8;;%s\a%s\033]8;;\a\n' "$url" "$url"
+}
+
 _reports_atomic_write() {
   local destination="$1" temporary
   temporary=$(umask 077 && mktemp "${destination}.tmp.XXXXXX") || return 1
@@ -105,10 +127,12 @@ _reports_capture_notification() {
 }
 
 _reports_send() {
-  local report_dir eml
+  local report_dir html eml
   report_dir=$(_reports_generate) || return 1
+  html="$report_dir/weekly-health-report.html"
   eml=$(_reports_capture_email "$report_dir") || return 1
   echo "✓ Report routed to Local Capture Mailbox: $eml"
+  _reports_print_html_link "$html"
   echo "  No network email was sent. Configure an approved SMTP relay in a future delivery phase."
 }
 
@@ -122,7 +146,8 @@ cmd_reports() {
       report_dir=$(_reports_generate) || return 1
       echo "✓ HTML report: $report_dir/weekly-health-report.html"
       echo "✓ Plain-text report: $report_dir/weekly-health-report.txt"
-      echo "  Open the HTML report in a browser and print it to PDF when needed."
+      _reports_print_html_link "$report_dir/weekly-health-report.html"
+      echo "  Use the HTML report in a browser and print it to PDF when needed."
       ;;
     send) _reports_send ;;
     reconfigure)

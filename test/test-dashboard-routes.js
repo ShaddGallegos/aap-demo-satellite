@@ -7,15 +7,29 @@ const vm = require("node:vm");
 
 const dashboardMarkup = fs.readFileSync(path.join(__dirname, "../dashboard/static/index.html"), "utf8");
 const dashboardStyles = fs.readFileSync(path.join(__dirname, "../dashboard/static/app.css"), "utf8");
-assert.match(dashboardMarkup, /<p class="brand-product">AAP Demo<\/p>/);
-assert.match(dashboardMarkup, /Red Hat Ansible Automation Platform learning environment/);
+assert.match(dashboardMarkup, /<p id="brand-product" class="brand-product">Red Hat OpenDemo<\/p>/);
+assert.match(dashboardMarkup, /Red Hat CoP Platform learning environment/);
 assert.match(dashboardMarkup, /data-role="operator"/);
 assert.match(dashboardMarkup, /id="services-list"/);
 assert.match(dashboardMarkup, /data-view="capabilities"/);
+assert.match(dashboardMarkup, /data-view="install"/);
+assert.match(dashboardMarkup, /id="esd-overview-panel"/);
+assert.match(dashboardMarkup, /id="esd-catalog-grid"/);
+assert.match(dashboardStyles, /\.esd-catalog-item/);
+assert.match(dashboardStyles, /\.esd-radio-group/);
+assert.match(dashboardStyles, /esd-approval-pulse/);
+assert.match(dashboardStyles, /prefers-reduced-motion: reduce/);
 assert.match(dashboardMarkup, /design-tokens\.css/);
 assert.match(dashboardStyles, /--red: #ee0000/);
 assert.match(dashboardStyles, /font-family: "Red Hat Text"/);
 assert.match(dashboardStyles, /button:focus-visible/);
+assert.match(dashboardStyles, /Operational data frequently contains long route names/);
+assert.match(dashboardStyles, /\.service-item > span:first-child/);
+assert.match(dashboardStyles, /body\.esd-dashboard/);
+assert.match(dashboardStyles, /\.route-row a \{[\s\S]*overflow-wrap: anywhere;[\s\S]*white-space: normal;/);
+assert.match(dashboardStyles, /\.view-menu \{[\s\S]*flex-wrap: wrap;[\s\S]*overflow-x: visible;/);
+assert.match(dashboardStyles, /\.role-switcher \{[\s\S]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/);
+assert.match(dashboardStyles, /\.service-item \.pill \{[\s\S]*white-space: nowrap;/);
 console.log("PASS: dashboard applies local Red Hat/PatternFly-style tokens without external assets");
 
 const elements = new Map();
@@ -68,8 +82,10 @@ assert.match(elements.get("#routes-list").innerHTML, /No application routes foun
 console.log("PASS: dashboard links to the console and excludes the OAuth endpoint");
 context.renderRoutes([], [], [], [
   {name: "Gitea <local>", url: "https://192.168.122.55:3000"},
+  {name: "Local Grafana · Fedora 45 VM", url: "https://192.168.122.56:3000"},
 ]);
 assert.match(elements.get("#routes-list").innerHTML, /Open Gitea/);
+assert.match(elements.get("#routes-list").innerHTML, /Open Grafana/);
 assert.match(elements.get("#routes-list").innerHTML, /Gitea &lt;local&gt;/);
 assert.doesNotMatch(elements.get("#routes-list").innerHTML, /Admitted|No application routes/);
 context.renderAddons([{id: "gitea", name: "Local Gitea VM", category: "Infrastructure",
@@ -88,12 +104,13 @@ context.renderAddons([{id: "servicenow-ai-remediation", name: "ServiceNow AI Rem
   enabled: false, state: "disabled", description: "Fixture"}]);
 assert.match(elements.get("#addon-grid").innerHTML, /ServiceNow demo guidance/);
 assert.match(elements.get("#addon-grid").innerHTML, /Preparation is local-only/);
-context.renderObservability({pods: [], routes: [], fleet: [], fleet_v2: []}, [
-  {name: "Local Grafana", url: "https://192.168.122.56:3000"},
-]);
-assert.match(elements.get("#observability-actions").innerHTML, /Open local Grafana/);
-assert.match(elements.get("#observability-message").textContent, /data source/);
 vm.runInContext('state.payload = {workflow: {workflow: "full-demo", status: "running"}};', context);
+context.renderObservabilityWorkspace({pods: [], routes: [], fleet: [], fleet_v2: []}, [{
+  id: "grafana", name: "Local Grafana", category: "Platform", state: "healthy",
+  detail: "Native observability console", source: "Add-on", node: "Fedora 45 VM",
+}], [{name: "Local Grafana", url: "https://192.168.122.56:3000"}]);
+assert.match(elements.get("#observability-summary-grid").innerHTML, /Grafana/);
+assert.equal(elements.get("#observability-grafana").href, "https://192.168.122.56:3000");
 context.renderServiceCatalog([{
   id: "route-aap-operator-aap", name: "AAP", category: "OpenShift route", state: "healthy",
   detail: "aap-operator / admitted", source: "Route: aap-operator/aap", node: "OpenShift cluster",
@@ -137,6 +154,7 @@ assert.match(blueprintBuilderHtml, /type="radio"/);
 assert.match(blueprintBuilderHtml, /type="checkbox"/);
 assert.match(blueprintBuilderHtml, /Download blueprint/);
 assert.match(blueprintBuilderHtml, /data-blueprint-import/);
+assert.match(blueprintBuilderHtml, /aap-demo create --lightwell --sno/);
 assert.throws(() => vm.runInContext(`importedBlueprintDraft(JSON.stringify({
   profile: "local-lightwell", name: "Bad plan", description: "Fixture", cluster_preset: "openshift",
   optional_addons: ["unreviewed-addon"], ownership: {customer_id: "customer", operator: "operator", approval_contact: "approver", cost_center: "training"}
@@ -170,6 +188,8 @@ context.renderWorkbooks();
 const workbookHtml = elements.get("#workbook-content").innerHTML;
 assert.match(elements.get("#workbook-menu").innerHTML, /1\. Demo system maps.*2\. Start here: verify the learning lab.*7\. RHEL Leapp.*8\. Windows operations.*9\. Windows recovery.*10\. Infrastructure template/s);
 assert.match(workbookHtml, /Line-by-line how to/);
+assert.match(workbookHtml, /Scenario architecture and flow/);
+assert.match(workbookHtml, /Dashboard → redacted local status and integration evidence/);
 assert.match(workbookHtml, /Caveats and notes/);
 assert.match(workbookHtml, /encrypted Vault/);
 assert.match(workbookHtml, /Goal/);
@@ -179,9 +199,18 @@ assert.match(workbookHtml, /If you are blocked/);
 assert.match(workbookHtml, /Safe stop point/);
 assert.match(workbookHtml, /data-workbook-view="readiness"/);
 console.log("PASS: dashboard provides safe How To workbooks with ordered guidance and caveats");
+for (const workbookId of [
+  "product-demos", "lightwell", "event-driven", "satellite", "rhel-leapp",
+  "windows-operations", "windows-winpe", "infrastructure", "pqc-readiness",
+]) {
+  vm.runInContext(`state.activeWorkbook = ${JSON.stringify(workbookId)}; renderWorkbooks();`, context);
+  assert.match(elements.get("#workbook-content").innerHTML, /Scenario architecture and flow/);
+}
+console.log("PASS: every demo scenario workbook includes its controlled architecture flow");
 vm.runInContext('state.activeWorkbook = "rhel-leapp"; renderWorkbooks();', context);
 const leappWorkbookHtml = elements.get("#workbook-content").innerHTML;
 assert.match(leappWorkbookHtml, /protected Leapp report/);
+assert.match(leappWorkbookHtml, /one host \/ one consecutive upgrade hop/);
 assert.match(leappWorkbookHtml, /data-workbook-view="patch-labs"/);
 vm.runInContext('state.activeWorkbook = "demo-maps"; renderWorkbooks();', context);
 const mapHtml = elements.get("#workbook-content").innerHTML;
@@ -202,6 +231,7 @@ const pqcWorkbookHtml = elements.get("#workbook-content").innerHTML;
 assert.match(pqcWorkbookHtml, /PQC readiness/);
 assert.match(pqcWorkbookHtml, /remediation-review/);
 assert.match(pqcWorkbookHtml, /never changes cryptography/);
+assert.match(pqcWorkbookHtml, /read-only PQC discovery/);
 console.log("PASS: dashboard provides a scoped PQC readiness workbook");
 context.selectView("readiness");
 assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, false, true, true, true, true]);
@@ -235,8 +265,8 @@ assert.match(elements.get("#logs-list").innerHTML, /Alpha[\s\S]*Zulu/);
 vm.runInContext('state.logs = {records: [{timestamp: "fixture", source: "Cluster", severity: "warning", message: "Pending"}, {timestamp: "fixture", source: "Operation", severity: "error", message: "Error"}]}; state.logSeverity = "warning"; renderLogs(state.logs);', context);
 assert.match(elements.get("#logs-list").innerHTML, /Pending/);
 assert.doesNotMatch(elements.get("#logs-list").innerHTML, /Error/);
-context.selectView("logs");
-assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, false, true, true, true]);
+context.selectView("mail");
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, true, true, true, false]);
 console.log("PASS: dashboard renders redacted local diagnostics with distinct warning, error, and failure states");
 context.renderSecurityStatus({
   state: "review", version: "2.7", support_phase: "Full Support", last_updated: "2026-12-07T20:44:09Z",
@@ -246,7 +276,7 @@ context.renderSecurityStatus({
   official_guidance_url: "https://access.redhat.com/security/cve/",
 });
 assert.equal(elements.get("#security-status-badge").textContent, "Review updates");
-assert.match(elements.get("#security-status-grid").innerHTML, /Published advisories[\s\S]*3/);
+assert.match(elements.get("#security-status-grid").innerHTML, /AAP advisories[\s\S]*3/);
 assert.match(elements.get("#security-status-grid").innerHTML, /New open CVEs[\s\S]*2/);
 assert.match(elements.get("#security-status-actions").innerHTML, /Open release details/);
 assert.match(elements.get("#security-status-message").textContent, /not an installed-image scan/);

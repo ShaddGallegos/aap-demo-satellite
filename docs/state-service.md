@@ -162,7 +162,9 @@ timer self-heals this:
 - `scripts/aap-demo-crc-watchdog.sh check` runs every minute. When the VM is
   running but the SSH forward is refused, it restarts `crc-daemon.service` to
   re-establish the forward; only if that fails does it fall back to a full
-  `crc stop`/`start` (VM reboot) as a last resort.
+  `crc stop`/`start` (VM reboot) as a last resort. It also detects a Fleet
+  QEMU SSH forward still bound to a previous DHCP/Wi-Fi address, restarts only
+  that affected Fleet node, then refreshes its existing AAP inventory address.
 - Installed automatically by `aap-demo service install` and removed by
   `aap-demo service disable`. Manage it directly with
   `scripts/aap-demo-crc-watchdog.sh {check|install|uninstall|status}`.

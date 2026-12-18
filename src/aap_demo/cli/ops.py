@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import argparse
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Dict, List
 
+from aap_demo import scenarios as scenarios_mod
 from aap_demo.cluster import kubeconfig as kubeconfig_mod
 from aap_demo.cluster import runtime as runtime_mod
 from aap_demo.core import config as config_mod
-from aap_demo.core import migration, output, schema
+from aap_demo.core import migration, output, prompts, schema
 from aap_demo.core import version as version_mod
 from aap_demo.core.context import AppContext
 from aap_demo.core.errors import (
@@ -53,6 +55,115 @@ def version(ctx: AppContext, args: argparse.Namespace) -> int:
         text=lambda: version_mod.render_text(info),
     )
     return 0
+
+
+def scenario(ctx: AppContext, args: argparse.Namespace) -> int:
+    """Manage Phase-1 scenario design records without contacting a target."""
+    action = getattr(args, "scenario_action", None)
+    if action in (None, "list"):
+        output.render(
+            ctx.console,
+            scenarios_mod.SCENARIOS,
+            output=ctx.output if is_structured(ctx.output) else "yaml",
+        )
+        return 0
+    if action == "configure":
+        if not prompts.can_ask(ctx.env):
+            raise UsageError(
+                "scenario configure requires an interactive terminal",
+                hint="Use 'scenario plan' or 'scenario record' for a reviewed non-interactive run.",
+            )
+        data = scenarios_mod.interactive_plan()
+        if not prompts.confirm("Record this non-secret scenario intake? [y/N]: "):
+            raise UsageError("scenario intake was not recorded")
+        _store_scenario_intake_in_vault(ctx, data)
+        data = scenarios_mod.vault_reference_state(data)
+        path = scenarios_mod.write_state(ctx, data)
+        ctx.console.success(f"Scenario intake recorded at {display_path(path, Path.home())}")
+        output.render(ctx.console, data, output=ctx.output if is_structured(ctx.output) else "yaml")
+        return 0
+    if action == "bindings":
+        state = scenarios_mod.read_state(ctx)
+        if not state:
+            raise UsageError(
+                "no scenario intake state recorded",
+                hint="Run 'aap-demo scenario configure' first.",
+            )
+        data = scenarios_mod.binding_plan(state)
+        output.render(ctx.console, data, output=ctx.output if is_structured(ctx.output) else "yaml")
+        return 0
+    if action == "update":
+        state = scenarios_mod.read_state(ctx)
+        if not state:
+            raise UsageError(
+                "no scenario state recorded",
+                hint="Run 'aap-demo scenario record --scenario demo --yes' first.",
+            )
+        if not ctx.assume_yes:
+            raise UsageError(
+                "recording a scenario update requires --yes",
+                hint="Review the requested delta, then add --yes.",
+            )
+        data = scenarios_mod.update_plan(
+            state,
+            add_products=args.add_product,
+            remove_products=args.remove_product,
+            add_nodes=args.add_node,
+            add_git=args.add_git,
+            git_auth=args.git_auth,
+        )
+        path = scenarios_mod.write_state(ctx, data)
+        ctx.console.success(f"Scenario update recorded at {display_path(path, Path.home())}")
+        output.render(ctx.console, data, output=ctx.output if is_structured(ctx.output) else "yaml")
+        return 0
+    if action == "test" and not getattr(args, "scenario", None):
+        data = scenarios_mod.read_state(ctx)
+        if not data:
+            raise UsageError(
+                "no scenario state recorded",
+                hint="Run 'aap-demo scenario record --scenario demo --yes'.",
+            )
+    else:
+        data = scenarios_mod.plan(args.scenario, args.product, args.openshift, args.platform)
+    if action == "record":
+        if not ctx.assume_yes:
+            raise UsageError(
+                "recording scenario intent requires --yes",
+                hint="Review the plan first, then add --yes.",
+            )
+        path = scenarios_mod.write_state(ctx, data)
+        ctx.console.success(f"Scenario design state recorded at {display_path(path, Path.home())}")
+    if action == "test":
+        if data.get("phase") != "design" or data.get("scenario") not in scenarios_mod.SCENARIOS:
+            raise UsageError("scenario state does not match the Phase-1 contract")
+        ctx.console.success("Scenario profile is valid; no live integration was tested.")
+    output.render(ctx.console, data, output=ctx.output if is_structured(ctx.output) else "yaml")
+    return 0
+
+
+def _store_scenario_intake_in_vault(ctx: AppContext, data: dict) -> None:
+    """Use the shared Vault helper; prompt values travel only over stdin."""
+    helper = Path(__file__).resolve().parents[3] / "includes" / "credential-vault.sh"
+    if not helper.is_file():
+        raise UsageError(
+            "the shared credential-Vault helper is unavailable",
+            hint="Run from an aap-demo source checkout with includes/credential-vault.sh present.",
+        )
+    script = 'source "$1"; IFS= read -r value; aap_demo_vault_set "$2" "$value"; unset value'
+    for key, value in scenarios_mod.vault_entries(data).items():
+        result = subprocess.run(
+            ["bash", "-c", script, "_", str(helper), key],
+            input=value + "\n",
+            text=True,
+            capture_output=True,
+            check=False,
+            env=dict(ctx.env),
+        )
+        if result.returncode:
+            raise UsageError(
+                "unable to store scenario intake in the encrypted credential Vault",
+                hint="Check ansible-vault and the shared Vault files, then retry the intake.",
+            )
 
 
 def config(ctx: AppContext, args: argparse.Namespace) -> int:

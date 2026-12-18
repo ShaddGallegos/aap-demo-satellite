@@ -1,0 +1,148 @@
+---
+- name: Validate Fleet Reporting portal source files on the control node
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  delegate_to: localhost
+  become: false
+  loop:
+    - "{{ fleet_reporting_portal_source_root }}/portal/site/index.html"
+    - "{{ fleet_reporting_portal_source_root }}/reporting/fleet_reporting.py"
+    - "{{ fleet_reporting_portal_source_root }}/common/evidence_store.py"
+  register: fleet_reporting_portal_source_files
+
+- name: Require the complete Phase 2 portal source tree
+  ansible.builtin.assert:
+    that:
+      - fleet_reporting_portal_source_files.results | map(attribute='stat.exists') | list | min
+    fail_msg: Run this playbook from the checked-out fleet-reporting/ansible directory.
+
+- name: Install Python for the local reporting service
+  ansible.builtin.package:
+    name: python3
+    state: present
+
+- name: Create local Phase 2 application directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ fleet_reporting_portal_install_root }}"
+      owner: root
+      group: root
+      mode: '0755'
+    - path: "{{ fleet_reporting_portal_reports_directory }}"
+      owner: "{{ fleet_reporting_node_service_user }}"
+      group: "{{ fleet_reporting_node_service_user }}"
+      mode: '0750'
+
+- name: Install the self-hosted Fleet Reporting portal
+  ansible.builtin.copy:
+    src: "{{ fleet_reporting_portal_source_root }}/portal/site/"
+    dest: "{{ fleet_reporting_portal_site_root }}/"
+    owner: root
+    group: root
+    mode: preserve
+  notify: Restart Fleet Reporting service
+
+- name: Install the reporting collector and exporter
+  ansible.builtin.copy:
+    src: "{{ fleet_reporting_portal_source_root }}/reporting/"
+    dest: "{{ fleet_reporting_portal_reporting_root }}/"
+    owner: root
+    group: root
+    mode: preserve
+  notify: Restart Fleet Reporting service
+
+- name: Install the shared locked evidence store
+  ansible.builtin.copy:
+    src: "{{ fleet_reporting_portal_source_root }}/common/"
+    dest: "{{ fleet_reporting_portal_install_root }}/common/"
+    owner: root
+    group: root
+    mode: preserve
+  notify: Restart Fleet Reporting service
+
+- name: Write the approved telemetry source configuration
+  ansible.builtin.template:
+    src: sources.json.j2
+    dest: "{{ fleet_reporting_portal_config_path }}"
+    owner: root
+    group: "{{ fleet_reporting_node_service_user }}"
+    mode: '0640'
+
+- name: Install the Fleet Reporting web service
+  ansible.builtin.template:
+    src: fleet-reporting.service.j2
+    dest: /etc/systemd/system/fleet-reporting.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - Reload systemd
+    - Restart Fleet Reporting service
+
+- name: Install the opt-in telemetry collection service and timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - fleet-reporting-collect.service
+    - fleet-reporting-collect.timer
+  notify: Reload systemd
+
+- name: Label report state for the non-login service account under SELinux
+  community.general.sefcontext:
+    target: '/var/lib/fleet-reporting(/.*)?'
+    setype: var_lib_t
+    state: present
+  notify: Restore Fleet Reporting SELinux context
+
+- name: Reload systemd before starting the Fleet Reporting service
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Start the local Fleet Reporting web service
+  ansible.builtin.service:
+    name: fleet-reporting
+    state: started
+    enabled: true
+
+- name: Verify the loopback Fleet Reporting health endpoint
+  ansible.builtin.uri:
+    url: "http://{{ fleet_reporting_portal_bind_address }}:{{ fleet_reporting_portal_bind_port }}/healthz"
+    method: GET
+    return_content: true
+    status_code: 200
+  register: fleet_reporting_portal_health
+  changed_when: false
+
+- name: Require a ready Fleet Reporting health response
+  ansible.builtin.assert:
+    that:
+      - fleet_reporting_portal_health.json.status == 'ready'
+    fail_msg: Fleet Reporting started but did not return its expected loopback health response.
+
+- name: Enable telemetry collection only after explicit approval
+  when: fleet_reporting_portal_enable_collection_timer | bool
+  block:
+    - name: Validate approved telemetry source trust settings
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - "{{ fleet_reporting_portal_reporting_root }}/fleet_reporting.py"
+          - validate-config
+          - --config
+          - "{{ fleet_reporting_portal_config_path }}"
+      changed_when: false
+
+    - name: Enable telemetry collection timer
+      ansible.builtin.service:
+        name: fleet-reporting-collect.timer
+        state: started
+        enabled: true

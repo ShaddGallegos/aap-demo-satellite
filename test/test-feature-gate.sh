@@ -42,15 +42,15 @@ require_preview_contract_consent() {
 accept_batch_exact_features() {
   QUIET=true AAP_DEMO_FEATURE_CONSENT=portal-operator,satellite-manifest \
     aap_demo_addon_safety_gate_batch \
-      "$ROOT/addons/portal-operator/scenario.json" \
-      "$ROOT/addons/satellite-manifest/scenario.json" >/dev/null
+    "$ROOT/addons/portal-operator/scenario.json" \
+    "$ROOT/addons/satellite-manifest/scenario.json" >/dev/null
 }
 
 reject_batch_without_exact_features() {
   ! QUIET=true AAP_DEMO_FEATURE_CONSENT='' \
     aap_demo_addon_safety_gate_batch \
-      "$ROOT/addons/portal-operator/scenario.json" \
-      "$ROOT/addons/satellite-manifest/scenario.json" >/dev/null 2>&1
+    "$ROOT/addons/portal-operator/scenario.json" \
+    "$ROOT/addons/satellite-manifest/scenario.json" >/dev/null 2>&1
 }
 
 cli_invokes_contract_gate_before_deployment() {

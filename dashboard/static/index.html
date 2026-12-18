@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
-    <title>aap-demo Dashboard</title>
+    <title>Red Hat OpenDemo</title>
     <link rel="stylesheet" href="/app.css">
     <link rel="stylesheet" href="/design-tokens.css">
   </head>
@@ -12,9 +12,9 @@
     <div class="shell">
       <header class="topbar">
         <div class="topbar-identity">
-          <p class="brand-product">AAP Demo</p>
-          <h1>Local management console</h1>
-          <p class="topbar-context">Red Hat Ansible Automation Platform learning environment</p>
+          <p id="brand-product" class="brand-product">Red Hat OpenDemo</p>
+          <h1 id="dashboard-title">Red Hat Community of Practice Console</h1>
+          <p id="dashboard-context" class="topbar-context">Red Hat CoP Platform learning environment</p>
         </div>
         <div class="topbar-actions">
           <div class="role-switcher" role="group" aria-label="Dashboard focus">
@@ -45,10 +45,12 @@
             aria-controls="patch-labs-view" aria-pressed="false">Patch Labs</button>
           <button class="filter-button" type="button" data-view="readiness"
             aria-controls="readiness-view" aria-pressed="false">Demo readiness</button>
-          <button class="filter-button" type="button" data-view="logs"
-            aria-controls="logs-view" aria-pressed="false">Logs</button>
+          <button class="filter-button" type="button" data-view="observability"
+            aria-controls="observability-view" aria-pressed="false">Observability</button>
+          <button class="filter-button esd-only-view" type="button" data-view="install"
+            aria-controls="install-view" aria-pressed="false">Install</button>
           <button class="filter-button" type="button" data-view="addons"
-            aria-controls="addons-view" aria-pressed="false">Add-ons</button>
+            aria-controls="addons-view" aria-pressed="false">Add-Ons</button>
           <button class="filter-button" type="button" data-view="capabilities"
             aria-controls="capabilities-view" aria-pressed="false">Capabilities</button>
           <button class="filter-button" type="button" data-view="access"
@@ -71,6 +73,24 @@
         </section>
 
         <section id="summary-grid" class="summary-grid" aria-label="Environment summary"></section>
+
+        <section id="scenario-panel" class="capacity-panel panel hidden" aria-labelledby="scenario-heading">
+          <div class="panel-heading"><div><p class="eyebrow">Simulated-only scenario</p><h2 id="scenario-heading"></h2></div><span id="scenario-status" class="pill">Design</span></div>
+          <p id="scenario-message" class="capacity-message muted"></p>
+        </section>
+
+        <section id="esd-overview-panel" class="esd-overview-panel panel" hidden aria-labelledby="esd-overview-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Enterprise software delivery</p>
+              <h2 id="esd-overview-heading">RHIS delivery workspace</h2>
+              <p id="esd-overview-message" class="muted">Loading the local RHIS workspace state…</p>
+            </div>
+            <span id="esd-overview-status" class="pill disabled">Planning</span>
+          </div>
+          <div id="esd-overview-grid" class="esd-overview-grid" aria-live="polite"></div>
+          <p class="esd-boundary">This workspace plans only a local, simulated delivery. It cannot run a container, connect to RHIS, create infrastructure, or use credentials from the browser.</p>
+        </section>
 
         <section id="role-focus-panel" class="role-focus-panel panel" aria-labelledby="role-focus-heading">
           <div class="panel-heading">
@@ -111,29 +131,17 @@
         <section id="security-status-panel" class="capacity-panel panel" aria-labelledby="security-status-heading">
           <div class="panel-heading">
             <div>
-              <p class="eyebrow">Read-only update review</p>
-              <h2 id="security-status-heading">AAP security update status</h2>
+              <p class="eyebrow">Read-only product security overview</p>
+              <h2 id="security-status-heading">Security Status</h2>
             </div>
             <span id="security-status-badge" class="pill disabled">Not checked</span>
           </div>
           <div id="security-status-grid" class="capacity-grid"></div>
-          <p id="security-status-message" class="capacity-message muted" role="status">Check the public release summary before deciding whether to update this environment.</p>
+          <p id="security-status-message" class="capacity-message muted" role="status">Review configured products from local inventory. Public AAP release advisories remain an explicit, separate check.</p>
+          <div id="security-status-components" class="security-status-components" aria-live="polite"></div>
           <div id="security-status-actions" class="security-status-actions">
-            <button id="security-status-refresh" class="button secondary" type="button">Check security status</button>
+            <button id="security-status-refresh" class="button secondary" type="button">Check AAP release status</button>
           </div>
-        </section>
-
-        <section id="observability-panel" class="capacity-panel panel" aria-labelledby="observability-heading">
-          <div class="panel-heading">
-            <div>
-              <p class="eyebrow">Local observability</p>
-              <h2 id="observability-heading">Grafana observability</h2>
-            </div>
-            <span id="observability-status" class="pill disabled">Not configured</span>
-          </div>
-          <div id="observability-grid" class="capacity-grid"></div>
-          <p id="observability-message" class="capacity-message muted" role="status">Install the local Grafana add-on to provide a dedicated observability endpoint.</p>
-          <div id="observability-actions" class="security-status-actions"></div>
         </section>
 
         <section id="workflow-panel" class="capacity-panel panel" aria-labelledby="workflow-heading">
@@ -237,33 +245,63 @@
           <div id="readiness-list" class="namespace-list" aria-live="polite"></div>
         </section>
 
-        <section id="logs-view" data-view-panel="logs" class="logs-panel panel" hidden aria-labelledby="logs-heading">
+        <section id="observability-view" data-view-panel="observability" class="observability-workspace panel" hidden aria-labelledby="observability-workspace-heading">
           <div class="panel-heading">
             <div>
-              <p class="eyebrow">Live local diagnostics</p>
-              <h2 id="logs-heading">Logs</h2>
-              <p id="logs-scope" class="muted">Loading redacted local diagnostic evidence…</p>
+              <p class="eyebrow">Live local service context</p>
+              <h2 id="observability-workspace-heading">Observability</h2>
+              <p id="observability-workspace-summary" class="muted">Loading redacted service and workflow context…</p>
             </div>
             <div class="logs-actions">
-              <span id="logs-live-status" class="logs-live-status" role="status">Live updates every 5 seconds</span>
-              <button id="logs-refresh" class="button secondary" type="button">Refresh now</button>
-              <button id="logs-clear" class="button danger" type="button">Clear dashboard log</button>
+              <span id="observability-live-status" class="logs-live-status" role="status">Updates with dashboard refresh</span>
+              <button id="observability-refresh" class="button secondary" type="button">Refresh now</button>
+              <a id="observability-grafana" class="button secondary hidden" target="_blank" rel="noopener noreferrer">Open Grafana</a>
             </div>
           </div>
-          <div class="logs-toolbar" aria-label="Log filters">
-            <label>Source<select id="logs-source-filter"><option value="all">All sources</option></select></label>
-            <label>Severity<select id="logs-severity-filter"><option value="all">All severities</option><option value="warning">Warning</option><option value="error">Error</option><option value="failure">Failure</option><option value="info">Info</option></select></label>
-            <label>Sort<select id="logs-sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="severity">Severity: failure first</option><option value="source">Source: A to Z</option></select></label>
-          </div>
-          <p id="logs-summary" class="logs-summary" role="status">No log evidence loaded.</p>
-          <div id="logs-list" class="logs-list" aria-live="polite"></div>
+          <section id="observability-summary-grid" class="observability-summary-grid" aria-label="Observability summary"></section>
+          <section class="observability-flow" aria-labelledby="observability-flow-heading">
+            <div class="section-heading compact-heading">
+              <div>
+                <p class="eyebrow">Inferred live topology</p>
+                <h3 id="observability-flow-heading">Service and workflow map</h3>
+                <p class="muted">Relationships are inferred from the live local inventory and workflow plan. They are not network-flow telemetry.</p>
+              </div>
+            </div>
+            <div id="observability-topology" class="observability-topology" role="list" aria-live="polite"></div>
+          </section>
+          <section class="observability-service-browser" aria-labelledby="observability-services-heading">
+            <div class="section-heading compact-heading">
+              <div>
+                <p class="eyebrow">Live service inventory</p>
+                <h3 id="observability-services-heading">Select a running service</h3>
+                <p class="muted">Open a service to review its node, state, resource context, workflow position, and related local evidence.</p>
+              </div>
+            </div>
+            <div id="observability-services-list" class="observability-services-list" aria-live="polite"></div>
+          </section>
+          <section id="observability-service-detail" class="observability-service-detail" aria-live="polite">
+            <p class="empty-state">Choose a service to inspect its operational context.</p>
+          </section>
         </section>
 
-        <div id="addons-view" data-view-panel="addons" hidden>
+        <section id="install-view" data-view-panel="install" class="esd-install-panel panel" hidden aria-labelledby="esd-install-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">RHIS provisioner</p>
+              <h2 id="esd-install-heading">Install catalog</h2>
+              <p id="esd-catalog-message" class="muted">Checking the local RHIS container catalog…</p>
+            </div>
+            <span id="esd-catalog-status" class="pill disabled">Not installed</span>
+          </div>
+          <div id="esd-catalog-grid" class="esd-catalog-grid" aria-live="polite"></div>
+          <p class="esd-boundary">Catalog items become available only after a reviewed, pinned RHIS container is installed and inspected locally. Install actions remain outside this browser.</p>
+        </section>
+
+        <section id="addons-view" class="addons-view" data-view-panel="addons" hidden aria-labelledby="addons-heading">
         <section class="section-heading">
           <div>
             <p class="eyebrow">Feature management</p>
-            <h2>Add-ons</h2>
+            <h2 id="addons-heading">Add-Ons</h2>
             <p class="muted">Enable and disable supported features using the existing aap-demo workflows.</p>
           </div>
           <div class="legend">
@@ -274,9 +312,9 @@
           </div>
         </section>
 
-        <nav id="category-filter" class="category-filter" aria-label="Add-on categories"></nav>
-        <section id="addon-grid" class="addon-grid" aria-live="polite"></section>
-        </div>
+        <nav id="category-filter" class="category-filter" aria-label="Add-on categories"><span class="muted">Loading available add-on categories…</span></nav>
+        <section id="addon-grid" class="addon-grid" aria-live="polite"><p class="empty-state">Loading supported add-ons…</p></section>
+        </section>
 
         <section id="capabilities-view" data-view-panel="capabilities" class="capabilities-panel panel" hidden aria-labelledby="capabilities-heading">
           <div class="panel-heading">
@@ -332,10 +370,74 @@
               <p class="muted">Local-only inbox for project-generated notices and captured email. No SMTP relay or external delivery is configured.</p>
             </div>
           </div>
+          <div id="mail-filter" class="mail-filter" aria-label="Notification filters"></div>
+          <p id="mail-filter-summary" class="muted mail-filter-summary" aria-live="polite"></p>
           <div class="mail-layout">
             <div id="mail-list" class="mail-list" aria-label="Captured messages"></div>
             <article class="mail-message"><h3 id="mail-subject">Select a notification</h3><pre id="mail-content"></pre><div id="mail-actions" class="mail-actions" aria-live="polite"></div></article>
           </div>
+          <section id="notification-logs" class="notification-logs" tabindex="-1" aria-labelledby="logs-heading">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Live local diagnostics</p>
+                <h3 id="logs-heading">Logs</h3>
+                <p id="logs-scope" class="muted">Loading redacted local diagnostic evidence…</p>
+              </div>
+              <div class="logs-actions">
+                <span id="logs-live-status" class="logs-live-status" role="status">Live updates every 5 seconds</span>
+                <button id="logs-refresh" class="button secondary" type="button">Refresh now</button>
+                <button id="logs-export" class="button secondary" type="button">Export visible logs (.txt)</button>
+                <button id="logs-clear" class="button danger" type="button">Clear dashboard log</button>
+              </div>
+            </div>
+            <div class="logs-toolbar" aria-label="Log filters">
+              <label>Source<select id="logs-source-filter"><option value="all">All sources</option></select></label>
+              <label>Severity<select id="logs-severity-filter"><option value="all">All severities</option><option value="warning">Warning</option><option value="error">Error</option><option value="failure">Failure</option><option value="info">Info</option></select></label>
+              <label>Sort<select id="logs-sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="severity">Severity: failure first</option><option value="source">Source: A to Z</option></select></label>
+            </div>
+            <p id="logs-summary" class="logs-summary" role="status">No log evidence loaded.</p>
+            <div id="logs-list" class="logs-list" aria-live="polite"></div>
+            <section id="ai-triage-panel" class="ai-triage-panel" aria-labelledby="ai-triage-heading">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">ADVISORY-ONLY, local model request</p>
+                  <h3 id="ai-triage-heading">AI Triage Chat</h3>
+                  <p class="ai-triage-synopsis">Paste redacted error evidence or a troubleshooting question to receive an advisory summary, likely cause, safe next checks, and a copy/paste suggestion. The console cannot run commands, launch jobs, or change systems.</p>
+                </div>
+                <span id="ai-triage-status" class="pill disabled">Opt-in required</span>
+              </div>
+              <p class="ai-triage-warning" role="alert"><strong>Security warning:</strong> Running an unvetted model or endpoint can expose pasted information, return unsafe instructions, or introduce supply-chain risk. Use only a reviewed model in a disposable lab, remove passwords, tokens, private keys, customer data, and internal URLs, and validate every suggestion before acting.</p>
+              <div class="ai-triage-provider">
+                <label for="ai-triage-provider">Model source
+                  <select id="ai-triage-provider">
+                    <option value="project">Red Hat OpenDemo local assistant (recommended)</option>
+                    <option value="local-url">My locally hosted Ollama-compatible model</option>
+                  </select>
+                </label>
+                <label for="ai-triage-model">Model name
+                  <input id="ai-triage-model" type="text" value="qwen2.5:3b" maxlength="128" autocomplete="off">
+                </label>
+                <label id="ai-triage-endpoint-field" for="ai-triage-endpoint" hidden>Local model URL
+                  <input id="ai-triage-endpoint" type="url" inputmode="url" placeholder="http://127.0.0.1:11434" maxlength="240" autocomplete="off">
+                </label>
+              </div>
+              <p class="muted ai-triage-provider-note">The default uses the project-managed local model path used by the optional Ansible Lightspeed integration; it is not a hosted Red Hat service. To use your own model, stage it in a local Ollama-compatible runtime and register only its loopback URL. This dashboard does not download model files, accept API keys, or connect to remote model URLs.</p>
+              <form id="ai-triage-form" class="ai-triage-form">
+                <label for="ai-triage-prompt">Redacted evidence or question
+                  <textarea id="ai-triage-prompt" rows="8" maxlength="12000" placeholder="Paste a redacted warning, failure, error, or question. Do not include secrets or customer data."></textarea>
+                </label>
+                <label class="ai-triage-consent"><input id="ai-triage-consent" type="checkbox"> I understand that this sends only the text I paste to the selected locally running model for one advisory response.</label>
+                <div class="ai-triage-actions">
+                  <button id="ai-triage-submit" class="button primary" type="submit">Get triage suggestion</button>
+                  <button id="ai-triage-clear" class="button secondary" type="button">Clear console</button>
+                  <button id="ai-triage-copy" class="button secondary hidden" type="button">Copy suggestion</button>
+                </div>
+              </form>
+              <section id="ai-triage-response" class="ai-triage-response" aria-live="polite" aria-label="AI triage response">
+                <p class="empty-state">No model request has been sent. Opt in, paste redacted evidence, and request advisory triage.</p>
+              </section>
+            </section>
+          </section>
           <p class="muted">Weekly reports and supported project notices are routed here. Best-practice notices may include a copyable, read-only next command; they never run a repair from the dashboard. Create a report with <code>aap-demo reports send</code>; report-capture preferences apply only to reports and reset with <code>aap-demo reports --reconfigure</code>.</p>
         </section>
       </main>
