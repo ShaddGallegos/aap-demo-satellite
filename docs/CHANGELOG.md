@@ -48,6 +48,15 @@ smoke-tests `aap-demo --help`. Local validation repeated that path in a new
 temporary virtual environment after installing the missing `build`, coverage,
 and pipx tooling: 1,103 tests passed with 88% coverage.
 
+### Cross-platform pull-request checks
+
+Pull-request metadata jobs now pass their repository-scoped GitHub token to
+the GitHub CLI, so required-file and dependency checks can inspect the pull
+request without an authentication failure. The Python 3.9 compatibility job
+uses Ubuntu 24.04, where that interpreter is available, while current runners
+continue to cover Python 3.13. New sourceable shell modules and isolated shell
+tests retain executable bits required by the cross-platform permission check.
+
 ### Roadmap delivery sequence
 
 The open roadmap now makes the requested improvement sequence explicit:
@@ -2386,3 +2395,5 @@ the replayed patch as complete.
 - `2026-12-18T02:52:26Z` — Requested by: user — Change: recommend and institute skills or guardrails
   before continuing — Synopsis: Recorded the bounded five-row executor behavior and non-executing RHIS
   artifact provenance intake guard.
+- `2026-12-18T03:15:52Z` — Requested by: user — Change: push the changes to the local repository and
+  GitHub — Synopsis: Recorded the CI portability fixes discovered during pull-request validation.
