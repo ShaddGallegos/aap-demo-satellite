@@ -21,10 +21,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # RHEL 9's system python3 is the floor, so 3.9 runs on Ubuntu and
-        # Windows. macOS is covered by the current runner with Python 3.13.
+        # RHEL 9's system python3 is the floor. Ubuntu 24.04 retains a
+        # supported CPython 3.9 runner; current runners cover Python 3.13.
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             python-version: '3.9'
           - os: windows-latest
             python-version: '3.9'
