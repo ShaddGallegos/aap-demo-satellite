@@ -1,0 +1,9 @@
+AAP Demo roadmap executor authorization
+user: sgallego
+date: 2026-12-20T18:19:23Z
+changelog_item: roadmap-executor local authorization request
+requested_items: all
+continue_on_failure: true
+stop_for_approval: false
+request_id: 6134b46760f8db72
+authority: local request only; item-specific safety and external approvals remain required.
