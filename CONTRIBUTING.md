@@ -21,7 +21,15 @@ python -m pip install -e ".[dev]"
 
 On Windows, activate the virtual environment with `.venv\Scripts\activate`.
 
-That install uses the code in your checkout, and it includes pytest and Ruff.
+That install uses the code in your checkout, and it includes pytest, Ruff, and
+the pinned Python package build frontend.
+
+Python-dependent Make targets automatically run
+`./scripts/ensure-project-dependencies.sh --dev` first. It creates `.venv`
+when needed and reconciles only the dependencies declared in `pyproject.toml`.
+Use `AAP_DEMO_VENV_DIR=/approved/path` to keep that environment elsewhere. The
+bootstrap never uses `sudo` or installs host packages; deployment clients and
+vendor dependencies remain explicit preflight requirements.
 After it finishes, `aap-demo version` should print `2.0.0rc2`.
 
 Optional: install the git hooks so formatting and commit-message checks run
@@ -46,6 +54,7 @@ python -m pytest tests/unit -q
 python -m ruff check src tests
 python -m ruff format --check src tests
 python -m aap_demo --help
+python -m build --wheel --sdist
 ```
 
 For a complete non-destructive gate, run `make verify`. If a required tool is
@@ -120,3 +129,12 @@ If a version is on PyPI but has no GitHub release, run the workflow by hand on
 creates the release. A version that already has a release is left alone.
 
 Questions are welcome as a GitHub issue.
+
+## Edit history
+
+- `2026-12-18T16:20:17Z` — Requested by: user — Change: proceed with the project compatibility
+  audit — Synopsis: Documented the pinned package-build frontend and the reproducible wheel/sdist
+  validation command.
+- `2026-12-18T16:24:10Z` — Requested by: user — Change: always resolve required dependencies —
+  Synopsis: Documented the idempotent declared-Python-dependency bootstrap and its explicit host
+  package boundary.

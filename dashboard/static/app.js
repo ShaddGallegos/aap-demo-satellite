@@ -29,7 +29,11 @@ const state = {
   blueprintDraft: null,
   draggingBlueprintAddon: null,
   esdCatalogDecisions: {},
+  rhisCatalogPlans: {},
+  rhisPlanItem: null,
+  lastBackgroundRefreshAt: 0,
   esdImageDecision: "",
+  scenarioApproval: null,
 };
 
 const elements = {
@@ -56,7 +60,10 @@ const elements = {
   aiTriageClear: document.querySelector("#ai-triage-clear"),
   aiTriageConsent: document.querySelector("#ai-triage-consent"),
   aiTriageCopy: document.querySelector("#ai-triage-copy"),
+  aiTriageAvailability: document.querySelector("#ai-triage-availability"),
+  aiTriageDisable: document.querySelector("#ai-triage-disable"),
   aiTriageEndpoint: document.querySelector("#ai-triage-endpoint"),
+  aiTriageEnable: document.querySelector("#ai-triage-enable"),
   aiTriageEndpointField: document.querySelector("#ai-triage-endpoint-field"),
   aiTriageForm: document.querySelector("#ai-triage-form"),
   aiTriageModel: document.querySelector("#ai-triage-model"),
@@ -65,6 +72,7 @@ const elements = {
   aiTriageResponse: document.querySelector("#ai-triage-response"),
   aiTriageStatus: document.querySelector("#ai-triage-status"),
   aiTriageSubmit: document.querySelector("#ai-triage-submit"),
+  activityTimeline: document.querySelector("#activity-timeline"),
   blueprintBuilder: document.querySelector("#blueprint-builder"),
   openBlueprintBuilder: document.querySelector("#open-blueprint-builder"),
   workflowGrid: document.querySelector("#workflow-grid"),
@@ -92,6 +100,7 @@ const elements = {
   clusterState: document.querySelector("#cluster-state"),
   clusterSummary: document.querySelector("#cluster-summary"),
   environmentOs: document.querySelector("#environment-os"),
+  enterpriseStatus: document.querySelector("#enterprise-status"),
   lastUpdated: document.querySelector("#last-updated"),
   logsList: document.querySelector("#logs-list"),
   logsClear: document.querySelector("#logs-clear"),
@@ -132,6 +141,9 @@ const elements = {
   scenarioHeading: document.querySelector("#scenario-heading"),
   scenarioMessage: document.querySelector("#scenario-message"),
   scenarioStatus: document.querySelector("#scenario-status"),
+  scenarioCapabilities: document.querySelector("#scenario-capabilities"),
+  scenarioLifecycle: document.querySelector("#scenario-lifecycle"),
+  scenarioReadiness: document.querySelector("#scenario-readiness"),
   brandProduct: document.querySelector("#brand-product"),
   dashboardTitle: document.querySelector("#dashboard-title"),
   dashboardContext: document.querySelector("#dashboard-context"),
@@ -142,6 +154,17 @@ const elements = {
   esdCatalogStatus: document.querySelector("#esd-catalog-status"),
   esdCatalogMessage: document.querySelector("#esd-catalog-message"),
   esdCatalogGrid: document.querySelector("#esd-catalog-grid"),
+  rhisPlanDialog: document.querySelector("#rhis-plan-dialog"),
+  rhisPlanFields: document.querySelector("#rhis-plan-fields"),
+  rhisPlanMessage: document.querySelector("#rhis-plan-message"),
+  rhisPlanSave: document.querySelector("#rhis-plan-save"),
+  rhisPlanStatus: document.querySelector("#rhis-plan-status"),
+  rhisPlanTitle: document.querySelector("#rhis-plan-title"),
+  rhisPlanValidation: document.querySelector("#rhis-plan-validation"),
+  rhisMonitoringStatus: document.querySelector("#rhis-monitoring-status"),
+  rhisMonitoringMessage: document.querySelector("#rhis-monitoring-message"),
+  rhisSystemGrid: document.querySelector("#rhis-system-grid"),
+  rhisNodeGrid: document.querySelector("#rhis-node-grid"),
 };
 
 function escapeHtml(value) {
@@ -151,6 +174,58 @@ function escapeHtml(value) {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#039;");
+}
+
+function localAIAddon(payload = state.payload) {
+  return (payload?.addons || []).find((addon) => addon.id === "ollama") || null;
+}
+
+function renderAITriageAvailability(payload = state.payload) {
+  const projectProvider = elements.aiTriageProvider.value === "project";
+  const configured = localAIAddon(payload)?.enabled === true;
+  const unavailable = state.aiTriageBusy || payload?.operation?.status === "running" || !payload;
+  elements.aiTriageEnable.hidden = !projectProvider || configured;
+  elements.aiTriageDisable.hidden = !projectProvider || !configured;
+  elements.aiTriageEnable.disabled = unavailable;
+  elements.aiTriageDisable.disabled = unavailable;
+  elements.aiTriageSubmit.disabled = state.aiTriageBusy || (projectProvider && !configured);
+  if (state.aiTriageBusy) return;
+  if (projectProvider && configured) {
+    elements.aiTriageStatus.className = "pill enabled";
+    elements.aiTriageStatus.textContent = "Local assistant configured";
+    elements.aiTriageAvailability.textContent = "The owned local assistant is configured. Paste only redacted local evidence and opt in for one advisory response.";
+  } else if (projectProvider) {
+    elements.aiTriageStatus.className = "pill disabled";
+    elements.aiTriageStatus.textContent = "Local assistant disabled";
+    elements.aiTriageAvailability.textContent = "Enable local AI to install or start the owned Ollama assistant. It never enables a hosted provider.";
+  } else {
+    elements.aiTriageStatus.className = "pill disabled";
+    elements.aiTriageStatus.textContent = "Custom local endpoint";
+    elements.aiTriageAvailability.textContent = "Only a loopback Ollama-compatible endpoint is accepted. The dashboard does not store an endpoint, API key, or model credential.";
+  }
+}
+
+function renderEnterpriseStatus(payload) {
+  const scenario = payload.scenario?.name || "Platform workspace";
+  const running = payload.inventory?.cluster?.state === "running";
+  const activity = payload.operation?.status === "running" ? "Operation in progress" : "No active operation";
+  elements.enterpriseStatus.innerHTML = [
+    `<span><strong>Workspace</strong>${escapeHtml(scenario)}</span>`,
+    "<span><strong>Scope</strong>Local-only</span>",
+    `<span><strong>Health</strong><b class="pill ${running ? "enabled" : "warning"}">${running ? "Local control plane observed" : "Needs attention"}</b></span>`,
+    `<span><strong>Activity</strong>${escapeHtml(activity)}</span>`,
+  ].join("");
+}
+
+function renderActivityTimeline(payload) {
+  const observation = payload.observation || {};
+  const activities = [
+    {title: "Inventory refreshed", detail: observation.collected_at || "Local status is being collected."},
+    payload.scenario && {title: "Scenario selected", detail: `${payload.scenario.name} is active in its ${payload.scenario.phase || "design"} phase.`},
+    payload.operation && payload.operation.status !== "idle" && {title: "Latest dashboard operation", detail: payload.operation.message || payload.operation.status},
+    payload.scenario_approval?.current && {title: "Scoped local approval", detail: `Current until ${payload.scenario_approval.current.expires_at}.`},
+  ].filter(Boolean);
+  elements.activityTimeline.innerHTML = activities.map((item) => `<li><strong>${escapeHtml(item.title)}</strong><span>${escapeHtml(item.detail)}</span></li>`).join("");
 }
 
 async function refreshSessionToken() {
@@ -851,7 +926,7 @@ function renderBlueprintBuilder(profiles) {
     <form id="blueprint-form" class="blueprint-form">
       <section><h3>1. Choose a foundation</h3><p class="muted">Select one starting point. Changing it resets only the optional capabilities to that foundation’s recommendations.</p>
         <fieldset class="blueprint-select-group"><legend>Foundation <span>(choose one)</span></legend><div class="blueprint-profile-grid">
-          ${safeProfiles.map((item) => `<label class="blueprint-profile ${item.id === profile.id ? "active" : ""}"><input type="radio" name="blueprint-profile" value="${escapeHtml(item.id)}" data-blueprint-profile="${escapeHtml(item.id)}" ${item.id === profile.id ? "checked" : ""}><span><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.description)}</small></span></label>`).join("")}
+          ${safeProfiles.map((item) => `<button class="blueprint-profile ${item.id === profile.id ? "active" : ""}" type="button" data-blueprint-profile="${escapeHtml(item.id)}" aria-pressed="${item.id === profile.id}"><span><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.description)}</small></span></button>`).join("")}
         </div></fieldset>
       </section>
       <section><h3>2. Name the plan</h3><div class="blueprint-fields">
@@ -859,8 +934,8 @@ function renderBlueprintBuilder(profiles) {
         ${field("description", "What is this for?", draft.description)}
       </div></section>
       <section><h3>3. Choose the local cluster</h3><fieldset class="blueprint-select-group"><legend>Cluster type <span>(choose one)</span></legend><div class="blueprint-choice-row">
-        <label class="blueprint-choice ${draft.cluster_preset === "openshift" ? "active" : ""}"><input type="radio" name="blueprint-preset" value="openshift" data-blueprint-preset="openshift" ${draft.cluster_preset === "openshift" ? "checked" : ""}> <span>Single-node OpenShift</span></label>
-        <label class="blueprint-choice ${draft.cluster_preset === "microshift" ? "active" : ""}"><input type="radio" name="blueprint-preset" value="microshift" data-blueprint-preset="microshift" ${draft.cluster_preset === "microshift" ? "checked" : ""}> <span>MicroShift</span></label>
+        <button class="blueprint-choice ${draft.cluster_preset === "openshift" ? "active" : ""}" type="button" data-blueprint-preset="openshift" aria-pressed="${draft.cluster_preset === "openshift"}">Single-node OpenShift</button>
+        <button class="blueprint-choice ${draft.cluster_preset === "microshift" ? "active" : ""}" type="button" data-blueprint-preset="microshift" aria-pressed="${draft.cluster_preset === "microshift"}">MicroShift</button>
       </div></fieldset><p class="muted">CLI equivalent after review: <code>${escapeHtml(blueprintCommand(profile, draft.cluster_preset))}</code>. Saving this plan does not run that command.</p></section>
       <section><h3>4. Add optional capabilities</h3><p class="muted">Choose any that belong in this plan. Leave a box clear when it is not part of the review.</p>
         <fieldset class="blueprint-select-group"><legend>Optional capabilities <span>(choose any)</span></legend><div class="blueprint-options">
@@ -876,8 +951,8 @@ function renderBlueprintBuilder(profiles) {
       <section><h3>6. Review, export, or save</h3><p class="muted">The portable download contains the plan details shown in this form, but never credential references. Your browser normally saves it to Downloads; choose another location in your browser if needed. Saving creates a mode-600 local plan only; it does not validate credentials or deploy anything.</p><pre id="blueprint-preview" class="blueprint-preview"></pre><div class="blueprint-actions"><button class="button secondary" type="button" data-blueprint-export>Download blueprint</button><label class="button secondary blueprint-import-button">Import blueprint<input type="file" accept="application/json,.json" data-blueprint-import></label><button class="button secondary" type="button" data-blueprint-reset>Start over</button><button class="button primary" type="submit">Save local platform plan</button></div><p id="blueprint-import-status" class="muted" role="status">${escapeHtml(state.blueprintBuilderMessage || "Import loads a plan into this form for review; it never saves or deploys automatically.")}</p></section>
     </form>`;
   renderBlueprintPreview(profile);
-  elements.blueprintBuilder.querySelectorAll("[data-blueprint-profile]").forEach((input) => input.addEventListener("change", () => {
-    const next = safeProfiles.find((item) => item.id === input.dataset.blueprintProfile);
+  elements.blueprintBuilder.querySelectorAll("[data-blueprint-profile]").forEach((button) => button.addEventListener("click", () => {
+    const next = safeProfiles.find((item) => item.id === button.dataset.blueprintProfile);
     if (!next) return;
     state.blueprintDraft = newBlueprintDraft(next);
     state.blueprintBuilderMessage = `Selected ${next.title}; optional capabilities were reset to its recommended choices.`;
@@ -887,8 +962,8 @@ function renderBlueprintBuilder(profiles) {
     state.blueprintDraft[input.dataset.blueprintField] = input.value;
     renderBlueprintPreview(profile);
   }));
-  elements.blueprintBuilder.querySelectorAll("[data-blueprint-preset]").forEach((input) => input.addEventListener("change", () => {
-    state.blueprintDraft.cluster_preset = input.dataset.blueprintPreset;
+  elements.blueprintBuilder.querySelectorAll("[data-blueprint-preset]").forEach((button) => button.addEventListener("click", () => {
+    state.blueprintDraft.cluster_preset = button.dataset.blueprintPreset;
     renderBlueprintPreview(profile);
   }));
   elements.blueprintBuilder.querySelectorAll("[data-blueprint-addon]").forEach((input) => input.addEventListener("change", () => {
@@ -2111,7 +2186,86 @@ function isEsdScenario(scenario) {
   return scenario?.id === "esd";
 }
 
-function renderEsdWorkspace(scenario, catalog = {}) {
+function rhisStateClass(state) {
+  return state === "Observed" ? "running" : state === "Prepared" ? "warning" : "disabled";
+}
+
+function rhisSystemCard(title, state, detail, source = "") {
+  return `<article class="rhis-system-card"><header><div><p class="eyebrow">RHIS component</p><h4>${escapeHtml(title)}</h4></div><span class="pill ${rhisStateClass(state)}">${escapeHtml(state)}</span></header><p>${escapeHtml(detail)}</p>${source ? `<p class="muted"><code>${escapeHtml(source)}</code></p>` : ""}</article>`;
+}
+
+function rhisNodeCard(title, state, detail, source = "") {
+  return `<article class="rhis-node-card"><header><h4>${escapeHtml(title)}</h4><span class="pill ${rhisStateClass(state)}">${escapeHtml(state)}</span></header><p>${escapeHtml(detail)}</p>${source ? `<p class="muted"><code>${escapeHtml(source)}</code></p>` : ""}</article>`;
+}
+
+function rhisServiceEvidence(componentId, services) {
+  const matchers = {
+    "aap-controller": /aap|controller/i,
+    "aap-hub": /hub|pulp/i,
+    satellite: /satellite/i,
+    identity: /idm|identity|ipa/i,
+    fleet: /fleet|managed host/i,
+    provisioner: /provisioner/i,
+    "satellite-capsule": /capsule/i,
+    "image-builder": /image.?builder/i,
+    quadlet: /quadlet/i,
+  };
+  const matcher = matchers[componentId];
+  return (services || []).find((service) => matcher?.test(`${service.id} ${service.name}`));
+}
+
+function rhisRelevantServices(services) {
+  const rhisService = /local-cluster|aap|controller|hub|pulp|satellite|idm|identity|ipa|fleet|managed host|provisioner|capsule|image.?builder|quadlet/i;
+  return (services || []).filter((service) => rhisService.test(`${service.id} ${service.name} ${service.category}`));
+}
+
+function rhisRelevantRoutes(routes) {
+  const rhisRoute = /aap|controller|hub|pulp|satellite|idm|identity|ipa/i;
+  return (routes || []).filter((route) => rhisRoute.test(`${route.namespace} ${route.name}`));
+}
+
+function renderRhisInfrastructure(catalog = {}) {
+  const inventory = state.payload?.inventory || {};
+  const services = state.payload?.services || [];
+  const environments = state.payload?.rhis_environments || [];
+  const sessionPlans = Object.entries(state.rhisCatalogPlans).map(([item_id, plan]) => ({
+    item_id, environment: plan.environment_name || "Unsaved environment", release_id: plan.release_id || "",
+  }));
+  const plans = [...environments, ...sessionPlans.filter((plan) => !environments.some((saved) => saved.item_id === plan.item_id && saved.environment === plan.environment))];
+  const readyPods = (inventory.pods || []).filter((pod) => pod.phase === "Running" && pod.ready_containers === pod.total_containers).length;
+  const clusterRunning = inventory.cluster?.state === "running";
+  const observedComponents = (catalog.items || []).filter((item) => rhisServiceEvidence(item.id, services)).length;
+  const observedText = observedComponents ? `${observedComponents} local component source${observedComponents === 1 ? "" : "s"} observed` : "No RHIS deployment component is observed";
+  elements.rhisMonitoringStatus.className = `pill ${observedComponents ? "running" : "disabled"}`;
+  elements.rhisMonitoringStatus.textContent = observedComponents ? "Local evidence available" : "No deployment evidence";
+  elements.rhisMonitoringMessage.textContent = `${observedText}. ${plans.length} prepared environment plan${plans.length === 1 ? "" : "s"}; prepared plans are not deployments.`;
+  elements.rhisSystemGrid.innerHTML = (catalog.items || []).map((item) => {
+    const service = rhisServiceEvidence(item.id, services);
+    const plan = plans.find((candidate) => candidate.item_id === item.id);
+    if (service) {
+      const observed = service.state === "healthy" ? "Observed" : "Prepared";
+      return rhisSystemCard(item.title, observed, service.detail || "Local service state is available from the latest inventory.", service.source || service.name);
+    }
+    if (plan) {
+      return rhisSystemCard(item.title, "Prepared", `Environment plan ${plan.environment} is saved for ${plan.release_id || "a compatible RHIS release"}; it has not been deployed.`, item.script);
+    }
+    return rhisSystemCard(item.title, "Not deployed", "No local runtime or remote deployment evidence is available yet.", item.script);
+  }).join("") || '<p class="empty-state">No RHIS component catalog is available from the local planning manifest.</p>';
+  const fleet = [...(inventory.fleet || []), ...(inventory.fleet_v2 || [])];
+  const nodeCards = [
+    rhisNodeCard("RHIS control plane", clusterRunning ? "Observed" : "Not deployed", clusterRunning ? `${readyPods}/${(inventory.pods || []).length} observed local pods are ready.` : "The local control plane is not currently observed as running.", inventory.cluster?.name || "Local cluster"),
+    ...fleet.map((node) => {
+      const ready = node.ready === true || node.state === "running";
+      return rhisNodeCard(node.name || "Managed node", ready ? "Observed" : "Prepared", ready ? "Observed through the local managed-host inventory." : "Listed locally but not currently ready.", node.namespace || node.pod_ip || "Managed host inventory");
+    }),
+  ];
+  if (!fleet.length) {
+    nodeCards.push(rhisNodeCard("RHIS deployment targets", "Not deployed", "No deployed RHIS nodes or remote targets are registered. Create an approved environment plan in Install when ready.", "No target adapter configured"));
+  }
+  elements.rhisNodeGrid.innerHTML = nodeCards.join("");
+}
+
+function renderEsdWorkspace(scenario, catalog = {}, approval = {}) {
   const isEsd = isEsdScenario(scenario);
   document.body.classList.toggle("esd-dashboard", isEsd);
   elements.esdOverviewPanel.hidden = !isEsd;
@@ -2121,63 +2275,241 @@ function renderEsdWorkspace(scenario, catalog = {}) {
     elements.dashboardContext.textContent = "Red Hat CoP Platform learning environment";
     return;
   }
-  elements.brandProduct.textContent = "Red Hat OpenDemo · ESD";
-  elements.dashboardTitle.textContent = "Enterprise Software Delivery";
+  elements.brandProduct.textContent = "Red Hat OpenDemo · RHIS";
+  elements.dashboardTitle.textContent = "RHIS — Red Hat Infrastructure Standard";
   elements.dashboardContext.textContent = "RHIS installation planning workspace";
-  elements.esdOverviewStatus.textContent = "Simulated";
-  elements.esdOverviewMessage.textContent = "A role-focused delivery view for a reviewed RHIS container catalog, installation planning, local observability, and redacted notifications.";
-  const imageApproval = catalog.installed ? `<fieldset class="esd-radio-group"><legend>Approve pinned image</legend><label><input type="radio" name="esd-image-approval" value="approved" data-esd-image-approval ${state.esdImageDecision === "approved" ? "checked" : ""}> Approve</label><label><input type="radio" name="esd-image-approval" value="disapproved" data-esd-image-approval ${state.esdImageDecision === "disapproved" ? "checked" : ""}> Disapprove</label></fieldset>` : `<p class="muted">A reviewed image must be installed before an approval decision can be recorded.</p>`;
+  const inventory = state.payload?.inventory || {};
+  const services = state.payload?.services || [];
+  const readyPods = (inventory.pods || []).filter((pod) => pod.phase === "Running" && pod.ready_containers === pod.total_containers).length;
+  const routes = (inventory.routes || []).filter((route) => route.admitted).length;
+  const clusterRunning = inventory.cluster?.state === "running";
+  elements.esdOverviewStatus.className = `pill ${clusterRunning ? "running" : "degraded"}`;
+  elements.esdOverviewStatus.textContent = clusterRunning ? "Live local status" : "Status unavailable";
+  elements.esdOverviewMessage.textContent = clusterRunning
+    ? "Local RHIS control-plane evidence is refreshed automatically. Component and target cards distinguish observed state from prepared plans."
+    : "The local RHIS control plane is not currently observed. The dashboard retains planning state and will refresh when local status becomes available.";
+  const contract = approval.schema || {};
+  const current = approval.current || state.scenarioApproval;
+  const approved = current?.decision === "approved" && current?.scenario === "esd" && current?.boundary === "local";
+  const imageApproval = contract.roadmap_id
+    ? `<div class="rhis-button-group" role="group" aria-label="Approve local scenario scope"><span class="rhis-button-group-label">Approve local scenario scope</span><button class="button rhis-choice-button ${approved ? "is-selected" : ""}" type="button" data-esd-image-approval="approved" aria-pressed="${approved}">Approve</button><button class="button rhis-choice-button ${!approved && state.esdImageDecision === "disapproved" ? "is-selected" : ""}" type="button" data-esd-image-approval="disapproved" aria-pressed="${!approved && state.esdImageDecision === "disapproved"}">Disapprove</button></div>`
+    : `<p class="muted">The local approval contract is unavailable; the catalog remains read-only and blocked.</p>`;
+  const approvalMessage = approved
+    ? `Local-only approval recorded until ${escapeHtml(current.expires_at)}. No browser action will run.`
+    : "Approval required: choose approve before viewing the catalog. It cannot authorize a live target or browser action.";
+  const nextLifecycle = (scenario.workspace?.lifecycle || []).find((step) => step.state !== "complete");
   elements.esdOverviewGrid.innerHTML = [
-    summaryCard("Scenario", "Enterprise Software Delivery"),
-    summaryCard("Container catalog", catalog.installed ? "Installed" : "Not installed", catalog.installed ? "success" : "warning"),
-    summaryCard("Execution mode", "Simulated only"),
-    `<article class="summary-card warning esd-next-control ${catalog.installed && !state.esdImageDecision ? "esd-approval-pending" : ""}"><span>Next control</span>${imageApproval}<p class="muted" data-esd-image-status>${state.esdImageDecision ? `Image ${state.esdImageDecision}; no browser action will run.` : "Approval required: choose approve or disapprove before selecting a catalog action."}</p></article>`,
+    summaryCard("Control-plane pods", `${readyPods}/${(inventory.pods || []).length}`, clusterRunning && readyPods === (inventory.pods || []).length ? "success" : "warning"),
+    summaryCard("Admitted services", routes, routes ? "success" : "warning"),
+    summaryCard("RHIS catalog", `${(catalog.items || []).length} components`, "success"),
+    summaryCard("Prepared plans", (state.payload?.rhis_environments || []).length || "0", ""),
+    summaryCard("Deployment lifecycle", nextLifecycle ? nextLifecycle.label : "Complete", nextLifecycle ? "warning" : "success"),
+    `<article class="summary-card warning esd-next-control ${!approved ? "esd-approval-pending" : ""}"><span>Next control</span>${imageApproval}<p class="muted" data-esd-image-status>${approvalMessage}</p></article>`,
   ].join("");
-  elements.esdOverviewGrid.querySelectorAll("[data-esd-image-approval]").forEach((input) => input.addEventListener("change", () => {
-    state.esdImageDecision = input.value;
-    renderEsdWorkspace(scenario, catalog);
+  renderRhisInfrastructure(catalog);
+  elements.esdOverviewGrid.querySelectorAll("[data-esd-image-approval]").forEach((button) => button.addEventListener("click", async () => {
+    const decision = button.dataset.esdImageApproval;
+    state.esdImageDecision = decision;
+    if (decision !== "approved") {
+      state.scenarioApproval = null;
+      renderEsdWorkspace(scenario, catalog, approval);
+      renderEsdCatalog(scenario, catalog, approval);
+      return;
+    }
+    try {
+      state.scenarioApproval = await api("/api/scenario-approvals", {
+        method: "POST",
+        body: JSON.stringify({roadmap_id: contract.roadmap_id, scenario: "esd", boundary: "local", decision: "approved"}),
+      });
+      approval.current = state.scenarioApproval;
+      renderEsdWorkspace(scenario, catalog, approval);
+      renderEsdCatalog(scenario, catalog, approval);
+    } catch (error) {
+      state.esdImageDecision = "";
+      showAlert(error.message);
+      renderEsdWorkspace(scenario, catalog, approval);
+    }
   }));
 }
 
-function renderEsdCatalog(scenario, catalog = {}) {
-  if (!isEsdScenario(scenario)) return;
-  if (!catalog.installed) {
-    elements.esdCatalogStatus.textContent = "Not installed";
-    elements.esdCatalogMessage.textContent = catalog.message || "No approved RHIS provisioner image is installed locally.";
-    elements.esdCatalogGrid.innerHTML = `<article class="esd-catalog-empty"><h3>Container catalog unavailable</h3><p>The dashboard will inspect only its allow-listed local RHIS image. It never pulls or runs a container from the browser.</p></article>`;
+function rhisPlanValues(item) {
+  const saved = state.rhisCatalogPlans[item.id]?.values || {};
+  return Object.fromEntries((item.configuration || []).map((field) => [field.id, saved[field.id] ?? field.default ?? ""]));
+}
+
+function rhisPlanFieldMarkup(field, value) {
+  const label = escapeHtml(field.label);
+  const fieldId = escapeHtml(field.id);
+  if (field.type === "select") {
+    const options = (field.options || []).map((option) => {
+      const optionValue = escapeHtml(option.value);
+      return `<option value="${optionValue}" ${option.value === value ? "selected" : ""}>${escapeHtml(option.label)}</option>`;
+    }).join("");
+    return `<label>${label}<select data-rhis-plan-field="${fieldId}" aria-label="${label}">${options}</select></label>`;
+  }
+  if (field.type === "radio") {
+    return `<fieldset class="rhis-choice-group"><legend>${label}</legend>${(field.options || []).map((option) => `<label><input data-rhis-plan-field="${fieldId}" type="radio" name="rhis-${fieldId}" value="${escapeHtml(option.value)}" ${option.value === value ? "checked" : ""}> ${escapeHtml(option.label)}</label>`).join("")}</fieldset>`;
+  }
+  if (field.type === "multiselect") {
+    const selected = new Set(Array.isArray(value) ? value : []);
+    return `<fieldset class="rhis-choice-group"><legend>${label}</legend>${(field.options || []).map((option) => `<label><input data-rhis-plan-field="${fieldId}" type="checkbox" value="${escapeHtml(option.value)}" ${selected.has(option.value) ? "checked" : ""}> ${escapeHtml(option.label)}</label>`).join("")}</fieldset>`;
+  }
+  if (field.type === "number") {
+    return `<label>${label}<input data-rhis-plan-field="${fieldId}" type="number" inputmode="numeric" min="${escapeHtml(field.minimum)}" max="${escapeHtml(field.maximum)}" value="${escapeHtml(value)}" required></label>`;
+  }
+  const pattern = field.type === "hostname" ? "[A-Za-z0-9][A-Za-z0-9.-]{0,251}" : "[A-Za-z0-9][A-Za-z0-9-]{0,62}";
+  return `<label>${label}<input data-rhis-plan-field="${fieldId}" type="text" autocomplete="off" maxlength="253" pattern="${pattern}" value="${escapeHtml(value)}" required></label>`;
+}
+
+function openRhisPlan(item) {
+  if (!item?.id) return;
+  state.rhisPlanItem = item;
+  elements.rhisPlanTitle.textContent = `Configure ${item.title}`;
+  elements.rhisPlanMessage.textContent = "Choose a compatible release and enter only allow-listed, non-secret values. Saving creates a local environment file; it does not pull or run a container.";
+  elements.rhisPlanStatus.textContent = "Plan only";
+  elements.rhisPlanValidation.hidden = true;
+  const values = rhisPlanValues(item);
+  const releases = (state.payload?.rhis_catalog?.releases || []).filter((release) => (item.release_ids || []).includes(release.id));
+  const saved = state.rhisCatalogPlans[item.id] || {};
+  const releaseOptions = releases.map((release) => `<option value="${escapeHtml(release.id)}" ${release.id === (saved.release_id || item.release_ids?.[0]) ? "selected" : ""}>${escapeHtml(release.label)} — ${escapeHtml(release.maturity)}</option>`).join("");
+  elements.rhisPlanFields.innerHTML = `<label>Environment name<input data-rhis-environment-name type="text" autocomplete="off" maxlength="63" pattern="[a-z][a-z0-9-]{0,62}" value="${escapeHtml(saved.environment_name || `${item.id}-lab`)}" required></label><label>RHIS release<select data-rhis-release aria-label="RHIS release">${releaseOptions}</select></label>` + (item.configuration || []).map((field) => rhisPlanFieldMarkup(field, values[field.id])).join("")
+    || "<p class=\"muted\">No configurable planning values are available for this catalog item.</p>";
+  if (typeof elements.rhisPlanDialog.showModal === "function") {
+    elements.rhisPlanDialog.showModal();
+  } else {
+    elements.rhisPlanDialog.hidden = false;
+  }
+}
+
+function validateRhisPlanValue(field, value) {
+  if (!value || (Array.isArray(value) && !value.length)) return `${field.label} is required.`;
+  if (["select", "radio"].includes(field.type) && !(field.options || []).some((option) => option.value === value)) {
+    return `${field.label} must use a listed option.`;
+  }
+  if (field.type === "number") {
+    const number = Number(value);
+    if (!Number.isInteger(number) || number < field.minimum || number > field.maximum) {
+      return `${field.label} must be a whole number from ${field.minimum} to ${field.maximum}.`;
+    }
+  }
+  if (field.type === "hostname" && !/^[A-Za-z0-9][A-Za-z0-9.-]{0,251}$/.test(value)) {
+    return `${field.label} must contain only hostname characters.`;
+  }
+  if (field.type === "text" && !/^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/.test(value)) {
+    return `${field.label} must contain only letters, numbers, and hyphens.`;
+  }
+  return "";
+}
+
+async function saveRhisPlan() {
+  const item = state.rhisPlanItem;
+  if (!item) return;
+  const environmentName = String(elements.rhisPlanFields.querySelector("[data-rhis-environment-name]")?.value || "").trim();
+  const releaseId = String(elements.rhisPlanFields.querySelector("[data-rhis-release]")?.value || "");
+  if (!/^[a-z][a-z0-9-]{0,62}$/.test(environmentName) || !(item.release_ids || []).includes(releaseId)) {
+    elements.rhisPlanValidation.textContent = "Choose a compatible RHIS release and a lowercase environment name.";
+    elements.rhisPlanValidation.hidden = false;
     return;
   }
-  elements.esdCatalogStatus.textContent = "Installed";
-  elements.esdCatalogMessage.textContent = `${catalog.message} Image: ${catalog.image}.`;
+  const values = {};
+  for (const field of item.configuration || []) {
+    const controls = Array.from(elements.rhisPlanFields.querySelectorAll(`[data-rhis-plan-field="${field.id}"]`));
+    const value = field.type === "multiselect"
+      ? controls.filter((control) => control.checked).map((control) => control.value)
+      : String(controls.find((control) => control.checked || control.type !== "radio")?.value || "").trim();
+    const message = validateRhisPlanValue(field, value);
+    if (message) {
+      elements.rhisPlanValidation.textContent = message;
+      elements.rhisPlanValidation.hidden = false;
+      controls[0]?.focus();
+      return;
+    }
+    values[field.id] = value;
+  }
+  try {
+    const saved = await api("/api/rhis-environments", {method: "POST", body: JSON.stringify({environment_name: environmentName, item_id: item.id, release_id: releaseId, values})});
+    state.rhisCatalogPlans[item.id] = {values, environment_name: environmentName, release_id: releaseId, saved: saved.id};
+    elements.rhisPlanStatus.textContent = saved.reused ? "Existing environment reused" : "Environment file saved";
+  } catch (error) {
+    elements.rhisPlanValidation.textContent = error.message;
+    elements.rhisPlanValidation.hidden = false;
+    return;
+  }
+  if (typeof elements.rhisPlanDialog.close === "function") {
+    elements.rhisPlanDialog.close();
+  } else {
+    elements.rhisPlanDialog.hidden = true;
+  }
+  if (state.payload?.scenario) {
+    renderEsdCatalog(state.payload.scenario, state.payload.rhis_catalog, state.payload.scenario_approval || {});
+  }
+}
+
+function renderEsdCatalog(scenario, catalog = {}, approval = {}) {
+  if (!isEsdScenario(scenario)) return;
+  const current = approval.current || state.scenarioApproval;
+  const approved = current?.decision === "approved" && current?.scenario === "esd" && current?.boundary === "local";
+  if (!approved) {
+    elements.esdCatalogStatus.textContent = "Approval required";
+    elements.esdCatalogMessage.textContent = "Approve the exact local RHIS scenario scope before viewing this non-executing catalog.";
+    elements.esdCatalogGrid.innerHTML = `<article class="esd-catalog-empty"><h3>Catalog approval required</h3><p>This is a scoped, 24-hour local-only approval. It does not pull, run, install, or configure a container.</p></article>`;
+    return;
+  }
+  elements.esdCatalogStatus.textContent = catalog.installed ? "Image ready" : "Planning catalog";
+  elements.esdCatalogMessage.textContent = catalog.message || "RHIS release profiles are unavailable.";
   elements.esdCatalogGrid.innerHTML = (catalog.items || []).map((item) => {
     const decision = state.esdCatalogDecisions[item.id] || {};
+    const plan = state.rhisCatalogPlans[item.id];
     const itemId = escapeHtml(item.id);
-    return `<article class="esd-catalog-item"><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.summary)}</p><p class="muted"><code>${escapeHtml(item.script)}</code></p><fieldset class="esd-radio-group"><legend>Approval decision</legend><label><input type="radio" name="esd-approval-${itemId}" value="approved" data-esd-item="${itemId}" data-esd-decision="approval" ${decision.approval === "approved" ? "checked" : ""}> Approve</label><label><input type="radio" name="esd-approval-${itemId}" value="disapproved" data-esd-item="${itemId}" data-esd-decision="approval" ${decision.approval === "disapproved" ? "checked" : ""}> Disapprove</label></fieldset><fieldset class="esd-radio-group"><legend>Requested action</legend><label><input type="radio" name="esd-action-${itemId}" value="install" data-esd-item="${itemId}" data-esd-decision="action" ${decision.action === "install" ? "checked" : ""}> Install</label><label><input type="radio" name="esd-action-${itemId}" value="configure" data-esd-item="${itemId}" data-esd-decision="action" ${decision.action === "configure" ? "checked" : ""}> Configure</label></fieldset><p class="muted" data-esd-selection-status="${itemId}">${decision.approval && decision.action ? `${escapeHtml(decision.approval)}; ${escapeHtml(decision.action)} selected. No browser action will run.` : "Select an approval decision and an install or configure intent."}</p></article>`;
+    const configured = plan ? ` Local plan configured with ${Object.keys(plan.values).length} value${Object.keys(plan.values).length === 1 ? "" : "s"}.` : "";
+    const readyToConfigure = decision.approval === "approved" && Boolean(decision.action);
+    const releases = (catalog.releases || []).filter((release) => (item.release_ids || []).includes(release.id));
+    const releaseSummary = releases.map((release) => `${release.label}: ${release.image_status}`).join(" · ");
+    const dependencies = item.dependencies?.length ? `Depends on: ${item.dependencies.join(", ")}.` : "No RHIS component dependency.";
+    return `<article class="esd-catalog-item"><p class="eyebrow">${escapeHtml(item.phase || "Planned phase")}</p><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.summary)}</p><p class="muted"><code>${escapeHtml(item.script)}</code><br>${escapeHtml(dependencies)}<br>${escapeHtml(releaseSummary)}</p><div class="rhis-button-group" role="group" aria-label="Approval decision for ${escapeHtml(item.title)}"><span class="rhis-button-group-label">Approval decision</span><button class="button rhis-choice-button ${decision.approval === "approved" ? "is-selected" : ""}" type="button" data-esd-item="${itemId}" data-esd-decision="approval" data-esd-choice="approved" aria-pressed="${decision.approval === "approved"}">Approve</button><button class="button rhis-choice-button ${decision.approval === "disapproved" ? "is-selected" : ""}" type="button" data-esd-item="${itemId}" data-esd-decision="approval" data-esd-choice="disapproved" aria-pressed="${decision.approval === "disapproved"}">Disapprove</button></div><div class="rhis-button-group" role="group" aria-label="Requested action for ${escapeHtml(item.title)}"><span class="rhis-button-group-label">Requested action</span><button class="button rhis-choice-button ${decision.action === "install" ? "is-selected" : ""}" type="button" data-esd-item="${itemId}" data-esd-decision="action" data-esd-choice="install" aria-pressed="${decision.action === "install"}">Install</button><button class="button rhis-choice-button ${decision.action === "configure" ? "is-selected" : ""}" type="button" data-esd-item="${itemId}" data-esd-decision="action" data-esd-choice="configure" aria-pressed="${decision.action === "configure"}">Configure</button></div><button class="button secondary rhis-plan-button" type="button" data-rhis-configure="${itemId}" ${readyToConfigure ? "" : "disabled"}>Create environment file</button><p class="muted" data-esd-selection-status="${itemId}">${decision.approval && decision.action ? `${escapeHtml(decision.approval)}; ${escapeHtml(decision.action)} selected. Container pull and execution remain blocked pending release evidence.${configured}` : "Choose approval and install or configure before creating this environment file."}</p></article>`;
   }).join("");
-  elements.esdCatalogGrid.querySelectorAll("[data-esd-decision]").forEach((input) => input.addEventListener("change", () => {
-    const itemId = input.dataset.esdItem;
-    const decision = input.dataset.esdDecision;
-    state.esdCatalogDecisions[itemId] = {...(state.esdCatalogDecisions[itemId] || {}), [decision]: input.value};
+  elements.esdCatalogGrid.querySelectorAll("[data-esd-decision]").forEach((button) => button.addEventListener("click", () => {
+    const itemId = button.dataset.esdItem;
+    const decision = button.dataset.esdDecision;
+    state.esdCatalogDecisions[itemId] = {...(state.esdCatalogDecisions[itemId] || {}), [decision]: button.dataset.esdChoice};
     renderEsdCatalog(scenario, catalog);
+  }));
+  elements.esdCatalogGrid.querySelectorAll("[data-rhis-configure]").forEach((button) => button.addEventListener("click", () => {
+    const item = (catalog.items || []).find((candidate) => candidate.id === button.dataset.rhisConfigure);
+    openRhisPlan(item);
   }));
 }
 
-function renderScenario(scenario, catalog) {
-  renderEsdWorkspace(scenario, catalog);
-  renderEsdCatalog(scenario, catalog);
+function renderScenario(scenario, catalog, approval) {
+  renderEsdWorkspace(scenario, catalog, approval);
+  renderEsdCatalog(scenario, catalog, approval);
   if (!scenario || isEsdScenario(scenario)) { elements.scenarioPanel.classList.add("hidden"); return; }
   elements.scenarioPanel.classList.remove("hidden");
   elements.scenarioHeading.textContent = scenario.name;
   elements.scenarioStatus.textContent = scenario.phase;
-  elements.scenarioMessage.textContent = "Installed as a local simulated design profile. No RHIS connection, infrastructure, credentials, or Git changes were created.";
+  elements.scenarioMessage.textContent = `${scenario.profile?.differentiator || "Local simulated design profile."} No RHIS connection, infrastructure, credentials, or Git changes were created.`;
+  elements.scenarioCapabilities.innerHTML = (scenario.profile?.capabilities || []).map((capability) =>
+    summaryCard("Planned capability", capability),
+  ).join("") || '<p class="empty-state">No scenario capabilities are available.</p>';
+  elements.scenarioLifecycle.innerHTML = (scenario.workspace?.lifecycle || []).map((step) =>
+    summaryCard(step.label, step.state === "complete" ? "Complete" : "Blocked", step.state === "complete" ? "success" : "warning"),
+  ).join("") || '<p class="empty-state">No lifecycle information is available.</p>';
+  elements.scenarioReadiness.innerHTML = (scenario.workspace?.readiness || []).map((item) =>
+    summaryCard(item.label, item.detail, item.state === "ready" ? "success" : "warning"),
+  ).join("") || '<p class="empty-state">No readiness information is available.</p>';
 }
 
 function render(payload) {
   state.payload = payload;
+  const rhisScenario = isEsdScenario(payload.scenario);
+  const visibleServices = rhisScenario ? rhisRelevantServices(payload.services || []) : (payload.services || []);
+  const visibleRoutes = rhisScenario ? rhisRelevantRoutes(payload.inventory.routes || []) : payload.inventory.routes;
   renderSummary(payload.inventory);
+  renderEnterpriseStatus(payload);
+  renderActivityTimeline(payload);
   renderRoleFocus();
   renderCapacity(payload.inventory);
-  renderObservabilityWorkspace(payload.inventory, payload.services || [], payload.grafana_services || []);
+  renderObservabilityWorkspace(payload.inventory, visibleServices, rhisScenario ? [] : (payload.grafana_services || []));
   renderBlueprints(payload.environment_blueprints);
   renderSecurityStatus(state.securityStatus);
   renderBlueprintBuilder(payload.environment_blueprint_profiles);
@@ -2190,14 +2522,15 @@ function render(payload) {
   renderReadiness(payload);
   renderLogs(state.logs);
   renderRoutes(
-    payload.inventory.routes, payload.inventory.fleet || [], payload.inventory.fleet_v2 || [],
-    [...(payload.gitea_services || []), ...(payload.grafana_services || [])],
+    visibleRoutes, payload.inventory.fleet || [], payload.inventory.fleet_v2 || [],
+    rhisScenario ? [] : [...(payload.gitea_services || []), ...(payload.grafana_services || [])],
   );
-  renderServiceCatalog(payload.services || []);
+  renderServiceCatalog(visibleServices);
   renderNamespaces(payload.inventory.namespaces);
   renderMail(state.mail);
   renderOperation(payload.operation);
-  renderScenario(payload.scenario, payload.rhis_catalog);
+  renderAITriageAvailability(payload);
+  renderScenario(payload.scenario, payload.rhis_catalog, payload.scenario_approval || {});
   const observation = payload.observation || {};
   const freshness = observation.fresh ? " (fresh probe)" : "";
   elements.lastUpdated.textContent = `Updated ${new Date().toLocaleTimeString()}${freshness}`;
@@ -2238,7 +2571,8 @@ async function toggleAddon(addonId, action) {
   if (state.restarting) {
     return;
   }
-  if (state.payload?.observation?.fallback) {
+  const localAiBootstrapEnable = addonId === "ollama" && action === "enable";
+  if (state.payload?.observation?.fallback && !localAiBootstrapEnable) {
     showAlert("Live status is still recovering. Wait for it to refresh before changing an add-on.");
     return;
   }
@@ -2253,6 +2587,13 @@ async function toggleAddon(addonId, action) {
     if (!confirmed) {
       return;
     }
+  }
+  if (addonId === "ollama" && action === "enable") {
+    const confirmed = window.confirm(
+      "Enable the owned local AI assistant for advisory triage? This may pull reviewed local-model artifacts into the local lab. " +
+      "It does not use a hosted provider, accept an API key, send dashboard status automatically, run commands, or change a target.",
+    );
+    if (!confirmed) return;
   }
   const addon = state.payload?.addons.find((item) => item.id === addonId);
   const safety = addon?.safety || {};
@@ -2343,12 +2684,13 @@ async function toggleAddon(addonId, action) {
           confirm_windows_operations_prepare: windowsOperationsOptIn,
           confirm_winpe_recovery_prepare: winpeRecoveryOptIn,
         };
-    await api(`/api/addons/${encodeURIComponent(addonId)}/${action}`, {
+    const operation = await api(`/api/addons/${encodeURIComponent(addonId)}/${action}`, {
       method: "POST",
       body: JSON.stringify(requestBody),
     });
-    await refresh();
+    renderOperation(operation);
     startOperationPolling();
+    await refresh();
   } catch (error) {
     showAlert(error.message);
   }
@@ -2475,14 +2817,17 @@ function renderAITriageResponse(result) {
 
 function setAITriageBusy(busy, message = "") {
   state.aiTriageBusy = busy;
-  elements.aiTriageSubmit.disabled = busy;
   elements.aiTriageClear.disabled = busy;
   elements.aiTriageProvider.disabled = busy;
   elements.aiTriageModel.disabled = busy;
   elements.aiTriageEndpoint.disabled = busy;
   elements.aiTriageConsent.disabled = busy;
-  elements.aiTriageStatus.className = `pill ${busy ? "degraded" : "disabled"}`;
-  elements.aiTriageStatus.textContent = busy ? "Generating advisory" : "Opt-in required";
+  if (busy) {
+    elements.aiTriageStatus.className = "pill degraded";
+    elements.aiTriageStatus.textContent = "Generating advisory";
+  } else {
+    renderAITriageAvailability();
+  }
   if (message) {
     elements.aiTriageResponse.innerHTML = `<p class="empty-state">${escapeHtml(message)}</p>`;
   }
@@ -2492,6 +2837,7 @@ function updateAITriageProvider() {
   const custom = elements.aiTriageProvider.value === "local-url";
   elements.aiTriageEndpointField.hidden = !custom;
   elements.aiTriageEndpoint.required = custom;
+  renderAITriageAvailability();
 }
 
 async function submitAITriage(event) {
@@ -2547,8 +2893,7 @@ function clearAITriageConsole() {
   elements.aiTriageConsent.checked = false;
   elements.aiTriageResponse.innerHTML = '<p class="empty-state">No model request has been sent. Opt in, paste redacted evidence, and request advisory triage.</p>';
   elements.aiTriageCopy.classList.add("hidden");
-  elements.aiTriageStatus.className = "pill disabled";
-  elements.aiTriageStatus.textContent = "Opt-in required";
+  renderAITriageAvailability();
   elements.aiTriagePrompt.focus();
 }
 
@@ -2611,13 +2956,17 @@ async function initialize() {
     if (state.payload?.operation?.status === "running") {
       startOperationPolling();
     }
-    // Poll no faster than the slowest status collection; refresh() also
-    // self-skips while one is in flight, so this only fires when idle.
+    // RHIS uses a tighter read-only refresh cadence for infrastructure status.
+    // Other workspaces retain the calmer 45-second cadence. refresh() skips
+    // overlapping collection, so a settling cluster cannot accumulate probes.
     window.setInterval(() => {
-      if (!state.polling) {
+      const now = Date.now();
+      const rhisActive = isEsdScenario(state.payload?.scenario);
+      if (!state.polling && (rhisActive || now - state.lastBackgroundRefreshAt >= 45000)) {
+        state.lastBackgroundRefreshAt = now;
         refresh();
       }
-    }, 45000);
+    }, 15000);
     window.setInterval(() => {
       if (state.activeView === "mail") {
         refreshLogs();
@@ -2636,9 +2985,12 @@ elements.observabilityRefresh.addEventListener("click", () => refresh(true));
 elements.logsClear.addEventListener("click", clearDashboardLog);
 elements.workflowLogs.addEventListener("click", openNotificationLogs);
 elements.aiTriageProvider.addEventListener("change", updateAITriageProvider);
+elements.aiTriageEnable.addEventListener("click", () => toggleAddon("ollama", "enable"));
+elements.aiTriageDisable.addEventListener("click", () => toggleAddon("ollama", "disable"));
 elements.aiTriageForm.addEventListener("submit", submitAITriage);
 elements.aiTriageClear.addEventListener("click", clearAITriageConsole);
 elements.aiTriageCopy.addEventListener("click", copyAITriageSuggestion);
+elements.rhisPlanSave.addEventListener("click", saveRhisPlan);
 elements.operationDismiss.addEventListener("click", () => {
   const operation = state.payload?.operation;
   if (operation) {

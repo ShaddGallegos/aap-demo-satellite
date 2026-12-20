@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List
 
+from aap_demo import roadmap_executor as roadmap_executor_mod
 from aap_demo import scenarios as scenarios_mod
 from aap_demo.cluster import kubeconfig as kubeconfig_mod
 from aap_demo.cluster import runtime as runtime_mod
@@ -57,15 +58,63 @@ def version(ctx: AppContext, args: argparse.Namespace) -> int:
     return 0
 
 
+def roadmap_executor(ctx: AppContext, args: argparse.Namespace) -> int:
+    """Record a hidden, local executor-control request without running work."""
+    return roadmap_executor_mod.execute(ctx, args.executor_options)
+
+
 def scenario(ctx: AppContext, args: argparse.Namespace) -> int:
     """Manage Phase-1 scenario design records without contacting a target."""
     action = getattr(args, "scenario_action", None)
     if action in (None, "list"):
         output.render(
             ctx.console,
-            scenarios_mod.SCENARIOS,
+            scenarios_mod.public_profiles(),
             output=ctx.output if is_structured(ctx.output) else "yaml",
         )
+        return 0
+    if action == "describe":
+        data = scenarios_mod.describe(args.scenario)
+        output.render(
+            ctx.console,
+            data,
+            output=ctx.output if is_structured(ctx.output) else "yaml",
+        )
+        return 0
+    if action == "approve":
+        if not prompts.can_ask(ctx.env):
+            raise UsageError(
+                "scenario approve requires an interactive terminal",
+                hint="Approval metadata must be an explicit local operator decision.",
+            )
+        data = scenarios_mod.interactive_approval(args.roadmap_id)
+        if not prompts.confirm("Store this local-only scoped approval? [y/N]: "):
+            raise UsageError("scenario approval was not recorded")
+        _store_vault_entries(ctx, scenarios_mod.approval_vault_entries(data), "scenario approval")
+        ctx.console.success("Local-only scoped approval recorded in the encrypted Vault")
+        output.render(ctx.console, data, output=ctx.output if is_structured(ctx.output) else "yaml")
+        return 0
+    if action == "approval-status":
+        prefix = scenarios_mod.approval_vault_prefix(args.roadmap_id)
+        entries = _read_vault_entries(
+            ctx,
+            [f"{prefix}.{field}" for field in scenarios_mod.APPROVAL_RECORD_FIELDS],
+            "scenario approval",
+        )
+        record = scenarios_mod.approval_from_vault_entries(args.roadmap_id, entries)
+        evidence = scenarios_mod.approval_evidence(
+            record, args.roadmap_id, args.scenario, args.boundary
+        )
+        output.render(
+            ctx.console,
+            evidence,
+            output=ctx.output if is_structured(ctx.output) else "yaml",
+        )
+        if not evidence["approved"]:
+            raise UsageError(
+                "no current matching local roadmap approval",
+                hint="Run 'aap-demo scenario approve --roadmap-id RM-AUTO-01' interactively.",
+            )
         return 0
     if action == "configure":
         if not prompts.can_ask(ctx.env):
@@ -143,6 +192,11 @@ def scenario(ctx: AppContext, args: argparse.Namespace) -> int:
 
 def _store_scenario_intake_in_vault(ctx: AppContext, data: dict) -> None:
     """Use the shared Vault helper; prompt values travel only over stdin."""
+    _store_vault_entries(ctx, scenarios_mod.vault_entries(data), "scenario intake")
+
+
+def _store_vault_entries(ctx: AppContext, entries: dict[str, str], label: str) -> None:
+    """Write validated metadata through the shared helper without exposing values."""
     helper = Path(__file__).resolve().parents[3] / "includes" / "credential-vault.sh"
     if not helper.is_file():
         raise UsageError(
@@ -150,7 +204,7 @@ def _store_scenario_intake_in_vault(ctx: AppContext, data: dict) -> None:
             hint="Run from an aap-demo source checkout with includes/credential-vault.sh present.",
         )
     script = 'source "$1"; IFS= read -r value; aap_demo_vault_set "$2" "$value"; unset value'
-    for key, value in scenarios_mod.vault_entries(data).items():
+    for key, value in entries.items():
         result = subprocess.run(
             ["bash", "-c", script, "_", str(helper), key],
             input=value + "\n",
@@ -161,9 +215,33 @@ def _store_scenario_intake_in_vault(ctx: AppContext, data: dict) -> None:
         )
         if result.returncode:
             raise UsageError(
-                "unable to store scenario intake in the encrypted credential Vault",
+                f"unable to store {label} in the encrypted credential Vault",
                 hint="Check ansible-vault and the shared Vault files, then retry the intake.",
             )
+
+
+def _read_vault_entries(ctx: AppContext, keys: list[str], label: str) -> dict[str, str]:
+    """Read protected metadata without rendering its values or Vault diagnostics."""
+    helper = Path(__file__).resolve().parents[3] / "includes" / "credential-vault.sh"
+    if not helper.is_file():
+        raise UsageError("the shared credential-Vault helper is unavailable")
+    script = 'source "$1"; aap_demo_vault_get "$2"'
+    entries: dict[str, str] = {}
+    for key in keys:
+        result = subprocess.run(
+            ["bash", "-c", script, "_", str(helper), key],
+            text=True,
+            capture_output=True,
+            check=False,
+            env=dict(ctx.env),
+        )
+        if result.returncode:
+            raise UsageError(
+                f"no usable {label} is stored in the encrypted credential Vault",
+                hint="Record a fresh scoped approval before retrying.",
+            )
+        entries[key] = result.stdout
+    return entries
 
 
 def config(ctx: AppContext, args: argparse.Namespace) -> int:

@@ -112,6 +112,15 @@ operator deployment. Called internally by deploy flows; can also be run directly
 
 ## Development
 
+### `ensure-project-dependencies.sh`
+
+Creates `.venv` when necessary and reconciles the Python dependencies declared
+by this checkout. `--dev` is the default and includes test, lint, and package
+build tooling; `--runtime` installs only runtime dependencies. Python-dependent
+Make targets call the development mode automatically. Set `AAP_DEMO_VENV_DIR`
+to use a different user-writable environment. This helper does not use `sudo`
+or install OS packages, vendor clients, or undeclared artifacts.
+
 ### `setup-linting.sh`
 
 Installs pre-commit hooks and lint tooling for contributors.
@@ -134,3 +143,9 @@ Pre-commit helper that verifies a tool exists before executing it.
 
 Legacy helper retained for historical release checks. It is no longer invoked by normal pull
 requests, CI, or pre-commit hooks; the version workflow only validates semver format.
+
+## Edit history
+
+- `2026-12-18T16:24:10Z` — Requested by: user — Change: always resolve required dependencies —
+  Synopsis: Documented the automatic declared-Python-dependency bootstrap and its host-package
+  safety boundary.

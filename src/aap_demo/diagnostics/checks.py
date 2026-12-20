@@ -13,6 +13,13 @@ from aap_demo.infra import crc as infra_crc
 Level = str  # "pass" | "fail" | "warn" | "info"
 
 _PROBLEM_STATES = ("CrashLoopBackOff", "Error", "ImagePullBackOff", "Pending")
+DEFAULT_STORAGE_CLASS_COMMAND = (
+    "kubectl",
+    "get",
+    "sc",
+    "-o",
+    r'jsonpath={.items[?(@.metadata.annotations.storageclass\.kubernetes\.io/is-default-class=="true")].metadata.name}',
+)
 
 
 @dataclass(frozen=True)
@@ -117,7 +124,12 @@ def _check_storage(runner: Any, rec: _Recorder) -> None:
     if runner.run(["kubectl", "get", "sc", "topolvm-provisioner"]).ok:
         rec.ok("topolvm-provisioner StorageClass (default)")
     else:
-        rec.warn("topolvm-provisioner StorageClass not found")
+        default_class = runner.run(DEFAULT_STORAGE_CLASS_COMMAND)
+        default_name = default_class.stdout.strip().split()[0] if default_class.ok else ""
+        if default_name:
+            rec.ok(f"{default_name} StorageClass (default; TopoLVM not required)")
+        else:
+            rec.warn("No default StorageClass found; TopoLVM is not installed")
 
     if runner.run(["kubectl", "get", "sc", "nfs-local-rwx"]).ok:
         rec.ok("nfs-local-rwx StorageClass (RWX)")

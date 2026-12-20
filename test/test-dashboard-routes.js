@@ -15,14 +15,33 @@ assert.match(dashboardMarkup, /data-view="capabilities"/);
 assert.match(dashboardMarkup, /data-view="install"/);
 assert.match(dashboardMarkup, /id="esd-overview-panel"/);
 assert.match(dashboardMarkup, /id="esd-catalog-grid"/);
+assert.match(dashboardMarkup, /id="rhis-plan-dialog"/);
+assert.match(dashboardMarkup, /Save environment file/);
+assert.match(dashboardMarkup, /id="enterprise-status"/);
+assert.match(dashboardMarkup, /id="activity-timeline"/);
+assert.match(dashboardMarkup, /id="ai-triage-enable"/);
+assert.match(dashboardMarkup, /id="ai-triage-disable"/);
 assert.match(dashboardStyles, /\.esd-catalog-item/);
-assert.match(dashboardStyles, /\.esd-radio-group/);
+assert.match(dashboardStyles, /\.rhis-button-group/);
+assert.match(dashboardStyles, /\.rhis-choice-button\[aria-pressed="true"\]/);
+assert.match(dashboardStyles, /\.rhis-plan-dialog/);
+assert.match(dashboardStyles, /\.enterprise-status/);
+assert.match(dashboardStyles, /\.activity-timeline/);
+assert.match(dashboardStyles, /\.ai-triage-lifecycle/);
+assert.match(fs.readFileSync(path.join(__dirname, "../dashboard/static/app.js"), "utf8"), /localAiBootstrapEnable/);
+assert.match(fs.readFileSync(path.join(__dirname, "../dashboard/static/app.js"), "utf8"), /renderOperation\(operation\);/);
 assert.match(dashboardStyles, /esd-approval-pulse/);
 assert.match(dashboardStyles, /prefers-reduced-motion: reduce/);
 assert.match(dashboardMarkup, /design-tokens\.css/);
+assert.match(dashboardMarkup, /class="skip-link" href="#main-content"/);
+assert.match(dashboardMarkup, /<main id="main-content" tabindex="-1">/);
 assert.match(dashboardStyles, /--red: #ee0000/);
 assert.match(dashboardStyles, /font-family: "Red Hat Text"/);
 assert.match(dashboardStyles, /button:focus-visible/);
+assert.match(dashboardStyles, /\.skip-link:focus/);
+assert.match(dashboardStyles, /\.topbar-actions > \.button,[\s\S]*min-block-size: 2\.75rem/);
+assert.match(dashboardStyles, /\.addon-card,[\s\S]*\.capability-card \{[\s\S]*height: auto;/);
+assert.match(dashboardStyles, /\.capability-content \{[\s\S]*overflow: visible;/);
 assert.match(dashboardStyles, /Operational data frequently contains long route names/);
 assert.match(dashboardStyles, /\.service-item > span:first-child/);
 assert.match(dashboardStyles, /body\.esd-dashboard/);
@@ -46,6 +65,7 @@ const viewPanels = ["overview", "demos", "howto", "readiness", "logs", "addons",
   dataset: {viewPanel: name}, hidden: name !== "overview",
 }));
 const document = {
+  body: element(),
   querySelector(selector) {
     if (!elements.has(selector)) {
       elements.set(selector, element());
@@ -64,6 +84,101 @@ const context = vm.createContext({
   fetch: () => new Promise(() => {}),
 });
 vm.runInContext(fs.readFileSync(path.join(__dirname, "../dashboard/static/app.js"), "utf8"), context);
+
+const esdCatalog = {
+  installed: false,
+  image: "",
+  message: "Fixture catalog",
+  releases: [{id: "aap-2-6", label: "RHIS inventory / AAP 2.6", image_status: "digest required"}],
+  items: [{
+    id: "aap-controller", title: "AAP controller", script: "build_aap_controller.sh", summary: "Fixture",
+    phase: "4 — Automation", dependencies: ["identity"], release_ids: ["aap-2-6"],
+    configuration: [{
+      id: "topology", label: "Controller topology", type: "select", default: "single-node",
+      options: [{value: "single-node", label: "Single node"}],
+    }],
+  }],
+};
+const esdApproval = {schema: {roadmap_id: "RM-AUTO-01"}, current: null};
+vm.runInContext(`state.payload = {
+  inventory: {
+    cluster: {state: "running", name: "RHIS local control plane"},
+    pods: [{phase: "Running", ready_containers: 1, total_containers: 1}],
+    routes: [{admitted: true}], fleet: [], fleet_v2: []
+  },
+  services: [{id: "route-aap-controller", name: "AAP controller", state: "healthy", detail: "Observed route", source: "Route: aap", node: "OpenShift"}],
+  rhis_environments: []
+};`, context);
+context.renderScenario({id: "esd"}, esdCatalog, esdApproval);
+assert.match(elements.get("#esd-catalog-grid").innerHTML, /Catalog approval required/);
+context.renderScenario({id: "esd"}, esdCatalog, {
+  schema: {roadmap_id: "RM-AUTO-01"},
+  current: {decision: "approved", scenario: "esd", boundary: "local", expires_at: "2026-12-19T00:00:00Z"},
+});
+assert.match(elements.get("#esd-catalog-grid").innerHTML, /AAP controller/);
+assert.match(elements.get("#esd-catalog-grid").innerHTML, /Create environment file/);
+assert.match(elements.get("#esd-catalog-grid").innerHTML, /RHIS inventory \/ AAP 2\.6/);
+assert.match(elements.get("#esd-catalog-grid").innerHTML, /data-esd-choice="install"/);
+assert.match(elements.get("#esd-catalog-grid").innerHTML, /aria-pressed="false"/);
+const rhisCatalogRenderer = fs.readFileSync(path.join(__dirname, "../dashboard/static/app.js"), "utf8")
+  .slice(
+    fs.readFileSync(path.join(__dirname, "../dashboard/static/app.js"), "utf8").indexOf("function renderEsdCatalog"),
+    fs.readFileSync(path.join(__dirname, "../dashboard/static/app.js"), "utf8").indexOf("function renderScenario"),
+  );
+assert.doesNotMatch(rhisCatalogRenderer, /type="radio"/);
+assert.match(elements.get("#esd-overview-grid").innerHTML, /Deployment lifecycle/);
+assert.match(elements.get("#esd-overview-grid").innerHTML, /Control-plane pods/);
+assert.match(elements.get("#rhis-system-grid").innerHTML, /AAP controller/);
+assert.match(elements.get("#rhis-system-grid").innerHTML, /Observed/);
+assert.match(elements.get("#rhis-node-grid").innerHTML, /No deployed RHIS nodes or remote targets are registered/);
+context.renderEnterpriseStatus({
+  scenario: {name: "Fixture RHIS"},
+  inventory: {cluster: {state: "running"}},
+  operation: {status: "idle"},
+});
+assert.match(elements.get("#enterprise-status").innerHTML, /Fixture RHIS/);
+assert.match(elements.get("#enterprise-status").innerHTML, /Local-only/);
+context.renderActivityTimeline({
+  scenario: {name: "Fixture RHIS", phase: "design"},
+  observation: {collected_at: "2026-12-19T00:00:00Z"},
+  operation: {status: "idle"},
+});
+assert.match(elements.get("#activity-timeline").innerHTML, /Scenario selected/);
+vm.runInContext('state.payload = {addons: [{id: "ollama", enabled: false}], operation: {status: "idle"}};', context);
+elements.get("#ai-triage-provider").value = "project";
+context.renderAITriageAvailability();
+assert.equal(elements.get("#ai-triage-enable").hidden, false);
+assert.equal(elements.get("#ai-triage-disable").hidden, true);
+assert.equal(elements.get("#ai-triage-submit").disabled, true);
+assert.deepEqual(
+  JSON.parse(vm.runInContext(`JSON.stringify(rhisRelevantServices([
+    {id: "local-cluster", name: "Local OpenShift cluster", category: "Platform"},
+    {id: "addon-lightwell", name: "Lightwell", category: "Add-on"},
+    {id: "fleet-1", name: "Managed host", category: "Fleet node"}
+  ]).map((service) => service.id))`, context)),
+  ["local-cluster", "fleet-1"],
+);
+context.openRhisPlan(esdCatalog.items[0]);
+assert.match(elements.get("#rhis-plan-fields").innerHTML, /Controller topology/);
+assert.match(fs.readFileSync(path.join(__dirname, "../dashboard/static/app.js"), "utf8"), /"\/api\/rhis-environments"/);
+assert.match(vm.runInContext(`rhisPlanFieldMarkup({id: "target", label: "Target", type: "radio", default: "virtual", options: [{value: "virtual", label: "Virtual"}]}, "virtual")`, context), /type="radio"/);
+assert.match(vm.runInContext(`rhisPlanFieldMarkup({id: "services", label: "Services", type: "multiselect", default: ["content"], options: [{value: "content", label: "Content"}]}, ["content"])`, context), /type="checkbox"/);
+console.log("PASS: RHIS catalog requires a scoped local approval and remains non-executing");
+
+context.renderScenario({
+  id: "poc",
+  name: "Prove acceptance criteria",
+  phase: "design",
+  profile: {differentiator: "Measures a disposable evaluation", capabilities: ["Acceptance tracker"]},
+  workspace: {
+    lifecycle: [{label: "Plan", state: "complete"}, {label: "Run", state: "blocked"}],
+    readiness: [{label: "External action adapter", state: "blocked", detail: "No target action is available."}],
+  },
+}, {}, {});
+assert.match(elements.get("#scenario-capabilities").innerHTML, /Acceptance tracker/);
+assert.match(elements.get("#scenario-lifecycle").innerHTML, /Complete/);
+assert.match(elements.get("#scenario-readiness").innerHTML, /External action adapter/);
+console.log("PASS: non-ESD scenarios render distinct capabilities, lifecycle, and readiness");
 
 const routes = [
   {namespace: "openshift-console", name: "console", url: "https://console-openshift-console.apps-crc.testing", admitted: true},
@@ -150,7 +265,9 @@ assert.equal(Object.hasOwn(portableBlueprint, "credential_refs"), false);
 context.renderBlueprintBuilder(blueprintProfiles);
 const blueprintBuilderHtml = elements.get("#blueprint-builder").innerHTML;
 assert.match(blueprintBuilderHtml, /Foundation <span>\(choose one\)<\/span>/);
-assert.match(blueprintBuilderHtml, /type="radio"/);
+assert.match(blueprintBuilderHtml, /data-blueprint-profile="local-lightwell" aria-pressed="true"/);
+assert.match(blueprintBuilderHtml, /data-blueprint-preset="openshift" aria-pressed="true"/);
+assert.doesNotMatch(blueprintBuilderHtml, /type="radio"/);
 assert.match(blueprintBuilderHtml, /type="checkbox"/);
 assert.match(blueprintBuilderHtml, /Download blueprint/);
 assert.match(blueprintBuilderHtml, /data-blueprint-import/);

@@ -15,6 +15,8 @@ properties:
     # so exposing it as a setting would be exposing a footgun.
     x-cli: false
     x-config: gui.host
+    x-storage: config-file
+    x-sensitivity: nonsensitive
     x-order: 10
 
   port:
@@ -26,6 +28,8 @@ properties:
     description: Port the GUI server listens on.
     x-cli: {flag: "--port"}
     x-config: gui.port
+    x-storage: config-file
+    x-sensitivity: nonsensitive
     x-gui: {group: gui, widget: number, step: 1}
     x-order: 20
 
@@ -36,6 +40,8 @@ properties:
     description: Open a browser window when the GUI server starts.
     x-cli: {flag: "--no-browser"}
     x-config: gui.open_browser
+    x-storage: config-file
+    x-sensitivity: nonsensitive
     x-gui: {group: gui, widget: switch}
     x-order: 30
 
@@ -48,5 +54,7 @@ properties:
       affordance and needs no setting.
     x-cli: false
     x-config: gui.allow_reveal
+    x-storage: config-file
+    x-sensitivity: nonsensitive
     x-gui: {group: gui, widget: switch}
     x-order: 40

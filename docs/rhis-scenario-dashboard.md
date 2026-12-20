@@ -21,6 +21,65 @@ stores or returns a password, SSH private key, pull secret, API token, or
 unencrypted secret value. Production credentials, customer inventory, and
 customer targets are out of scope for this repository.
 
+## Current local RHIS planner
+
+`aap-demo create --rhis` records RHIS intent and, before its first workflow
+phase, collects or reuses the short-lived `RM-AUTO-01` local-only catalog
+approval. The dashboard reloads the redacted scope and expiry from the
+encrypted Vault after a restart, so a successful intake does not return to an
+unavailable approval contract. A missing or expired record remains an explicit
+local approval prompt. It does not authorize image pulls, containers, remote
+targets, or browser execution.
+
+After that approval is current, the Install view exposes a release-aware RHIS
+planning catalog. It includes the documented RHIS
+backplane sequence (provisioner, IdM, Satellite, then AAP), Capsule, Image
+Builder, Quadlet-host, and managed-fleet planning items. Each card displays its
+dependency phase and only the RHIS release profiles that claim to support it:
+the upstream 2.5 mutable-tag reference, the upstream inventory's tested AAP
+2.6 profile, and the experimental AAP 2.7 adapter profile.
+
+After the user selects an approval and an install or configure intent,
+**Create environment file** opens a secondary dialog. The dialog offers a
+release dropdown and catalog-defined non-secret values: constrained text or
+hostname inputs, numeric limits, single-select radio/select controls, and
+multi-select checkboxes. Saving validates the complete request server-side and
+writes a `0600` local `rhis-environments/<name>.env.yml` planning document.
+The document is JSON-compatible YAML and contains only typed choices,
+dependencies, release metadata, and a statement that external actions and
+image pulls are disabled. Re-saving identical content is idempotent; a
+different request cannot overwrite an existing environment name.
+
+### RHIS infrastructure overview
+
+The RHIS Overview is a dedicated operational landing page rather than a generic
+platform dashboard. It refreshes the local, redacted inventory every 15 seconds
+while the RHIS scenario is open and presents control-plane pod readiness,
+admitted services, catalog coverage, saved environment-plan count, and the
+next lifecycle stage. A component matrix identifies each RHIS component as
+**Observed**, **Prepared**, or **Not deployed**. Observed means the dashboard
+has matching local service evidence; prepared means only a typed environment
+plan exists; not deployed means no local or remote runtime evidence is known.
+
+The managed-node area similarly reports locally observed Fleet/Kubernetes
+targets but never calls them remote RHIS deployments without evidence from an
+approved execution adapter. With no targets yet deployed, it shows the explicit
+empty state and points the operator to the Install planning flow. This status
+is monitoring of the local control plane and its redacted inventory, not a
+claim of remote RHIS telemetry, per-node CPU/memory metrics, or successful
+container execution. While RHIS is selected, the shared observability/service
+data is filtered to the RHIS control plane, AAP, Satellite, identity, and
+managed-target evidence; unrelated add-on services are not presented as RHIS
+components.
+
+Those fields are a project-owned planning manifest, not an assertion about an
+arbitrary container's accepted variables. A container-supplied catalog must
+remain unavailable until a reviewed immutable image digest, publisher/signature
+result, SBOM, vulnerability disposition, AAP 2.7 compatibility decision, and
+read-only extraction contract are retained. Remote-server deployment requires
+its own approved target scope, short-lived secret-injection boundary,
+pre-flight, change approval, and rollback plan.
+
 ## 1. System architecture
 
 ```mermaid
@@ -80,6 +139,15 @@ launch script. Its documented build order is provisioner, IdM, Satellite, then
 AAP and higher-level workflows. The dashboard should present that dependency
 order; it must not promise that independent components can safely be installed
 out of order.
+
+The local planner intentionally stops before the adapter sequence. It does not
+clone an upstream repository, pull a mutable tag, inspect or start a container,
+resolve Vault entries, or reach a remote server. Before an execution adapter
+can use a selected release, the catalog owner must retain the exact repository
+revision, immutable image digest, publisher/signature result, SBOM,
+vulnerability disposition, supported AAP compatibility decision, and a
+read-only extraction contract. The currently displayed 2.5 `latest` reference
+is discovery information only, never an executable image identity.
 
 For an approved, owned lab scope, the adapter sequence is:
 
@@ -145,7 +213,7 @@ UI shows no scenario data.
 | Scenario | Permitted personas | Navigation and primary UI | Allowed capabilities | Guardrails |
 | --- | --- | --- | --- | --- |
 | Demo | Sales, SA/SSA, partner presenter | Launcher, run history, Live/Simulated toggle, latency control, reset state | Run allow-listed demos; reset synthetic state | Simulated is default; Live requires an owned lab target and approval; destructive/external tasks are blocked in mock mode. |
-| ESD | Consulting, customer delivery owner, partner delivery | RHIS catalog, template detail, configuration wizard, pre-flight, Git review, run/observe | Prepare RHIS artifacts and request an approved lab deployment | No raw shell input; catalog pins template revision; Git writes use a per-project branch; secrets are references only. |
+| RHIS | Consulting, customer delivery owner, partner delivery | RHIS catalog, template detail, configuration wizard, pre-flight, Git review, run/observe | Prepare RHIS artifacts and request an approved lab deployment | No raw shell input; catalog pins template revision; Git writes use a per-project branch; secrets are references only. |
 | Consulting | Red Hat Consulting and delivery partners | Client workspace switcher, RHIS builder, demo launcher, report export | Isolated project workspaces, live/mock workshops, as-built export | Workspace is a hard tenant/project filter; export redacts secret references and private logs. |
 | Marketing | Student, educator, prospective user | Onboarding, SKU activation, limits, Quick Starts, guided steps | Provision approved sandbox intent and guided examples | SKU policy caps templates, node count, lease duration, and features; no unrestricted raw inventory. |
 | PoC | Internal SA/SSA and approved consulting | Scenario switcher, full catalog, advanced inventory review, snapshots | All supported scenario actions; clone a successful approved configuration | Raw YAML is validated, policy-scanned, versioned, and approval-gated; cloning copies no credentials or job tokens. |
@@ -158,7 +226,7 @@ entitlement, requested template, target classification, and operation. It
 returns `allow`, `deny`, or `approval-required`, plus limits such as maximum
 node count and TTL. For example, a marketing learner can use
 `template.quickstart.aap` with two synthetic nodes and a four-hour lease; a
-consulting delivery owner can prepare an ESD Git branch but needs an approved
+consulting delivery owner can prepare an RHIS Git branch but needs an approved
 change to run a live job. Never make the browser the source of truth for those
 limits.
 
@@ -372,3 +440,18 @@ product-owner acceptance before it can expand scope.
 ## Edit history
 
 - `2026-12-17T17:15:45Z` — Requested by: user — Change: design a multi-scenario RHIS, AAP, and AO automation platform with architecture, dashboard matrix, configuration schema, and mock mode — Synopsis: Added a non-production scenario dashboard reference architecture, RBAC matrix, RHIS adapter sequence, secure schema/form mapping, lifecycle controls, and shared-playbook simulated-mode pattern.
+- `2026-12-18T15:19:10Z` — Requested by: user — Change: replace ESD with RHIS —
+  Synopsis: Replaced the public scenario label with Red Hat Infrastructure Standard in the
+  architecture matrix.
+- `2026-12-18T15:42:49Z` — Requested by: user — Change: implement RHIS catalog selection
+  and per-component configuration — Synopsis: Documented the local-only secondary planning
+  dialog and the remaining reviewed-container and remote-deployment boundaries.
+- `2026-12-18T17:06:52Z` — Requested by: user — Change: implement release-aware RHIS catalog
+  and environment files — Synopsis: Documented the typed release/item planner, local non-secret
+  environment-file boundary, and remaining immutable-artifact and adapter evidence requirements.
+- `2026-12-18T17:38:02Z` — Requested by: user — Change: improve the RHIS dashboard overview
+  and monitoring — Synopsis: Documented the dedicated RHIS health surface, its 15-second local
+  status refresh, and the evidence boundary between observed, prepared, and undeployed systems.
+- `2026-12-18T19:07:52Z` — Requested by: user — Change: automate RHIS catalog approval during
+  create — Synopsis: Documented the up-front, local-only approval record, dashboard restart
+  hydration, expiry behavior, and the unchanged no-external-action boundary.

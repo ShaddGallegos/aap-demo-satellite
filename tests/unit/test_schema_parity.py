@@ -120,6 +120,28 @@ def test_config_paths_are_unique() -> None:
     assert len(paths) == len(set(paths))
 
 
+def test_config_write_is_idempotent(tmp_path) -> None:
+    """Writing an unchanged resolved configuration produces the same file."""
+    config = config_mod.resolve(env={})
+    target = tmp_path / "config.yaml"
+    config.save(target)
+    first = target.read_text(encoding="utf-8")
+    config.save(target)
+    assert target.read_text(encoding="utf-8") == first
+
+
+@pytest.mark.parametrize(
+    ("section_name", "key", "prop"),
+    [pytest.param(s, k, p, id=f"{s}.{k}") for s, k, p in PROPERTIES],
+)
+def test_every_setting_has_one_nonsecret_config_storage_boundary(
+    section_name: str, key: str, prop: dict
+) -> None:
+    """Plain config remains safe to inspect; secrets never enter this schema."""
+    assert prop["x-storage"] == schema.CONFIG_STORAGE
+    assert prop["x-sensitivity"] == schema.NON_SENSITIVE_SENSITIVITY
+
+
 @pytest.mark.parametrize(
     ("section_name", "key", "prop"),
     [pytest.param(s, k, p, id=f"{s}.{k}") for s, k, p in PROPERTIES],

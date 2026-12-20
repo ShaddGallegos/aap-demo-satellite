@@ -40,6 +40,8 @@ desktop = ["aap-demo[gui]", "toga>=0.4.7"]
 dev = [
     "pytest>=8",
     "pytest-cov",
+    # Last build frontend supporting the project's Python 3.9 floor.
+    "build==1.4.4",
     # mypy 2 rejects python_version 3.9, which is still the floor below.
     "mypy>=1.19.1,<2",
     "types-jsonschema",

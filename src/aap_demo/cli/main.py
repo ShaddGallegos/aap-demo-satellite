@@ -47,6 +47,7 @@ EXAMPLES:
     aap-demo create                  # Create OpenShift Local cluster
     aap-demo deploy                  # Deploy AAP 2.7
     aap-demo status                  # Show cluster and AAP status
+    aap-demo scenario list           # Compare non-live scenario profiles
     aap-demo enable product-demos    # Install Ansible product demos
     aap-demo stop                    # Stop cluster
     aap-demo start                   # Start stopped cluster
@@ -262,15 +263,100 @@ def build_parser(
         func=ops.redhat_status
     )
 
+    # This control surface is intentionally absent from ordinary help. It is a
+    # source-checkout-only local provenance command, not a supported deployment
+    # workflow or a way to bypass individual roadmap safety decisions.
+    executor = sub.add_parser(
+        "_roadmap-executor",
+        help=argparse.SUPPRESS,
+        description=(
+            "Record a local roadmap-executor request and Git-note provenance. "
+            "Use --items=NUMBER|all, --continue_on_failure=true|false, and "
+            "--stop_for_approval=true|false."
+        ),
+        parents=[globals_parser],
+        formatter_class=_Formatter,
+    )
+    executor.add_argument("executor_options", nargs="*", metavar="KEY=VALUE")
+    executor.set_defaults(func=ops.roadmap_executor)
+
     # -- scenario design ---------------------------------------------------
     p = add("scenario", "Plan, record, and verify a non-live scenario profile")
+    p.epilog = """\
+SCENARIO QUICK START:
+    aap-demo scenario list
+    aap-demo scenario describe --scenario rhis
+    aap-demo scenario plan --scenario poc
+    aap-demo scenario configure
+
+All scenario commands are non-live: they do not contact a target, create
+infrastructure, or materialize credentials. Use `describe` before selecting a
+profile and `plan` before `record --yes`.
+"""
     scenario_sub = p.add_subparsers(dest="scenario_action", metavar="<ACTION>")
-    scenario_sub.add_parser("list", help="List the six supported design profiles")
+    scenario_names = scenarios_mod.public_scenario_names()
     scenario_sub.add_parser(
-        "configure", help="Interactively collect bounded non-secret scenario intake"
+        "list",
+        help="List supported profiles with their purpose and boundary",
+        description="List the supported non-live scenario profiles.",
+        parents=[globals_parser],
+        formatter_class=_Formatter,
+    ).set_defaults(func=ops.scenario)
+    approval_parser = scenario_sub.add_parser(
+        "approve",
+        help="Record one short-lived local-only roadmap approval",
+        description="Interactively record an exact scoped approval in the encrypted Vault.",
+        parents=[globals_parser],
+        formatter_class=_Formatter,
+    )
+    approval_parser.add_argument(
+        "--roadmap-id",
+        choices=tuple(sorted(scenarios_mod.ROADMAP_APPROVAL_POLICIES)),
+        required=True,
+        help="Roadmap item receiving the approval",
+    )
+    approval_parser.set_defaults(func=ops.scenario)
+    approval_status_parser = scenario_sub.add_parser(
+        "approval-status",
+        help="Verify one scoped local roadmap approval without exposing Vault values",
+        description="Return redacted evidence for a matching current local-only approval.",
+        parents=[globals_parser],
+        formatter_class=_Formatter,
+    )
+    approval_status_parser.add_argument(
+        "--roadmap-id",
+        choices=tuple(sorted(scenarios_mod.ROADMAP_APPROVAL_POLICIES)),
+        required=True,
+        help="Roadmap item requiring the approval",
+    )
+    approval_status_parser.add_argument("--scenario", choices=scenario_names, required=True)
+    approval_status_parser.add_argument("--boundary", choices=("local", "simulated"), required=True)
+    approval_status_parser.set_defaults(func=ops.scenario)
+    describe_parser = scenario_sub.add_parser(
+        "describe",
+        help="Show one profile's differentiator and safe next commands",
+        description="Explain one supported non-live scenario profile without changing state.",
+        parents=[globals_parser],
+        formatter_class=_Formatter,
+    )
+    describe_parser.add_argument(
+        "--scenario",
+        choices=scenario_names,
+        required=True,
+        help="Profile to describe",
+    )
+    describe_parser.set_defaults(func=ops.scenario)
+    scenario_sub.add_parser(
+        "configure",
+        help="Interactively collect bounded non-secret scenario intake",
+        parents=[globals_parser],
+        formatter_class=_Formatter,
     ).set_defaults(func=ops.scenario)
     scenario_sub.add_parser(
-        "bindings", help="Show the redacted AAP/AO/Satellite credential binding plan"
+        "bindings",
+        help="Show the redacted AAP/AO/Satellite credential binding plan",
+        parents=[globals_parser],
+        formatter_class=_Formatter,
     ).set_defaults(func=ops.scenario)
     for action, help_text in (
         ("plan", "Render a non-live scenario plan"),
@@ -281,7 +367,7 @@ def build_parser(
         scenario_parser = scenario_sub.add_parser(action, help=help_text, parents=[globals_parser])
         scenario_parser.add_argument(
             "--scenario",
-            choices=tuple(sorted(scenarios_mod.SCENARIOS)),
+            choices=scenario_names,
             required=action in {"plan", "record"},
         )
         scenario_parser.add_argument(
@@ -506,6 +592,40 @@ def _parse(
     return args, supplied, parser
 
 
+def _rewrite_hidden_executor(argv: Sequence[str]) -> List[str]:
+    """Map documented hidden executor forms to an unlisted internal subcommand."""
+    selectors = {"--aap-roadmap-executor", "aap-roadmap-executor"}
+    aliases = {
+        "--item": "item",
+        "--items": "item",
+        "--continue_on_failure": "continue_on_failure",
+        "--stop_for_approval": "stop_for_approval",
+        "--changelog_item": "changelog_item",
+    }
+    tokens = list(argv)
+    positions = [index for index, token in enumerate(tokens) if token in selectors]
+    if not positions:
+        return tokens
+    if len(positions) != 1 or positions[0] != 0:
+        raise UsageError(
+            "aap-roadmap-executor must be the first and only command selector",
+            hint="Use: aap-demo aap-roadmap-executor --items=1",
+        )
+    rewritten: List[str] = ["_roadmap-executor"]
+    for token in tokens[1:]:
+        matched = next((option for option in aliases if token.startswith(option + "=")), None)
+        if matched:
+            rewritten.append(f"{aliases[matched]}={token.partition('=')[2]}")
+        elif token in aliases:
+            raise UsageError(
+                f"{token} requires =VALUE",
+                hint="Use: aap-demo aap-roadmap-executor --items=all",
+            )
+        else:
+            rewritten.append(token)
+    return rewritten
+
+
 #: Commands that get bash's ``setup_kubeconfig`` + ``verify_cluster_type``
 #: preflight (the ``*`` branch of the dispatch case).
 #: Only *ported* commands are listed: an unported command raises
@@ -606,7 +726,7 @@ def run(
     env: Optional[Mapping[str, str]] = None,
     runner: Optional[Any] = None,
 ) -> int:
-    raw_argv: List[str] = list(sys.argv[1:] if argv is None else argv)
+    raw_argv = _rewrite_hidden_executor(list(sys.argv[1:] if argv is None else argv))
     environ: Dict[str, str] = dict(os.environ if env is None else env)
 
     paths = resolve_paths(environ)

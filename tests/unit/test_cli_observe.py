@@ -12,6 +12,7 @@ from aap_demo.cli import observe
 from aap_demo.core.context import AppContext
 from aap_demo.core.errors import UsageError
 from aap_demo.core.version import VersionInfo
+from aap_demo.diagnostics import checks as diagnose_checks
 from aap_demo.exec.runner import FakeRunner
 
 
@@ -149,6 +150,7 @@ def test_diagnose_returns_0_when_fully_healthy(
     )
     fake_runner.ok("kubectl cluster-info", stdout="ok")
     fake_runner.fail(["kubectl", "get", "sc", "topolvm-provisioner"])
+    fake_runner.fail(diagnose_checks.DEFAULT_STORAGE_CLASS_COMMAND)
     fake_runner.fail(["kubectl", "get", "sc", "nfs-local-rwx"])
     fake_runner.fail(["kubectl", "get", "namespace", app_ctx.namespace])
     fake_runner.ok(["kubectl", "get", "clusterrolebinding", "-o", "wide"], stdout="")
@@ -183,6 +185,7 @@ def test_diagnose_returns_0_when_issues_exist_but_the_cluster_is_reachable(
     )
     fake_runner.ok("kubectl cluster-info", stdout="ok")
     fake_runner.fail(["kubectl", "get", "sc", "topolvm-provisioner"])
+    fake_runner.fail(diagnose_checks.DEFAULT_STORAGE_CLASS_COMMAND)
     fake_runner.fail(["kubectl", "get", "sc", "nfs-local-rwx"])
     fake_runner.fail(["kubectl", "get", "namespace", app_ctx.namespace])
     fake_runner.ok(["kubectl", "get", "clusterrolebinding", "-o", "wide"], stdout="")

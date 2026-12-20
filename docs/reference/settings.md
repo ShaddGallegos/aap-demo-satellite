@@ -111,6 +111,51 @@ encrypted Vault for later retries, including a standalone `enable` retry. See
 [Safety gates](../safety-gates.md); a broad value such as `true` or `all` is
 rejected.
 
+## Saved setting reference
+
+The schema is the single source of truth for these retained settings. Every
+entry below is explicitly classified as non-secret and is stored in
+`~/.config/aap-demo/config.yaml`; an environment override is only for one run.
+Credentials, tokens, private keys, and passwords are never settings—enter them
+through their owning command so they are written to the encrypted
+`~/.ansible/conf/env.yml` Vault instead.
+
+| Setting key | Default | Definition |
+| --- | --- | --- |
+| `core.namespace` | `aap-operator` | Kubernetes namespace for AAP. |
+| `core.infra` | `crc` | Supported infrastructure backend. |
+| `core.output` | `rich` | Terminal output format. |
+| `core.quiet` | `false` | Suppress normal terminal output. |
+| `crc.preset` | `microshift` | OpenShift Local deployment preset. |
+| `crc.cpus` | `8` | vCPUs allocated to the local VM. |
+| `crc.memory_mb` | `24576` | Local VM memory in MiB. |
+| `crc.disk_gb` | `120` | Local VM disk in GiB. |
+| `crc.pv_size_gb` | `100` | Persistent-volume pool size in GiB. |
+| `crc.version` | auto | Requested local-cluster version floor. |
+| `deploy.channel` | `stable-2.7` | AAP Operator subscription channel. |
+| `deploy.base_domain` | `apps.127.0.0.1.nip.io` | Wildcard route domain. |
+| `deploy.cr` | `minimal` | Bundled AAP custom-resource template. |
+| `deploy.public_url` | derived | Advertised external gateway URL. |
+| `deploy.pull_secret_path` | discovered | Location of a pull-secret file; not its contents. |
+| `deploy.manifest_path` | discovered | Location of a subscription manifest; not its contents. |
+| `deploy.auto_license` | `false` | Apply a discovered subscription manifest without a prompt. |
+| `trust.install_ca` | `true` | Import the local ingress CA into host trust. |
+| `addons.enabled` | empty | Add-ons replayed at local-cluster creation. |
+| `addons.options` | empty | Non-secret options owned by an enabled add-on. |
+| `playbooks.repo_url` | project default | Day-2 playbook catalog Git URL. |
+| `playbooks.ref` | `main` | Catalog Git branch or tag. |
+| `playbooks.repo_path` | empty | Optional local authoring checkout. |
+| `playbooks.ee_image` | project default | Execution Environment image name. |
+| `playbooks.ee_tag` | `2.0` | Execution Environment image tag. |
+| `playbooks.container_engine` | `auto` | Container runtime for playbook execution. |
+| `playbooks.overlay_paths` | empty | Additional local playbook-manifest directories. |
+| `playbooks.vars` | empty | Non-secret declared playbook answers, by playbook name. |
+| `gui.host` | `127.0.0.1` | Fixed unauthenticated dashboard bind address. |
+| `gui.port` | `8720` | Local dashboard listener port. |
+| `gui.open_browser` | `true` | Open the local browser when the GUI starts. |
+| `gui.allow_reveal` | `false` | Enable the guarded local credential-reveal endpoint. |
+| `secrets.backend` | `auto` | Credential-storage backend selection, never credentials. |
+
 ## One-time Bash installer choices
 
 For the Bash compatibility installer, the first interactive full-profile run
@@ -231,3 +276,6 @@ only that host's obsolete entry from the applicable file before reconnecting.
 - `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
 - `2026-12-10T14:10:28Z` — Requested by: user — Change: make install prompts one-time and reuse their stored values — Synopsis: Clarified that approved exact feature scopes are retained in the encrypted Vault and restored for idempotent retries.
 - `2026-12-10T14:22:48Z` — Requested by: user — Change: collect prompts at the beginning of installation and retain their values — Synopsis: Documented the encrypted one-time installer choice keys and their temporary overrides.
+- `2026-12-18T04:39:54Z` — Requested by: user — Change: normalize project variables,
+  automation, and idempotency — Synopsis: Added the complete machine-checked non-secret setting
+  catalog and the encrypted-Vault boundary for credentials.

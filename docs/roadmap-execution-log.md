@@ -377,6 +377,424 @@ Entries are appended in the order sessions occur.
 - Next decision: Complete the deferred operation-recovery and supply-provenance
   outcomes before resuming these rows.
 
+### 2026-12-18T03:23:16Z — RM-BOOTC-01
+
+- Status: `blocked`
+- Scope: Assess the reviewable bootc implementation-contract outcome.
+- Validation: Reviewed the active roadmap row, existing intake survey, and its
+  required owner-controlled source, builder, registry, signing, retention, and
+  rollback evidence; no implementation or live action ran.
+- Failure or blocker: No approved RHEL source, dedicated builder, destination
+  registry, signing authority, retention policy, or rollback window is recorded.
+- Next decision: Record the owner-approved implementation contract and recovery
+  boundary before this row can resume.
+
+### 2026-12-18T03:23:16Z — RM-BOOTC-02
+
+- Status: `blocked`
+- Scope: Assess the read-only AAP bootc preflight stage after the AO intake.
+- Validation: Reviewed the active row, its surveyed evidence boundary, and the
+  RM-BOOTC-01 dependency; no connectivity check or infrastructure action ran.
+- Failure or blocker: RM-BOOTC-01 evidence and the scoped AAP-to-builder and
+  Satellite connectivity design are not approved.
+- Next decision: Complete RM-BOOTC-01 and provide the approved connectivity
+  design before adding a preflight adapter.
+
+### 2026-12-18T03:23:16Z — RM-BOOTC-03
+
+- Status: `blocked`
+- Scope: Assess the isolated reproducible image-build and attestation outcome.
+- Validation: Reviewed the active row and existing build-design survey; no
+  builder, registry, credential, image, or external service was accessed.
+- Failure or blocker: The approved disposable builder, registry write authority,
+  and RM-BOOTC-01 implementation evidence are absent.
+- Next decision: Provide those approvals and evidence before a build or
+  attestation adapter can be implemented.
+
+### 2026-12-18T03:23:16Z — RM-BOOTC-04
+
+- Status: `blocked`
+- Scope: Assess the Satellite publication and lifecycle-promotion adapter.
+- Validation: Reviewed the active row and predecessor requirement; no Satellite
+  endpoint, repository, content view, or image was inspected or changed.
+- Failure or blocker: RM-BOOTC-03 and approval for a dedicated Satellite
+  product, repository, and content-view path are missing.
+- Next decision: Complete RM-BOOTC-03 and record the Satellite owner approval
+  before publication work resumes.
+
+### 2026-12-18T03:23:16Z — RM-BOOTC-05
+
+- Status: `blocked`
+- Scope: Assess the disposable canary provision, registration, and validation
+  outcome.
+- Validation: Reviewed the active row and predecessor requirement; no canary,
+  Satellite resource, inventory, or live health check was created or accessed.
+- Failure or blocker: RM-BOOTC-04, an approved Satellite compute template/image,
+  and disposable-canary authority are missing.
+- Next decision: Complete RM-BOOTC-04 and supply the scoped canary authority
+  and delete/recovery boundary before validation work begins.
+
+### 2026-12-18T03:25:26Z — RM-BOOTC-06
+
+- Status: `blocked`
+- Scope: Assess the controlled bootc switch, post-change evidence, and rollback
+  adapter.
+- Validation: Reviewed the active row and the RM-BOOTC-05 dependency; no canary
+  switch, reboot, image inspection, Satellite action, or host check ran.
+- Failure or blocker: RM-BOOTC-05 is unresolved, and approved update/rollback
+  semantics for the exact image and platform are not recorded.
+- Next decision: Complete RM-BOOTC-05 and provide the supported update and
+  rollback contract before an adapter can be implemented.
+
+### 2026-12-18T03:25:26Z — RM-BOOTC-07
+
+- Status: `blocked`
+- Scope: Assess AO lifecycle completion and re-synchronization.
+- Validation: Reviewed the active row, its RM-BOOTC-02 through RM-BOOTC-06
+  prerequisites, and the existing non-deploying AO surveys; no AO workflow was
+  changed, invoked, or synchronized.
+- Failure or blocker: The required predecessor templates and reviewed source
+  revision are absent because the dependent lifecycle stages remain blocked.
+- Next decision: Complete RM-BOOTC-02 through RM-BOOTC-06 and provide the
+  reviewed source revision before AO orchestration can resume.
+
+### 2026-12-18T03:25:26Z — RM-BOOTC-08
+
+- Status: `blocked`
+- Scope: Assess disposable RHEL integration validation.
+- Validation: Reviewed the active row and RM-BOOTC-07 dependency; no live lab,
+  host, workload, certificate, Satellite, or Grafana resource was accessed.
+- Failure or blocker: RM-BOOTC-07 and explicit disposable live-lab authority
+  are missing.
+- Next decision: Complete RM-BOOTC-07 and provide the named lab scope and
+  authority before integration validation begins.
+
+### 2026-12-18T03:25:26Z — RM-04A
+
+- Status: `blocked`
+- Scope: Assess reliable authenticated Lightspeed conversations.
+- Validation: Reviewed the active row and existing local-only Lightspeed assets;
+  no hosted target, credential, endpoint, or diagnostic stream was accessed.
+- Failure or blocker: An approved disposable AAP/Lightspeed target and scoped
+  private-diagnostics boundary are not recorded.
+- Next decision: Provide the approved target and diagnostic scope before running
+  authenticated conversation validation.
+
+### 2026-12-18T03:25:26Z — RM-04B
+
+- Status: `blocked`
+- Scope: Assess Portal chat and a read-only MCP path.
+- Validation: Reviewed the active row and existing Portal/MCP guidance; no
+  Portal or MCP deployment, browser authentication, or tool call ran.
+- Failure or blocker: Approved Portal/AAP versions and a scoped read-only MCP
+  tool are not recorded.
+- Next decision: Provide the version and tool approval boundary before browser
+  and backend validation begins.
+
+### 2026-12-18T03:26:59Z — RM-04C / RM-04D
+
+- Status: `blocked`
+- Scope: Assess Satellite content, Fleet registration, Insights, and inventory
+  synchronization.
+- Validation: Reviewed the active row and existing integration guidance; no
+  Satellite, Fleet, Insights, entitlement, or inventory system was accessed.
+- Failure or blocker: Satellite owner approval for inspection and changes, a
+  valid entitlement, and retained-backup scope are not recorded.
+- Next decision: Provide the owner-approved target, entitlement, and backup
+  boundaries before collecting native health or synchronization evidence.
+
+### 2026-12-18T03:26:59Z — RM-04E
+
+- Status: `blocked`
+- Scope: Assess Lightwell end-to-end change delivery.
+- Validation: Reviewed the active row and existing local guidance; no private
+  repository, webhook, test system, or promotion path was contacted.
+- Failure or blocker: Explicit authority for the private PR, webhook, test, and
+  human-promotion path is not recorded.
+- Next decision: Provide the approved delivery scope and rollback boundary
+  before an end-to-end flow can be exercised.
+
+### 2026-12-18T03:26:59Z — RM-04F
+
+- Status: `blocked`
+- Scope: Assess managed uninstall and complete rebuild.
+- Validation: Reviewed the active row; no backup, lab, workload, or resource
+  was inspected, stopped, deleted, or rebuilt.
+- Failure or blocker: A reconstructible lab, recovery proof, approved backups,
+  and explicit teardown authority are not recorded.
+- Next decision: Provide the scoped recovery and teardown evidence before an
+  uninstall or rebuild plan can begin.
+
+### 2026-12-18T03:26:59Z — RM-05A
+
+- Status: `blocked`
+- Scope: Assess dashboard visual redesign.
+- Validation: Reviewed the active row and existing dashboard assets; no design
+  or UI implementation work began.
+- Failure or blocker: Scoped product-design and accessibility approval is not
+  recorded.
+- Next decision: Provide the approved design and accessibility scope before a
+  user-facing redesign is implemented.
+
+### 2026-12-18T03:26:59Z — RM-05B
+
+- Status: `blocked`
+- Scope: Assess front-page inventory, usage, and reports.
+- Validation: Reviewed the active row and report boundary; no facts, reports,
+  external integrations, or dashboard data collection ran.
+- Failure or blocker: Fact scope, retention, access boundary, and ansible-cmdb
+  decision approval are not recorded.
+- Next decision: Provide those data-governance approvals before report work
+  begins.
+
+### 2026-12-18T03:30:01Z — RM-FLEET-01
+
+- Status: `blocked`
+- Scope: Assess Fleet Reporting as a first-class tested add-on.
+- Validation: `bash test/test-fleet-reporting.sh`, `python3
+  test/test-fleet-reporting.py`, `bash addons/fleet-reporting/deploy.sh`, and
+  `bash addons/fleet-reporting/deploy.sh --delete` passed locally. Each path
+  validates or removes only the checked-in asset-pack state and contacted no
+  reporting node, data source, AAP object, or managed host.
+- Failure or blocker: Lifecycle agreement, dashboard readiness contract, and
+  enable/disable/zero evidence are not recorded; local asset validation alone
+  is not proof of a first-class add-on lifecycle.
+- Next decision: Approve the lifecycle and dashboard contract, then collect the
+  stated API, scenario, Ansible, schema, and CI evidence.
+
+### 2026-12-18T03:30:01Z — RM-FLEET-02
+
+- Status: `blocked`
+- Scope: Assess the approved live telemetry profile.
+- Validation: Reviewed the active row and local reference profile; no
+  Prometheus, Loki, Grafana, credential, or telemetry endpoint was accessed.
+- Failure or blocker: Required endpoint, authentication, retention, label,
+  data-source, and audit-minimization decisions are not approved.
+- Next decision: Provide the owner-approved telemetry profile and disposable
+  lab scope before live telemetry validation begins.
+
+### 2026-12-18T03:30:01Z — RM-FLEET-03
+
+- Status: `blocked`
+- Scope: Assess durable bounded triage evidence.
+- Validation: Reviewed the active row and local triage architecture; no
+  persistent store or off-host EDA integration was created or accessed.
+- Failure or blocker: Local-persistence, retention, and off-host integration
+  approval is not recorded.
+- Next decision: Provide the approved evidence-retention and transport boundary
+  before implementing or validating durable triage storage.
+
+### 2026-12-18T03:30:01Z — RM-FLEET-04
+
+- Status: `blocked`
+- Scope: Assess separately reviewed remediation adapters.
+- Validation: Reviewed the active row; no canary, adapter, approval record, or
+  remediation action was created or run.
+- Failure or blocker: A disposable canary platform and signed approval-record
+  format are not approved.
+- Next decision: Provide those approvals before developing one remediation
+  adapter with its preflight and rollback evidence.
+
+### 2026-12-18T03:30:01Z — RM-06
+
+- Status: `blocked`
+- Scope: Assess the host and runtime parity matrix.
+- Validation: Reviewed the active row; no Linux, macOS, Windows, or WSL target
+  was accessed for qualification.
+- Failure or blocker: Approved qualification environments are not recorded.
+- Next decision: Provide the scoped qualification targets before generating and
+  validating the advertised capability matrix.
+
+### 2026-12-18T03:32:43Z — RM-07
+
+- Status: `blocked`
+- Scope: Assess release and supply-chain artifacts.
+- Validation: Reviewed the release row and local Fleet Reporting SBOM handoff;
+  no artifact was built, signed, stored, published, or released.
+- Failure or blocker: Release scope, signing identity, artifact storage, and
+  publication authority are not recorded.
+- Next decision: Provide those approvals and collect the required signed,
+  checksummed, versioned release evidence in an approved release process.
+
+### 2026-12-18T03:32:43Z — RM-08B–H
+
+- Status: `blocked`
+- Scope: Assess private provider connectivity and lifecycle controls.
+- Validation: Reviewed the active row and local provider-planning boundaries;
+  no provider account, private network, backup, charge, or teardown action ran.
+- Failure or blocker: Customer/provider authority, connectivity, charge,
+  backup-ownership, and teardown policy are not recorded.
+- Next decision: Provide the per-provider approved scope before collecting live
+  lifecycle evidence.
+
+### 2026-12-18T03:32:43Z — RM-09
+
+- Status: `blocked`
+- Scope: Assess the external-tool failure-injection matrix.
+- Validation: Reviewed the active row; no timeout, permission, malformed-input,
+  retry, external-tool, or provider test was run.
+- Failure or blocker: The owner-selected supported response policies are not
+  recorded.
+- Next decision: Approve the response contract and a disposable target before
+  implementing focused failure-boundary tests.
+
+### 2026-12-18T03:32:43Z — RM-10
+
+- Status: `blocked`
+- Scope: Assess credential rotation and recovery execution.
+- Validation: Reviewed the active row; no Vault, credential, target, consumer,
+  or recovery operation was inspected or changed.
+- Failure or blocker: Credential owner, target environment, consumer-update
+  plan, and rollback authority are not recorded.
+- Next decision: Provide the scoped rotation and recovery plan before a
+  redacted readback and rollback validation can begin.
+
+### 2026-12-18T03:32:43Z — RM-11
+
+- Status: `blocked`
+- Scope: Assess firewall, SELinux, and access safeguards.
+- Validation: Reviewed local read-only preflight safeguards; no host, firewall,
+  SELinux policy, access flow, or cleanup action ran.
+- Failure or blocker: An enabled environment and owner-approved flow matrix are
+  not recorded.
+- Next decision: Provide the scoped target and flow matrix before enforcing-mode
+  positive, negative, persistence, rollback, and cleanup testing.
+
+### 2026-12-18T04:24:04Z — RM-DOC-01
+
+- Status: `blocked`
+- Scope: Assess remaining documentation and implementation drift.
+- Validation: Reviewed the active row and the architecture and operation
+  reference headings; no claimed phase status or supported-version scope was
+  changed without maintainer review.
+- Failure or blocker: Maintainer review of the claims and supported-version
+  scope is not recorded.
+- Next decision: Provide that review, then reconcile each approved finding with
+  its governing test and documentation page.
+
+### 2026-12-18T04:24:04Z — RM-RELEASE-01
+
+- Status: `blocked`
+- Scope: Assess release and supply-chain readiness for reporting and bootc
+  components.
+- Validation: Reviewed the active row and local supply-chain references; no
+  artifact was built, signed, stored, published, or released.
+- Failure or blocker: Release owner, signing identity, dependency policy, and
+  supported-version scope are not recorded.
+- Next decision: Provide those release decisions before preparing the required
+  provenance, dependency, upgrade, rollback, and publication evidence.
+
+### 2026-12-18T14:42:45Z — RM-AUTO-01
+
+- Status: `completed`
+- Scope: Built the version-1 local-only approval contract, CLI survey, encrypted-Vault
+  persistence, and ESD dashboard catalog gate; no external action is in scope.
+- Validation: Focused Python scenario/parser tests, dashboard Python and route tests,
+  Vault migration test, static checks, Markdown lint, secret audit, and diff validation passed.
+- Failure or blocker: none
+- Next decision: Retain RM-AUTO-01 until an executor adapter consumes only the matching
+  scoped approval and records redacted evidence.
+
+### 2026-12-18T15:08:36Z — RM-SCENARIO-06
+
+- Status: `completed`
+- Scope: Added the local-only shared lifecycle/readiness contract and dashboard
+  cards for every recorded profile, including the ESD overview; no retained user
+  data or external action is in scope.
+- Validation: Focused scenario, dashboard-server, and browser-route tests;
+  lint, Markdown, secret-scan, security-audit, and diff checks passed.
+- Failure or blocker: none
+- Next decision: Retain RM-SCENARIO-06 for redacted evidence export and a
+  separately approved action-adapter contract; profile-specific adapters remain gated.
+
+### 2026-12-18T15:36:34Z — RM-ESD-03
+
+- Status: `completed`
+- Scope: Add a browser-session-only RHIS catalog configuration dialog with typed,
+  non-secret defaults and local plan selection; no adapter, image pull, container
+  execution, target connection, or installation is in scope.
+- Validation: Focused dashboard server and browser-route tests passed. Static
+  checks, the secret audit, Markdown lint, and diff validation are recorded
+  with this bounded increment.
+- Failure or blocker: none
+- Next decision: Keep the RHIS catalog, topology, adapter, and live-execution
+  portions open until immutable artifact and owner-approved adapter evidence exist.
+
+### 2026-12-20T17:55:57Z — RM-AUTO-01
+
+- Status: `blocked`
+- Scope: Assess the local approval and executor-consumption handoff.
+- Validation: Read the active roadmap row, approval contract, current redacted
+  approval status, executor procedure, and worktree; no target, Vault value,
+  or external operation was accessed.
+- Failure or blocker: The exact RHIS/local approval expired; the current record
+  is not approved. A generic executor request cannot renew a scoped decision.
+- Next decision: Record a new interactive, exact scenario and boundary approval,
+  then implement or review the executor consumption adapter.
+
+### 2026-12-20T17:55:57Z — RM-CONFIG-01
+
+- Status: `blocked`
+- Scope: Assess repository-wide variable ownership and normalization.
+- Validation: Read the active roadmap row, configuration boundary, executor
+  procedure, and current worktree; no configuration or Vault data was changed.
+- Failure or blocker: The specific migration and deprecation policy for legacy
+  Bash compatibility and add-on environment overrides is not documented.
+- Next decision: Provide the approved migration policy before normalizing or
+  removing any supported variable surface.
+
+### 2026-12-20T17:55:57Z — RM-INSTALL-01
+
+- Status: `in-progress`
+- Scope: Add a local, non-mutating shared readiness and reviewed install-plan
+  contract for scenario and add-on selection.
+- Validation: Focused command/model tests, documentation checks, and diff
+  validation are planned; no dependency installation, service start, target
+  connection, or deploy action is in scope.
+- Failure or blocker: none
+- Next decision: Review the contract, required/optional status vocabulary, and
+  repeat-safe planning evidence before claiming completion.
+
+### 2026-12-20T17:58:33Z — RM-INSTALL-01
+
+- Status: `blocked`
+- Scope: Assess a shared non-mutating install-readiness and reviewed-plan contract.
+- Validation: Reviewed the current `readiness`, dependency-check, scenario-plan,
+  dashboard-blueprint, and capacity surfaces, the roadmap row, and its test and
+  documentation evidence; no installation, service action, target connection, or
+  deployment ran.
+- Failure or blocker: The existing local read-only surfaces do not share an approved
+  required/optional vocabulary, supported-host matrix, capacity model, or cross-path
+  plan contract. Implementing one selectively would leave create, scenario, RHIS, or
+  add-on users with contradictory evidence.
+- Next decision: Approve the cross-path status vocabulary, host-support matrix,
+  capacity source, and plan fields, then implement one contract with tests.
+
+### 2026-12-20T17:58:33Z — RM-INSTALL-02
+
+- Status: `blocked`
+- Scope: Assess the shared phase-aware progress, safe-resume, and rerun-reconciliation
+  outcome.
+- Validation: Reviewed the roadmap dependency and deferred operation-state contract;
+  no installation, service action, target connection, or deployment ran.
+- Failure or blocker: RM-01C / RM-03 remains deferred and has not defined the required
+  per-operation checkpoints, interruption and recovery states, journal retention, or
+  retry authority.
+- Next decision: Complete the approved operation and state contract, then implement
+  phase reporting and bounded resumption against it.
+
+### 2026-12-20T17:58:33Z — RM-INSTALL-03
+
+- Status: `blocked`
+- Scope: Assess the dependency and optional-feature lifecycle surface.
+- Validation: Reviewed the roadmap dependency and deferred dependency-catalog contract;
+  no dependency installation, service action, target connection, or deployment ran.
+- Failure or blocker: RM-DEP-01 remains deferred pending the maintainer's package and
+  version policy; add-on owners have not approved feature-specific readiness and
+  disable semantics.
+- Next decision: Approve the dependency catalog and feature semantics, then expose
+  consistent lifecycle state with positive and unavailable-dependency tests.
+
 ## Edit history
 
 - `2026-12-17T17:41:11Z` — Requested by: user — Change: create a skill and agent to cycle roadmap
@@ -414,3 +832,25 @@ Entries are appended in the order sessions occur.
 - `2026-12-18T02:46:35Z` — Requested by: user — Change: aap-roadmap-executor —
   Synopsis: Recorded the RHIS provisioner/catalog and dependent scenario/ESD
   blocks and safe requeue.
+- `2026-12-18T03:23:16Z` — Requested by: user — Change: aap-roadmap-executor — Synopsis: Recorded
+  individual Bootc lifecycle blockers and required approval evidence for the first five-row batch.
+- `2026-12-18T03:25:26Z` — Requested by: user — Change: aap-roadmap-executor — Synopsis: Recorded
+  individual Bootc and guarded-integration blockers for the next five-row batch.
+- `2026-12-18T03:26:59Z` — Requested by: user — Change: aap-roadmap-executor — Synopsis: Recorded
+  individual Satellite, delivery, teardown, design, and report-governance blockers for the next batch.
+- `2026-12-18T03:30:01Z` — Requested by: user — Change: aap-roadmap-executor — Synopsis: Recorded
+  individual Fleet Reporting lifecycle, telemetry, triage, remediation, and parity blockers.
+- `2026-12-18T03:32:43Z` — Requested by: user — Change: aap-roadmap-executor — Synopsis: Recorded
+  individual release, provider, failure-injection, credential-recovery, and host-access blockers.
+- `2026-12-18T04:24:04Z` — Requested by: user — Change: aap-roadmap-executor — Synopsis: Recorded
+  individual documentation-review and release-readiness blockers after final active-row assessment.
+- `2026-12-18T14:42:45Z` — Requested by: user — Change: Proceed with RM-AUTO-01 —
+  Synopsis: Recorded the bounded local-only approval-contract implementation session and validation plan.
+- `2026-12-18T15:08:36Z` — Requested by: user — Change: please proceed —
+  Synopsis: Recorded the bounded shared scenario lifecycle/readiness implementation session.
+- `2026-12-18T15:42:49Z` — Requested by: user — Change: implement RHIS catalog selection
+  and per-component configuration — Synopsis: Recorded the completed session-only planner
+  increment while retaining the reviewed-container and remote-execution requirements.
+- `2026-12-20T17:58:33Z` — Requested by: user — Change: run aap-roadmap-executor —
+  Synopsis: Recorded five sequential-row assessments and their redacted approval, policy,
+  planning, recovery, and dependency blockers before requeuing them.

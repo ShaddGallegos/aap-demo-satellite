@@ -69,9 +69,7 @@ def run(ctx: AppContext) -> int:
     _source, after = _installed_source(ctx, pipx)
     ctx.console.checkpoint("pipx finished")
     ctx.console.finish_checklist()
-    ctx.console.success(
-        _summary(before or info.version, after, output, direct=direct)
-    )
+    ctx.console.success(_summary(before or info.version, after, output, direct=direct))
     ctx.console.next_steps([("aap-demo version", "Show the installed release")])
     return 0
 

@@ -11,7 +11,7 @@ from typing import List
 
 import pytest
 
-from aap_demo.cli.main import build_parser, run
+from aap_demo.cli.main import _rewrite_hidden_executor, build_parser, run
 from aap_demo.core.console import RecordingConsole
 
 #: Command names from bash ``show_help`` that this CLI owns.
@@ -98,6 +98,7 @@ def test_help_keeps_the_bash_examples(help_text: str) -> None:
         "aap-demo create",
         "aap-demo deploy",
         "aap-demo status",
+        "aap-demo scenario list",
         "aap-demo stop",
         "aap-demo start",
         "aap-demo ssh",
@@ -155,9 +156,80 @@ def test_unknown_command_is_a_usage_error() -> None:
     assert excinfo.value.code == 2
 
 
+def test_hidden_roadmap_executor_flag_is_accepted_but_absent_from_normal_help() -> None:
+    args = build_parser().parse_args(_rewrite_hidden_executor(["--aap-roadmap-executor", "item=1"]))
+    assert args.command == "_roadmap-executor"
+    assert args.executor_options == ["item=1"]
+    assert "aap-roadmap-executor" not in build_parser().format_help()
+
+
+def test_hidden_roadmap_executor_accepts_the_admin_subcommand_and_long_options() -> None:
+    args = build_parser().parse_args(
+        _rewrite_hidden_executor(
+            [
+                "aap-roadmap-executor",
+                "--items=all",
+                "--continue_on_failure=true",
+                "--stop_for_approval=false",
+            ]
+        )
+    )
+    assert args.command == "_roadmap-executor"
+    assert args.executor_options == [
+        "item=all",
+        "continue_on_failure=true",
+        "stop_for_approval=false",
+    ]
+
+
 def test_status_accepts_the_explicit_interactive_secret_opt_in() -> None:
     args = build_parser().parse_args(["status", "--show-secrets"])
     assert args.show_secrets is True
+
+
+def test_scenario_help_and_describe_expose_profile_selection_guidance() -> None:
+    parser = build_parser()
+    scenario_action = next(action for action in parser._actions if action.dest == "command")
+    scenario_parser = scenario_action.choices["scenario"]
+    help_text = scenario_parser.format_help()
+    assert "scenario describe --scenario rhis" in help_text
+    assert "All scenario commands are non-live" in help_text
+
+    args = parser.parse_args(["scenario", "describe", "--scenario", "rhis", "--output", "json"])
+    assert args.scenario_action == "describe"
+    assert args.scenario == "rhis"
+    assert args.output == "json"
+
+
+def test_scenario_approve_requires_one_allowlisted_roadmap_id() -> None:
+    parser = build_parser()
+    args = parser.parse_args(["scenario", "approve", "--roadmap-id", "RM-AUTO-01"])
+    assert args.scenario_action == "approve"
+    assert args.roadmap_id == "RM-AUTO-01"
+    with pytest.raises(SystemExit):
+        parser.parse_args(["scenario", "approve", "--roadmap-id", "RM-UNKNOWN"])
+
+
+def test_scenario_approval_status_requires_an_exact_scope() -> None:
+    parser = build_parser()
+    args = parser.parse_args(
+        [
+            "scenario",
+            "approval-status",
+            "--roadmap-id",
+            "RM-AUTO-01",
+            "--scenario",
+            "rhis",
+            "--boundary",
+            "local",
+        ]
+    )
+    assert args.scenario_action == "approval-status"
+    assert args.scenario == "rhis"
+    with pytest.raises(SystemExit):
+        parser.parse_args(
+            ["scenario", "approval-status", "--roadmap-id", "RM-AUTO-01", "--scenario", "rhis"]
+        )
 
 
 # -- dispatch ---------------------------------------------------------------

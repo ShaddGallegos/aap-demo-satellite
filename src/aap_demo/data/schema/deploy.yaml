@@ -12,6 +12,8 @@ properties:
     description: OLM subscription channel for the AAP operator.
     x-cli: {flag: "--channel"}
     x-config: deploy.channel
+    x-storage: config-file
+    x-sensitivity: nonsensitive
     x-gui: {group: deploy, widget: text}
     x-order: 10
 
@@ -23,6 +25,8 @@ properties:
     x-cli: {flag: "--base-domain"}
     x-env: BASE_DOMAIN
     x-config: deploy.base_domain
+    x-storage: config-file
+    x-sensitivity: nonsensitive
     x-gui: {group: deploy, widget: text}
     x-order: 20
 
@@ -44,6 +48,8 @@ properties:
     x-cli: {flag: "--cr"}
     x-env: CR
     x-config: deploy.cr
+    x-storage: config-file
+    x-sensitivity: nonsensitive
     x-gui: {group: deploy, widget: select}
     x-order: 30
 
@@ -55,6 +61,8 @@ properties:
     x-cli: {flag: "--public-url"}
     x-env: PUBLIC_URL
     x-config: deploy.public_url
+    x-storage: config-file
+    x-sensitivity: nonsensitive
     x-gui: {group: deploy, widget: text}
     x-order: 40
 
@@ -69,6 +77,8 @@ properties:
     x-cli: {flag: "--pull-secret"}
     x-env: AAP_DEMO_PULL_SECRET
     x-config: deploy.pull_secret_path
+    x-storage: config-file
+    x-sensitivity: nonsensitive
     x-gui: {group: deploy, widget: text}
     x-order: 50
 
@@ -83,6 +93,8 @@ properties:
     x-cli: {flag: "--manifest"}
     x-env: AAP_DEMO_MANIFEST
     x-config: deploy.manifest_path
+    x-storage: config-file
+    x-sensitivity: nonsensitive
     x-gui: {group: deploy, widget: text}
     x-order: 60
 
@@ -96,5 +108,7 @@ properties:
     x-cli: {flag: "--auto-license"}
     x-env: AAP_DEMO_AUTO_LICENSE
     x-config: deploy.auto_license
+    x-storage: config-file
+    x-sensitivity: nonsensitive
     x-gui: {group: deploy, widget: switch}
     x-order: 70

@@ -55,6 +55,7 @@ def capability_mode(name: str) -> str:
     except KeyError as error:
         raise AddonError(f"addon {name!r} is not in the capability registry") from error
 
+
 #: How to run the bash command next to this one, for addons not ported yet.
 OLDER_COMMAND_GUIDE = (
     "https://github.com/RedHatOfficial/aap-demo/blob/main/docs/guides/older-command.md"

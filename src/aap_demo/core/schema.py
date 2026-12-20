@@ -29,6 +29,13 @@ SECTION_ORDER = (
     "secrets",
 )
 
+# A setting deliberately excludes protected access material. This vocabulary
+# makes the storage boundary reviewable without teaching every consumer a
+# second configuration registry. Restricted values are owned by the Ansible
+# Vault helper, not this schema or config.yaml.
+CONFIG_STORAGE = "config-file"
+NON_SENSITIVE_SENSITIVITY = "nonsensitive"
+
 
 def _read_schema_files() -> Dict[str, Dict[str, Any]]:
     try:  # Python 3.9 has importlib.resources.files
@@ -185,7 +192,21 @@ def _where_to_set(location: List[Any]) -> Optional[str]:
 
 
 def check_documents() -> None:
-    """Assert every shipped document is itself a valid JSON Schema."""
+    """Assert shipped schemas and their storage contract are internally valid."""
     for name in sections():
         jsonschema.Draft202012Validator.check_schema(section(name))
     jsonschema.Draft202012Validator.check_schema(root())
+    for section_name, key, prop in iter_properties():
+        setting = f"{section_name}.{key}"
+        if prop.get("x-config") != setting:
+            raise ValueError(f"{setting} must declare x-config: {setting}")
+        if prop.get("x-storage") != CONFIG_STORAGE:
+            raise ValueError(
+                f"{setting} must declare x-storage: {CONFIG_STORAGE}; "
+                "restricted values belong in the encrypted Vault"
+            )
+        if prop.get("x-sensitivity") != NON_SENSITIVE_SENSITIVITY:
+            raise ValueError(
+                f"{setting} must declare x-sensitivity: {NON_SENSITIVE_SENSITIVITY}; "
+                "restricted values belong in the encrypted Vault"
+            )

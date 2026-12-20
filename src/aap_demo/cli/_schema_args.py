@@ -74,6 +74,10 @@ CLI_ONLY_OPTIONS = frozenset(
         "--add-node",
         "--add-git",
         "--git-auth",
+        # Short-lived local roadmap approval scope; this is execution metadata,
+        # not a durable application setting or environment override.
+        "--roadmap-id",
+        "--boundary",
     }
 )
 

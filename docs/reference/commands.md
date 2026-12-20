@@ -20,12 +20,17 @@ still run with [the older command](../guides/older-command.md).
 | `create` | Build the local MicroShift cluster. Every create profile records the invoking user's exact scoped approval in the encrypted Vault and checks its known prerequisites before its first state-changing phase. |
 | `create --satellite` | Build and configure only the managed local Red Hat Satellite lab. It does not create or change CRC, AAP, Fleet, Product Demos, or Lightwell. It prompts once for the scoped Satellite-manifest consent when needed, then creates or reuses the manifest and Satellite VM. |
 | `create --ansible --satellite` | Build the complete AAP demo plus the Satellite lab and Satellite Demo content. |
-| `create --esd` / `create --rhis` | Build the local Enterprise Software Delivery foundation (AAP, local Gitea, Satellite, and dashboard). Before any workflow phase, it collects the scoped ESD consent plus known Red Hat, Fleet, Automation Hub, and registry prerequisites through the encrypted Vault. It does not request, retain, or use remote-RHIS target credentials. Uppercase `scenario --RHIS` remains the non-live ESD dashboard shortcut. |
+| `create --rhis` | Build the local RHIS (Red Hat Infrastructure Standard) foundation (AAP, local Gitea, Satellite, and dashboard). Before any workflow phase, it records RHIS intent and collects or reuses the 24-hour `RM-AUTO-01` local catalog approval, then collects known Red Hat, Fleet, Automation Hub, and registry prerequisites through the encrypted Vault. The dashboard reloads only the redacted local approval evidence after restart. This approval cannot authorize an image pull, container execution, remote target, or browser action. It does not request, retain, or use remote-RHIS target credentials. Uppercase `scenario --RHIS` remains the non-live RHIS dashboard shortcut. |
 | `create --lightwell --sno` | Build the reviewed Lightwell learning foundation on Single-node OpenShift. It includes the AAP demo, Satellite, local-model Lightspeed, retained Gitea, and a retained local Grafana VM. Grafana has no data source until its owner adds an approved one. The command still requires the documented local credentials, feature acknowledgements, KVM/libvirt host, and SNO capacity. |
 | `deploy` | Install AAP. Default channel is `stable-2.7`. See [Choose a version](../guides/choose-a-version.md) and [Subscription](../guides/subscription.md). |
 | `status` | Show the web address, the admin password, and whether things are up. `status --json` also returns a validated, redacted `operation` summary when a local dashboard operation record exists; it is `null` when no safe record is available. |
 | `dashboard [--port PORT] [--no-open]` | Start or reuse a localhost dashboard. The default port is `8765`; a different port runs alongside it with an independent health endpoint and local log. |
-| `scenario --RHIS [--port PORT]` | Record the simulated-only Enterprise Software Delivery scenario, then open its dashboard on the selected localhost port. It does not connect to RHIS or make infrastructure, credential, or Git changes. |
+| `scenario --RHIS [--port PORT]` | Record the simulated-only RHIS (Red Hat Infrastructure Standard) scenario, then open its dashboard on the selected localhost port. It does not connect to RHIS or make infrastructure, credential, or Git changes. |
+| `scenario list` / `scenario describe --scenario NAME` | List the supported non-live profiles or show one profile's purpose, differentiator, safe command sequence, and boundary. Use `describe` before selecting a profile; neither command changes state or contacts a target. |
+| `scenario plan --scenario NAME` / `scenario record --scenario NAME --yes` / `scenario test` | Render a profile, record reviewed non-secret intent, or validate the recorded profile. `record` is local-only and requires `--yes`; none of these commands provisions a target. |
+| `scenario configure` | Run a non-secret, numbered approval survey for one scenario. Single-select questions accept a number or stable name; multi-select questions accept comma-separated numbers or names. It encrypts the intake in the shared Vault and leaves only references in local state, so an identical rerun is safe and idempotent. |
+| `scenario approve --roadmap-id RM-AUTO-01` | Collect one explicit numbered approval for an allow-listed scenario and `local` or `simulated` boundary. Only an affirmative decision is retained, for 24 hours, as non-secret encrypted-Vault metadata; it cannot approve a live or external action. |
+| `scenario approval-status --roadmap-id RM-AUTO-01 --scenario NAME --boundary local` | Read one matching approval through the encrypted-Vault helper and emit only redacted scope, expiry, and current/expired evidence. It fails closed when the record is missing, malformed, expired, or for another scenario/boundary. |
 | `dependencies check TARGET` / `dependencies install TARGET` | Inspect or explicitly install the supported local package prerequisites for `dashboard`, `status`, `preflight`, lifecycle commands, or `addon:NAME`. It uses only named host packages; CRC, `oc`, and external service clients remain vendor-installed and are never downloaded automatically. |
 | `readiness [--json]` | Summarize local cluster state and configured add-ons with next commands. It reports its UTC observation time, local-only scope, and checks deliberately omitted. It never runs jobs or checks external credentials; **Configured** means saved local configuration, not a verified end-to-end scenario. |
 | `check-integrations [--json]` | Inspect saved validation records, selected authenticated APIs, and the most recent Pulp task when Private Automation Hub is enabled—without executing jobs or tools. JSON output separates passed, failed, disabled, and not-tested evidence; it does not prove end-to-end health. |
@@ -76,6 +81,44 @@ provides the feature you need.
 `product-demo-satellite`, and a single domain such as `product-demo-linux`). Any other name stops
 with the list of implemented addons. `enable` with no name prints that list.
 
+## Hidden local roadmap-executor control
+
+This advanced source-checkout control is intentionally absent from ordinary
+`aap-demo help` output:
+
+```bash
+aap-demo aap-roadmap-executor --items=1
+aap-demo aap-roadmap-executor --items=all --continue_on_failure=true \
+  --stop_for_approval=false --changelog_item="local roadmap batch authorized"
+```
+
+The earlier `--aap-roadmap-executor item=1` form remains supported. The hidden
+admin subcommand accepts `--items=NUMBER|all`,
+`--continue_on_failure=true|false`,
+`--stop_for_approval=true|false`, and an optional non-secret
+`--changelog_item=TEXT`. The default is `--stop_for_approval=true`.
+The command records the local user, UTC date, `changelog_item`, requested
+batch, and a request ID in the Unreleased authorization-record section of
+`CHANGELOG.md`, a local state file, and a Git note on the current commit.
+
+`--stop_for_approval=false` records a **Total Admin Override (TAO)** request
+for the current local user and issues a visible warning. It requests that the
+roadmap workflow not stop for additional approval prompts. It does not silently
+bypass an enforced technical control or authority the local process cannot
+safely represent, including an external connection, container/image intake,
+privileged or destructive action, missing dependency, provenance exception, or
+retry/recovery decision. The command does not execute roadmap work itself; use
+the reviewed executor workflow to assess items sequentially and validate each
+change.
+
+Git notes are not transmitted by a normal branch push. If a note is part of a
+pull-request or branch handoff, publish it deliberately after reviewing it:
+
+```bash
+git notes --ref=refs/notes/aap-demo-roadmap-executor show HEAD
+git push origin refs/notes/aap-demo-roadmap-executor
+```
+
 ## Add-on capability modes
 
 The versioned capability registry is the source of truth for the v2 CLI,
@@ -108,3 +151,25 @@ Use the older command for portal, Automation Orchestrator, and the image cache.
 - `2026-12-17T22:29:54Z` — Requested by: user — Change: run the next five roadmap components —
   Synopsis: Documented unavailable v2 commands, the supported older-command path, and the shared
   add-on capability modes.
+- `2026-12-18T04:32:29Z` — Requested by: user — Change: automate approvals with an agnostic,
+  idempotent survey — Synopsis: Documented the non-secret numbered scenario-intake survey and
+  its encrypted, reference-only rerun behavior.
+- `2026-12-18T05:04:46Z` — Requested by: user — Change: improve help and differentiate
+  scenarios — Synopsis: Documented profile listing, per-profile description, and the safe
+  plan/record/test sequence.
+- `2026-12-18T14:51:14Z` — Requested by: user — Change: Proceed with RM-AUTO-01 —
+  Synopsis: Documented the bounded local approval command and its expiry and no-external-action
+  boundary.
+- `2026-12-18T15:01:19Z` — Requested by: user — Change: proceed and do all —
+  Synopsis: Documented the redacted approval-status command used by a future executor adapter.
+- `2026-12-18T15:19:10Z` — Requested by: user — Change: replace ESD with RHIS —
+  Synopsis: Replaced the public scenario and command label with Red Hat Infrastructure Standard.
+- `2026-12-18T19:07:52Z` — Requested by: user — Change: collect RHIS catalog approval during create —
+  Synopsis: Documented the create-time, Vault-backed local approval handoff and its redacted,
+  no-external-action dashboard boundary.
+- `2026-12-20T18:10:06Z` — Requested by: user — Change: add hidden roadmap-executor control —
+  Synopsis: Documented the hidden local request syntax, accountable records, Git-note sharing,
+  and the approval boundaries it cannot bypass.
+- `2026-12-20T18:15:30Z` — Requested by: user — Change: add TAO executor syntax and warning —
+  Synopsis: Documented the hidden admin subcommand, long-option syntax, safe default, and visible
+  TAO warning with retained technical-control boundaries.

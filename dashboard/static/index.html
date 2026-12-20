@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/design-tokens.css">
   </head>
   <body>
+    <a class="skip-link" href="#main-content">Skip to dashboard content</a>
     <div class="shell">
       <header class="topbar">
         <div class="topbar-identity">
@@ -29,7 +30,11 @@
         </div>
       </header>
 
-      <main>
+      <section id="enterprise-status" class="enterprise-status" aria-label="Current dashboard context" aria-live="polite">
+        <p>Loading local dashboard context…</p>
+      </section>
+
+      <main id="main-content" tabindex="-1">
         <section id="alert" class="alert hidden" aria-live="polite"></section>
 
         <nav id="view-menu" class="category-filter view-menu" aria-label="Dashboard sections">
@@ -74,22 +79,46 @@
 
         <section id="summary-grid" class="summary-grid" aria-label="Environment summary"></section>
 
+        <section id="activity-panel" class="activity-panel panel" aria-labelledby="activity-heading">
+          <div class="panel-heading"><div><p class="eyebrow">Local evidence</p><h2 id="activity-heading">Recent activity</h2></div></div>
+          <ol id="activity-timeline" class="activity-timeline" aria-live="polite"></ol>
+        </section>
+
         <section id="scenario-panel" class="capacity-panel panel hidden" aria-labelledby="scenario-heading">
           <div class="panel-heading"><div><p class="eyebrow">Simulated-only scenario</p><h2 id="scenario-heading"></h2></div><span id="scenario-status" class="pill">Design</span></div>
           <p id="scenario-message" class="capacity-message muted"></p>
+          <div id="scenario-capabilities" class="capacity-grid" aria-label="Scenario capabilities"></div>
+          <h3 class="workspace-subheading">Lifecycle</h3>
+          <div id="scenario-lifecycle" class="capacity-grid" aria-label="Scenario lifecycle"></div>
+          <h3 class="workspace-subheading">Readiness</h3>
+          <div id="scenario-readiness" class="capacity-grid" aria-label="Scenario readiness"></div>
         </section>
 
         <section id="esd-overview-panel" class="esd-overview-panel panel" hidden aria-labelledby="esd-overview-heading">
           <div class="panel-heading">
             <div>
-              <p class="eyebrow">Enterprise software delivery</p>
-              <h2 id="esd-overview-heading">RHIS delivery workspace</h2>
-              <p id="esd-overview-message" class="muted">Loading the local RHIS workspace state…</p>
+              <p class="eyebrow">Red Hat Infrastructure Standard</p>
+              <h2 id="esd-overview-heading">RHIS infrastructure overview</h2>
+              <p id="esd-overview-message" class="muted">Loading live local RHIS infrastructure evidence…</p>
             </div>
-            <span id="esd-overview-status" class="pill disabled">Planning</span>
+            <span id="esd-overview-status" class="pill disabled">Collecting</span>
           </div>
           <div id="esd-overview-grid" class="esd-overview-grid" aria-live="polite"></div>
-          <p class="esd-boundary">This workspace plans only a local, simulated delivery. It cannot run a container, connect to RHIS, create infrastructure, or use credentials from the browser.</p>
+          <section class="rhis-monitoring-section" aria-labelledby="rhis-systems-heading">
+            <div class="rhis-monitoring-heading">
+              <div><p class="eyebrow">Component evidence</p><h3 id="rhis-systems-heading">RHIS systems</h3></div>
+              <span id="rhis-monitoring-status" class="pill disabled">No deployment evidence</span>
+            </div>
+            <p id="rhis-monitoring-message" class="muted" role="status"></p>
+            <div id="rhis-system-grid" class="rhis-system-grid" aria-live="polite"></div>
+          </section>
+          <section class="rhis-monitoring-section" aria-labelledby="rhis-nodes-heading">
+            <div class="rhis-monitoring-heading">
+              <div><p class="eyebrow">Managed infrastructure</p><h3 id="rhis-nodes-heading">Observed nodes and targets</h3></div>
+            </div>
+            <div id="rhis-node-grid" class="rhis-node-grid" aria-live="polite"></div>
+          </section>
+          <p class="esd-boundary">Refreshes local, redacted infrastructure status every 15 seconds while RHIS is open. A prepared environment file is not deployment evidence; this dashboard never pulls or runs a container, connects to a remote RHIS target, or reads credentials in the browser.</p>
         </section>
 
         <section id="role-focus-panel" class="role-focus-panel panel" aria-labelledby="role-focus-heading">
@@ -406,6 +435,10 @@
                 </div>
                 <span id="ai-triage-status" class="pill disabled">Opt-in required</span>
               </div>
+              <div class="ai-triage-lifecycle" aria-label="Local AI lifecycle controls">
+                <p id="ai-triage-availability" class="muted" role="status">Checking the local assistant configuration…</p>
+                <div class="ai-triage-actions"><button id="ai-triage-enable" class="button primary" type="button">Enable local AI</button><button id="ai-triage-disable" class="button danger" type="button" hidden>Disable local AI</button></div>
+              </div>
               <p class="ai-triage-warning" role="alert"><strong>Security warning:</strong> Running an unvetted model or endpoint can expose pasted information, return unsafe instructions, or introduce supply-chain risk. Use only a reviewed model in a disposable lab, remove passwords, tokens, private keys, customer data, and internal URLs, and validate every suggestion before acting.</p>
               <div class="ai-triage-provider">
                 <label for="ai-triage-provider">Model source
@@ -447,6 +480,26 @@
         <span>Secrets are never returned by dashboard status</span>
       </footer>
     </div>
+
+    <dialog id="rhis-plan-dialog" class="rhis-plan-dialog" aria-labelledby="rhis-plan-title">
+      <form method="dialog" class="rhis-plan-form">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">Local RHIS plan</p>
+            <h2 id="rhis-plan-title">Configure catalog item</h2>
+            <p id="rhis-plan-message" class="muted">Choose a release profile and non-secret planning values for this catalog item.</p>
+          </div>
+          <span id="rhis-plan-status" class="pill disabled">Plan only</span>
+        </div>
+        <div id="rhis-plan-fields" class="rhis-plan-fields" aria-live="polite"></div>
+        <p class="rhis-plan-boundary">This writes a local, non-secret environment file for later review. It does not pull or run a container, install software, or connect to a target.</p>
+        <p id="rhis-plan-validation" class="rhis-plan-validation" role="alert" hidden></p>
+        <div class="rhis-plan-actions">
+          <button class="button secondary" type="submit">Cancel</button>
+          <button id="rhis-plan-save" class="button primary" type="button">Save environment file</button>
+        </div>
+      </form>
+    </dialog>
 
     <script src="/app.js" defer></script>
   </body>

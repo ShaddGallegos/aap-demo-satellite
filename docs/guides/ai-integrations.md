@@ -80,6 +80,26 @@ evidence counts and retains the redacted JSON details for the current operation.
 It does not run automatically during dashboard refreshes and cannot launch a
 job or tool.
 
+### Dashboard local-AI diagnostic control
+
+The dashboard's **Notifications** view contains the advisory-only **AI Triage
+Chat** panel. Its default **Red Hat OpenDemo local assistant** provider is the
+owned local Ollama add-on, not a hosted AI service. When it is disabled, select
+**Enable local AI** and confirm the browser prompt. That invokes the same local
+add-on lifecycle as `aap-demo enable ollama`; it can obtain local model
+artifacts, so make sure the host has the required capacity. It never supplies
+an API key, switches to a hosted service, sends status automatically, runs an
+automation job, or changes a managed target.
+
+After the local assistant reports configured, paste only redacted local
+evidence, select the consent checkbox, and submit one advisory request. Use
+**Disable local AI** to stop the local assistant through its existing add-on
+lifecycle. The button is not proof that a model is downloaded or that a
+response path works; use the separate read-only and opt-in live checks below
+before relying on the assistant. The alternate custom provider accepts only a
+loopback Ollama-compatible endpoint and is intentionally separate from the
+project assistant.
+
 ### Repeatable tests
 
 The normal [unit runner](../../test/run-unit-tests.sh) includes the isolated
@@ -141,3 +161,9 @@ then repeat the relevant live checks before claiming the integrations work.
 - [AAP chatbot configuration](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/extend-proc_create_chatbot_config_secret)
 - [Satellite MCP](https://docs.redhat.com/en/documentation/red_hat_satellite/6.18/html/managing_hosts/connecting-ai-applications-to-the-mcp-server-for-satellite)
 - [Developer Lightspeed configuration](https://docs.redhat.com/en/documentation/red_hat_developer_hub/1.10/html/interacting_with_red_hat_developer_lightspeed_for_red_hat_developer_hub/configure-to-initialize-the-ai-assistant_interacting-with-developer-lightspeed-for-rhdh)
+
+## Edit history
+
+- `2026-12-19T16:55:54Z` — Requested by: user — Change: add a dashboard control to enable or
+  disable AI diagnostics — Synopsis: Documented the explicit local Ollama lifecycle control,
+  advisory evidence-consent flow, and hosted-provider prohibition.

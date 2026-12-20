@@ -905,8 +905,7 @@ def test_enable_without_a_name_json_lists_addons(app_ctx) -> None:
     assert addons_cli.enable(app_ctx, argparse.Namespace(addon=None)) == 0
 
     assert json.loads(app_ctx.console.stdout) == [
-        {"name": name, "mode": "v2-native" if name == "fleet" else "v2-legacy"}
-        for name in names()
+        {"name": name, "mode": "v2-native" if name == "fleet" else "v2-legacy"} for name in names()
     ]
 
 

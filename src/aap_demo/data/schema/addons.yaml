@@ -16,6 +16,8 @@ properties:
     x-cli: false
     x-env-legacy: ADDONS
     x-config: addons.enabled
+    x-storage: config-file
+    x-sensitivity: nonsensitive
     x-gui: {group: addons, widget: multiselect}
     x-order: 10
 
@@ -26,5 +28,7 @@ properties:
     description: Per-addon options, keyed by addon name.
     x-cli: false
     x-config: addons.options
+    x-storage: config-file
+    x-sensitivity: nonsensitive
     x-gui: {group: addons, widget: object}
     x-order: 20

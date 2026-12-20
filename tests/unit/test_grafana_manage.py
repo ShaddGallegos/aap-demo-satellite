@@ -7,7 +7,6 @@ import importlib.util
 from pathlib import Path
 from typing import Any
 
-
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -21,7 +20,9 @@ def _grafana_manage() -> Any:
     return module
 
 
-def test_zero_reset_replaces_only_the_owned_guest_authorized_key(monkeypatch: Any, tmp_path: Path) -> None:
+def test_zero_reset_replaces_only_the_owned_guest_authorized_key(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
     manage = _grafana_manage()
     public_key = "ssh-ed25519 " + base64.b64encode(b"a" * 32).decode("ascii") + " aap-demo"
     disk = tmp_path / "disk.qcow2"
@@ -44,11 +45,67 @@ def test_zero_reset_replaces_only_the_owned_guest_authorized_key(monkeypatch: An
     manage.reconcile_guest_ssh_key(tmp_path, {"uuid": "disk"}, "/managed/fleet-key")
 
     assert calls == [
-        ("sudo", "-n", "guestfish", "--ro", "-a", str(disk), "-i", "getxattr", "/home/admin/.ssh/authorized_keys", "security.selinux"),
-        ("sudo", "-n", "guestfish", "--rw", "-a", str(disk), "-i", "upload", calls[1][-2], "/home/admin/.ssh/authorized_keys"),
-        ("sudo", "-n", "guestfish", "--rw", "-a", str(disk), "-i", "chown", "1000", "1000", "/home/admin/.ssh/authorized_keys"),
-        ("sudo", "-n", "guestfish", "--rw", "-a", str(disk), "-i", "chmod", "0600", "/home/admin/.ssh/authorized_keys"),
-        ("sudo", "-n", "guestfish", "--ro", "-a", str(disk), "-i", "getxattr", "/home/admin/.ssh/authorized_keys", "security.selinux"),
+        (
+            "sudo",
+            "-n",
+            "guestfish",
+            "--ro",
+            "-a",
+            str(disk),
+            "-i",
+            "getxattr",
+            "/home/admin/.ssh/authorized_keys",
+            "security.selinux",
+        ),
+        (
+            "sudo",
+            "-n",
+            "guestfish",
+            "--rw",
+            "-a",
+            str(disk),
+            "-i",
+            "upload",
+            calls[1][-2],
+            "/home/admin/.ssh/authorized_keys",
+        ),
+        (
+            "sudo",
+            "-n",
+            "guestfish",
+            "--rw",
+            "-a",
+            str(disk),
+            "-i",
+            "chown",
+            "1000",
+            "1000",
+            "/home/admin/.ssh/authorized_keys",
+        ),
+        (
+            "sudo",
+            "-n",
+            "guestfish",
+            "--rw",
+            "-a",
+            str(disk),
+            "-i",
+            "chmod",
+            "0600",
+            "/home/admin/.ssh/authorized_keys",
+        ),
+        (
+            "sudo",
+            "-n",
+            "guestfish",
+            "--ro",
+            "-a",
+            str(disk),
+            "-i",
+            "getxattr",
+            "/home/admin/.ssh/authorized_keys",
+            "security.selinux",
+        ),
     ]
 
 

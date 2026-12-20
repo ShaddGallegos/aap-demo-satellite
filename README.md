@@ -167,7 +167,7 @@ aap-demo deploy              # Deploy AAP 2.7
 aap-demo create --ansible    # AAP + Ollama/AO/MCP + three RHEL 9 Fleet nodes + boot recovery + dashboard
 aap-demo create --satellite  # Builds and configures only the local Satellite lab
 aap-demo create --ansible --satellite  # AAP demo plus Satellite and Satellite Demo content
-aap-demo create --esd                  # Local ESD foundation; collects known approvals/credentials first
+aap-demo create --rhis                 # Local RHIS foundation; collects known approvals/credentials first
 aap-demo create --lightspeed # Includes --ansible, then enables local-model Lightspeed
 aap-demo create --lightwell  # Includes Ansible, Satellite, Lightspeed, and local Gitea prerequisites
 aap-demo --gitea             # Start only the retained local Gitea VM outside CRC
@@ -378,3 +378,5 @@ for retention, security, recovery and disabling instructions.
 - `2026-12-17T19:38:27Z` — Requested by: user — Change: allow multiple dashboards and open the ESD dashboard when complete — Synopsis: Documented the friendly command for a parallel local dashboard and its independent log.
 - `2026-12-17T21:29:41Z` — Requested by: user — Change: collect ESD approvals and credentials before create —
   Synopsis: Documented the local ESD create profile and its upfront Vault-backed intake.
+- `2026-12-18T15:19:10Z` — Requested by: user — Change: replace ESD with RHIS —
+  Synopsis: Updated the quick-start display label to Red Hat Infrastructure Standard.

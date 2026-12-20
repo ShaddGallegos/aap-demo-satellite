@@ -139,7 +139,13 @@ cmd_diagnose() {
   if kubectl get sc topolvm-provisioner &>/dev/null; then
     _check_pass "topolvm-provisioner StorageClass (default)"
   else
-    _check_warn "topolvm-provisioner StorageClass not found"
+    local default_storage_class
+    default_storage_class=$(kubectl get sc -o jsonpath='{.items[?(@.metadata.annotations.storageclass\.kubernetes\.io/is-default-class=="true")].metadata.name}' 2>/dev/null | awk '{print $1}')
+    if [ -n "$default_storage_class" ]; then
+      _check_pass "${default_storage_class} StorageClass (default; TopoLVM not required)"
+    else
+      _check_warn "No default StorageClass found; TopoLVM is not installed"
+    fi
   fi
 
   if kubectl get sc nfs-local-rwx &>/dev/null; then
