@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence, Union
 
+from aap_demo import scenarios
 from aap_demo.core.errors import UsageError
 from aap_demo.core.output import is_structured, render
 
@@ -29,6 +30,7 @@ _ASSIGNMENT_KEYS = {
     "continue_on_failure",
     "stop_for_approval",
     "changelog_item",
+    "development_fixture",
 }
 _SECRET_LIKE = re.compile(
     r"(?:password|secret|token|credential|private[ _-]?key|pull[ _-]?secret)", re.I
@@ -44,6 +46,7 @@ class ExecutorRequest:
     continue_on_failure: bool
     stop_for_approval: bool
     changelog_item: str
+    development_fixture: Optional[str]
 
 
 def parse_request(assignments: Sequence[str]) -> ExecutorRequest:
@@ -54,7 +57,10 @@ def parse_request(assignments: Sequence[str]) -> ExecutorRequest:
         if not separator or not key or not value:
             raise UsageError(
                 f"executor option must be KEY=VALUE: {assignment}",
-                hint="Use item=1, item=all, continue_on_failure=true, or stop_for_approval=false.",
+                hint=(
+                    "Use item=1, item=all, continue_on_failure=true, "
+                    "stop_for_approval=false, or development_fixture=rhis."
+                ),
             )
         if key not in _ASSIGNMENT_KEYS:
             raise UsageError(f"unknown executor option: {key}")
@@ -92,11 +98,21 @@ def parse_request(assignments: Sequence[str]) -> ExecutorRequest:
             hint="Do not include passwords, tokens, credentials, or other protected values.",
         )
 
+    development_fixture = values.get("development_fixture")
+    if development_fixture:
+        if development_fixture not in scenarios.public_scenario_names():
+            choices = ", ".join(scenarios.public_scenario_names())
+            raise UsageError(
+                f"unknown development fixture scenario: {development_fixture}",
+                hint=f"Choose one of: {choices}.",
+            )
+
     return ExecutorRequest(
         item_limit=item_limit,
         continue_on_failure=boolean("continue_on_failure", True),
         stop_for_approval=boolean("stop_for_approval", True),
         changelog_item=changelog_item,
+        development_fixture=development_fixture,
     )
 
 
@@ -144,6 +160,7 @@ def authorization_record(
         "stop_for_approval": request.stop_for_approval,
         "changelog_item": request.changelog_item,
         "total_admin_override": total_admin_override,
+        "development_fixture": request.development_fixture,
         "authority_boundary": (
             "Total Admin Override: the invoking user requested that the roadmap "
             "workflow not stop for additional approval prompts. It cannot bypass "
@@ -169,6 +186,7 @@ def note_text(record: Mapping[str, Any]) -> str:
             f"requested_items: {record['item_limit']}",
             f"continue_on_failure: {str(record['continue_on_failure']).lower()}",
             f"stop_for_approval: {str(record['stop_for_approval']).lower()}",
+            f"development_fixture: {record['development_fixture'] or 'none'}",
             f"request_id: {record['request_id']}",
             "authority: local request only; item-specific safety and external approvals "
             "remain required.",
@@ -191,6 +209,12 @@ def _authorization_line(record: Mapping[str, Any]) -> str:
             f"`{str(record['continue_on_failure']).lower()}`; stop for approval: "
             f"`{str(record['stop_for_approval']).lower()}`.",
             f"  Request: `{record['request_id']}`.",
+            (
+                f"  Development fixture: `{record['development_fixture']}` "
+                "(synthetic, local-only, and non-production evidence)."
+                if record["development_fixture"]
+                else "  Development fixture: `none`."
+            ),
         )
     )
 
@@ -279,6 +303,10 @@ def record_local_request(
             hint="Check the checkout's Git notes permissions, then retry.",
         )
     append_changelog_authorization(root / "docs" / "CHANGELOG.md", record)
+    if request.development_fixture:
+        fixture = scenarios.fixture_plan(request.development_fixture)
+        fixture_path = scenarios.write_state(ctx, fixture)
+        record["development_fixture_state_path"] = str(fixture_path)
     state_path = _write_request_state(ctx.paths.state_dir, record)
     record["repository"] = root.name
     record["state_path"] = str(state_path)
@@ -299,13 +327,26 @@ def execute(ctx: Any, assignments: Sequence[str]) -> int:
         ctx.console,
         record,
         output=ctx.output if is_structured(ctx.output) else "yaml",
-        text=lambda: (
-            "Recorded local roadmap-executor request; no roadmap item, target, or service ran.\n"
-            f"User: {record['actor']}\n"
-            f"Requested items: {record['item_limit']}\n"
-            f"Git note: {record['git_note_ref']} (push this ref separately when sharing notes)\n"
-            "TAO requests bypass of roadmap approval prompts only; technical and external controls "
-            "remain enforced."
-        ),
+        text=lambda: _human_summary(record),
     )
     return 0
+
+
+def _human_summary(record: Mapping[str, Any]) -> str:
+    """Give an operator the next safe action without burying it in YAML."""
+    fixture_line = (
+        "Development fixture: "
+        f"{record['development_fixture']} (saved as local simulated scenario state).\n"
+        "Next: run `aap-demo scenario test` to validate the fixture.\n"
+        if record["development_fixture"]
+        else "Development fixture: none (add --development_fixture=rhis for a local test path).\n"
+    )
+    return (
+        "Recorded local roadmap-executor request; no roadmap item, target, or service ran.\n"
+        f"User: {record['actor']}\n"
+        f"Requested items: {record['item_limit']}\n"
+        f"Git note: {record['git_note_ref']} (push this ref separately when sharing notes)\n"
+        f"{fixture_line}"
+        "TAO requests bypass of roadmap approval prompts only; technical and external controls "
+        "remain enforced."
+    )

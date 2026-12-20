@@ -10,6 +10,21 @@ attempts are omitted unless they explain a requirement of the final fix.
 
 ## Unreleased - cumulative changes since `39564b5`
 
+### Synthetic scenario fixtures
+
+`aap-demo scenario fixture --scenario NAME` now renders deterministic,
+non-secret scenario definitions for development and demo validation. It can
+render every profile for a harness, or—only with `--record --yes`—write one
+fixture to local scenario state so the existing dashboard and CLI validation
+paths can run without an interactive survey. Fixture records use synthetic
+data, a local simulated boundary, one-day retention, no export recipients, and
+no credentials. They cannot authorize, install, reset, connect to, monitor, or
+otherwise act on a target. The hidden roadmap-executor request can now save one
+explicit fixture with `--development_fixture=SCENARIO`, retain that local-only
+selection in its request provenance, and direct the operator to the normal
+scenario validation path. It remains simulated evidence, not production
+approval or live validation.
+
 ### Hidden roadmap-executor control
 
 `aap-demo aap-roadmap-executor` now accepts a validated local batch request
@@ -2747,3 +2762,7 @@ the replayed patch as complete.
 - `2026-12-20T18:23:14Z` — Requested by: user — Change: fix generated roadmap-executor Markdown —
   Synopsis: Wrapped runtime authorization and audit records so subsequent executor requests pass
   the project Markdown gate.
+- `2026-12-20T19:07:29Z` — Requested by: user — Change: add synthetic scenario fixtures —
+  Synopsis: Recorded deterministic non-interactive scenario definitions and a reusable development
+  simulation contract, guided human workflow, and executor handoff for local test and demo validation
+  without target authorization.

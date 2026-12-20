@@ -34,6 +34,15 @@ Do not leave completed rows here as a historical record.
   hide a failed prerequisite.
 - Record real results separately from mocks and read-only checks. Never present a
   configured integration as an operationally verified integration.
+- For development and demo work, add a **development simulation contract** to
+  the item or its owning design page: fixture identifier, synthetic inputs,
+  permitted local state, simulated dependencies, expected evidence, cleanup,
+  retention, and an explicit `external_actions: false` assertion. A completed
+  fixture path is test evidence only; it never satisfies the item's production
+  approval, target, provenance, security, recovery, or live-evidence condition.
+  An executor request may select one such fixture with
+  `--development_fixture=SCENARIO`; the selection creates no target or service
+  action and never changes the row's real completion requirements.
 - Apply the `aap-user-success-review` guardrail to every user-facing dashboard,
   CLI, form, install, scenario, recovery, or documentation change. Provide a
   novice-friendly safe path, precise expert detail, accessible controls, and
@@ -79,11 +88,6 @@ automation.
 
 | ID | Outcome | Unblock condition | Evidence required before completion |
 |----|---------|-------------------|-------------------------------------|
-| RM-SCENARIO-05 | Product-owned expansion of the scenario taxonomy | Product owner approves the audience, target boundary, retention policy, and success criteria for each proposed day-2 operations, regulated-validation, or edge-fleet profile | Each accepted profile has a distinct purpose and safety boundary, versioned non-secret intake, dashboard/CLI description, no-live-action tests, positive selection tests, and a documented decision not to duplicate or remove an existing profile |
-| RM-SCENARIO-06 | Shared scenario lifecycle, readiness, and redacted evidence bundle | The local lifecycle/readiness foundation is delivered; product owner must approve evidence fields, retention, export recipients, and the boundary between local planning and an action adapter | Every profile reports plan/validate/approve/configure/run/verify/clean-up state; readiness names missing prerequisites; exports redact protected values; idempotent and negative tests prove no profile can invoke an external action |
-| RM-DEMO-01 | Guided Demo story mode and synthetic-data reset | Demo owner approves the synthetic data model, reset retention, presenter roles, and any AAP template boundary | Story/checklist, business-outcome cards, and reset evidence are reproducible; reset affects only identified synthetic local data; role, no-live-action, and repeat-run tests pass |
-| RM-POC-01 | PoC acceptance-evidence tracker | Evaluation owner approves criteria schema, metric sources, evidence retention/export recipients, and disposable-lab boundary | Criteria, success metrics, capacity estimate, time-box, and redacted export have validation and expiry tests; unsupported customer connectivity and protected evidence export fail closed |
-| RM-CONSULTING-01 | Consulting discovery, decision, risk, and handoff workspace | Engagement owner approves the assessment taxonomy, customer-data classification/retention, handoff recipient, and connection boundary | Versioned discovery and decision/risk records have access/redaction/retention tests; generated handoff is reviewable; no customer connection or credential materialization occurs |
 | RM-AAS-01 | AAS tenant lifecycle and operational evidence | Service owner approves tenancy model, identity source, isolation/SLO policy, billing boundary, runbook owner, and offboarding retention | Onboard/offboard plans enforce tenant isolation; scoped SLO, usage, chargeback, and runbook evidence have negative cross-tenant and idempotent lifecycle tests; no tenant is provisioned without an approved adapter |
 | RM-ESD-03 | RHIS dependency-aware catalog, deployment plan, lease, rollback, and evidence lifecycle | The release-aware non-secret environment planner is delivered; catalog owner still approves exact repository revision, immutable image digest, signature/SBOM/scan disposition, compatibility matrix, lease policy, installation/rollback adapters, and target authority | Catalog releases, components, dependencies, and typed environment requests resolve locally; preflight reports missing prerequisites; maintenance/rollback/lease plans validate; an approved adapter records redacted deployment evidence and rejects arbitrary installers |
 | RM-EDU-01 | Education course, cohort, lab-reset, instructor, and completion workflow | Education owner approves identity source, learner-data classification/retention, grading policy, reset scope, and instructor roles | Course/cohort progress is isolated by identity; reset touches only named lab resources; instructor controls and completion evidence have authorization, retention, and idempotency tests |
@@ -213,6 +217,11 @@ specific redacted blocker, then continued assessment from the next roadmap row.
 | RM-11 | Firewall, SELinux, and access safeguards | Enabled environment and owner-approved flow matrix | Enforcing-mode positive/negative access tests, persistence, rollback, and scoped cleanup evidence |
 | RM-DOC-01 | Resolve remaining documentation/implementation drift | Maintainer review of claimed phase status and supported-version scope | Architecture pages describe delivered behavior accurately, have no empty phase sections, and link to the governing tests |
 | RM-RELEASE-01 | Release/supply-chain readiness for reporting and bootc components | Release owner, signing identity, dependency policy, and supported-version scope | SBOM/provenance, hash-locked operational dependencies, version matrix, tested upgrade/rollback path, and publication approval |
+| RM-SCENARIO-05 | Product-owned expansion of the scenario taxonomy | Product owner approves the audience, target boundary, retention policy, and success criteria for each proposed day-2 operations, regulated-validation, or edge-fleet profile | Each accepted profile has a distinct purpose and safety boundary, versioned non-secret intake, dashboard/CLI description, no-live-action tests, positive selection tests, and a documented decision not to duplicate or remove an existing profile |
+| RM-SCENARIO-06 | Shared scenario lifecycle, readiness, and redacted evidence bundle | The local lifecycle/readiness foundation is delivered; product owner must approve evidence fields, retention, export recipients, and the boundary between local planning and an action adapter | Every profile reports plan/validate/approve/configure/run/verify/clean-up state; readiness names missing prerequisites; exports redact protected values; idempotent and negative tests prove no profile can invoke an external action |
+| RM-DEMO-01 | Guided Demo story mode and synthetic-data reset | Demo owner approves the synthetic data model, reset retention, presenter roles, and any AAP template boundary | Story/checklist, business-outcome cards, and reset evidence are reproducible; reset affects only identified synthetic local data; role, no-live-action, and repeat-run tests pass |
+| RM-POC-01 | PoC acceptance-evidence tracker | Evaluation owner approves criteria schema, metric sources, evidence retention/export recipients, and disposable-lab boundary | Criteria, success metrics, capacity estimate, time-box, and redacted export have validation and expiry tests; unsupported customer connectivity and protected evidence export fail closed |
+| RM-CONSULTING-01 | Consulting discovery, decision, risk, and handoff workspace | Engagement owner approves the assessment taxonomy, customer-data classification/retention, handoff recipient, and connection boundary | Versioned discovery and decision/risk records have access/redaction/retention tests; generated handoff is reviewable; no customer connection or credential materialization occurs |
 
 ## Edit history
 
@@ -334,3 +343,7 @@ specific redacted blocker, then continued assessment from the next roadmap row.
   Synopsis: Assessed the first five active rows and requeued expired-approval, policy,
   cross-path planning, recovery-contract, and dependency-contract blockers without starting
   external work.
+- `2026-12-20T19:03:08Z` — Requested by: user — Change: run aap-roadmap-executor —
+  Synopsis: Assessed and requeued the next five scenario rows because their product, data,
+  retention, target, and action-boundary decisions remain unspecified; added the development
+  simulation-contract rule and explicit executor fixture selection for local validation.

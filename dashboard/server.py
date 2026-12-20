@@ -1515,32 +1515,43 @@ def operation_state_path() -> Path:
     return Path(os.environ.get("AAP_DEMO_DIR", Path.home() / ".aap-demo")) / "operation-state.json"
 
 
+def _scenario_state_paths() -> tuple[Path, ...]:
+    """Return the configured, v2, then legacy non-secret scenario state locations."""
+    configured = os.environ.get("AAP_DEMO_DIR")
+    if configured:
+        return (Path(configured) / "scenario.yaml",)
+    state_home = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state"))
+    return (state_home / "aap-demo" / "scenario.yaml", Path.home() / ".aap-demo" / "scenario.yaml")
+
+
 def scenario_summary() -> dict[str, Any] | None:
-    path = Path(os.environ.get("AAP_DEMO_DIR", Path.home() / ".aap-demo")) / "scenario.yaml"
-    try:
-        if path.is_symlink() or path.stat().st_size > 32768:
+    for path in _scenario_state_paths():
+        try:
+            if not path.exists():
+                continue
+            if path.is_symlink() or path.stat().st_size > 32768:
+                return None
+            text = path.read_text(encoding="utf-8")
+        except OSError:
             return None
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        return None
-    scenario = re.search(r"^scenario:\s*([a-z-]+)\s*$", text, re.MULTILINE)
-    phase = re.search(r"^phase:\s*([a-z-]+)\s*$", text, re.MULTILINE)
-    if scenario is None or scenario.group(1) not in scenario_mod.SCENARIOS:
-        return None
-    scenario_id = scenario.group(1)
-    profile = scenario_mod.SCENARIOS[scenario_id]
-    return {
-        "id": scenario_id,
-        "name": profile["name"],
-        "phase": phase.group(1) if phase else "design",
-        "profile": {
-            "differentiator": profile["differentiator"],
-            "capabilities": profile["capabilities"],
-        },
-        "workspace": scenario_mod.workspace_summary(
-            scenario_id, phase.group(1) if phase else "design"
-        ),
-    }
+        scenario = re.search(r"^scenario:\s*([a-z-]+)\s*$", text, re.MULTILINE)
+        phase = re.search(r"^phase:\s*([a-z-]+)\s*$", text, re.MULTILINE)
+        if scenario is None or scenario.group(1) not in scenario_mod.SCENARIOS:
+            return None
+        scenario_id = scenario.group(1)
+        profile = scenario_mod.SCENARIOS[scenario_id]
+        resolved_phase = phase.group(1) if phase else "design"
+        return {
+            "id": scenario_id,
+            "name": profile["name"],
+            "phase": resolved_phase,
+            "profile": {
+                "differentiator": profile["differentiator"],
+                "capabilities": profile["capabilities"],
+            },
+            "workspace": scenario_mod.workspace_summary(scenario_id, resolved_phase),
+        }
+    return None
 
 
 def browser_safe_rhis_catalog_items() -> list[dict[str, Any]] | None:

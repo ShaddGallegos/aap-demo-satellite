@@ -124,6 +124,23 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertIn("Approved versioned", summary["profile"]["capabilities"][0])
         self.assertFalse(summary["workspace"]["external_actions"])
 
+    def test_scenario_summary_reads_the_v2_state_path_and_labels_a_fixture(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            state_root = Path(directory) / "state"
+            fixture_path = state_root / "aap-demo" / "scenario.yaml"
+            fixture_path.parent.mkdir(parents=True)
+            fixture_path.write_text("scenario: esd\nphase: synthetic-fixture\n", encoding="utf-8")
+            with patch.dict(
+                os.environ,
+                {"XDG_STATE_HOME": str(state_root)},
+                clear=True,
+            ):
+                summary = dashboard.scenario_summary()
+        self.assertEqual(summary["id"], "esd")
+        self.assertEqual(summary["phase"], "synthetic-fixture")
+        self.assertEqual(summary["workspace"]["phase"], "synthetic-fixture")
+        self.assertEqual(summary["workspace"]["lifecycle"][1]["state"], "ready")
+
     def test_rhis_catalog_exposes_only_non_executing_release_planning_metadata(self) -> None:
         catalog = dashboard.rhis_catalog()
         self.assertFalse(catalog["installed"])

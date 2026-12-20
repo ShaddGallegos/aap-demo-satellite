@@ -57,3 +57,41 @@ def test_approval_status_rejects_a_nonmatching_scope(
                 boundary="local",
             ),
         )
+
+
+def test_fixture_records_one_local_synthetic_profile_only(app_ctx: AppContext) -> None:
+    app_ctx.assume_yes = True
+
+    rc = ops.scenario(
+        app_ctx,
+        argparse.Namespace(scenario_action="fixture", scenario="demo", record=True),
+    )
+
+    stored = scenarios.read_state(app_ctx)
+    assert rc == 0
+    assert stored is not None
+    assert stored["phase"] == "synthetic-fixture"
+    assert stored["fixture"]["external_actions"] is False
+    assert "Synthetic scenario fixture is ready." in app_ctx.console.stdout
+    assert "Next: run `aap-demo scenario test`" in app_ctx.console.stdout
+
+
+def test_fixture_rejects_recording_all_profiles(app_ctx: AppContext) -> None:
+    app_ctx.assume_yes = True
+
+    with pytest.raises(UsageError, match="all fixtures"):
+        ops.scenario(
+            app_ctx,
+            argparse.Namespace(scenario_action="fixture", scenario="all", record=True),
+        )
+
+
+def test_fixture_all_explains_how_to_select_one_profile(app_ctx: AppContext) -> None:
+    rc = ops.scenario(
+        app_ctx,
+        argparse.Namespace(scenario_action="fixture", scenario="all", record=False),
+    )
+
+    assert rc == 0
+    assert "Synthetic fixture set is ready." in app_ctx.console.stdout
+    assert "--scenario rhis --record --yes" in app_ctx.console.stdout

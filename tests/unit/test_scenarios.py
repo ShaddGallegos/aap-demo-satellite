@@ -106,6 +106,31 @@ def test_plan_uses_profile_defaults_without_contacting_any_endpoint() -> None:
     assert "credential" in " ".join(plan["limitations"]).lower()
 
 
+def test_fixture_plan_is_deterministic_non_secret_and_cannot_run_an_action() -> None:
+    fixture = scenarios.fixture_plan("rhis")
+    assert fixture["scenario"] == "esd"
+    assert fixture["phase"] == "synthetic-fixture"
+    assert fixture["fixture"]["target_boundary"] == "local-simulated-only"
+    assert fixture["fixture"]["data_classification"] == "synthetic-non-secret"
+    assert fixture["fixture"]["external_actions"] is False
+    assert "vault_key" not in str(fixture)
+
+
+def test_fixture_plan_for_all_profiles_is_output_only() -> None:
+    fixture = scenarios.fixture_plan("all")
+    assert fixture["external_actions"] is False
+    assert len(fixture["profiles"]) == len(scenarios.SCENARIOS)
+
+
+def test_workspace_summary_makes_a_recorded_fixture_ready_for_local_validation() -> None:
+    workspace = scenarios.workspace_summary("rhis", "synthetic-fixture")
+
+    assert workspace["phase"] == "synthetic-fixture"
+    assert workspace["lifecycle"][1]["state"] == "ready"
+    assert "run scenario test" in workspace["readiness"][0]["detail"]
+    assert workspace["external_actions"] is False
+
+
 def test_plan_rejects_unknown_products() -> None:
     with pytest.raises(UsageError, match="unknown scenario product"):
         scenarios.plan("demo", ["aap,not-a-product"], "microshift", "auto")

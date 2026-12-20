@@ -182,6 +182,16 @@ def test_hidden_roadmap_executor_accepts_the_admin_subcommand_and_long_options()
     ]
 
 
+def test_hidden_roadmap_executor_accepts_a_local_development_fixture() -> None:
+    args = build_parser().parse_args(
+        _rewrite_hidden_executor(
+            ["aap-roadmap-executor", "--items=1", "--development_fixture=rhis"]
+        )
+    )
+
+    assert args.executor_options == ["item=1", "development_fixture=rhis"]
+
+
 def test_status_accepts_the_explicit_interactive_secret_opt_in() -> None:
     args = build_parser().parse_args(["status", "--show-secrets"])
     assert args.show_secrets is True
@@ -230,6 +240,16 @@ def test_scenario_approval_status_requires_an_exact_scope() -> None:
         parser.parse_args(
             ["scenario", "approval-status", "--roadmap-id", "RM-AUTO-01", "--scenario", "rhis"]
         )
+
+
+def test_scenario_fixture_requires_an_explicit_profile_and_can_be_recorded() -> None:
+    parser = build_parser()
+    args = parser.parse_args(["scenario", "fixture", "--scenario", "rhis", "--record", "--yes"])
+    assert args.scenario_action == "fixture"
+    assert args.scenario == "rhis"
+    assert args.record is True
+    with pytest.raises(SystemExit):
+        parser.parse_args(["scenario", "fixture"])
 
 
 # -- dispatch ---------------------------------------------------------------

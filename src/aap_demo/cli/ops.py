@@ -141,6 +141,27 @@ def scenario(ctx: AppContext, args: argparse.Namespace) -> int:
         data = scenarios_mod.binding_plan(state)
         output.render(ctx.console, data, output=ctx.output if is_structured(ctx.output) else "yaml")
         return 0
+    if action == "fixture":
+        if args.record and args.scenario == "all":
+            raise UsageError("recording all fixtures is not supported")
+        if args.record and not ctx.assume_yes:
+            raise UsageError(
+                "recording a synthetic fixture requires --yes",
+                hint="Review the local-only fixture, then add --record --yes.",
+            )
+        data = scenarios_mod.fixture_plan(args.scenario)
+        recorded_path = None
+        if args.record:
+            path = scenarios_mod.write_state(ctx, data)
+            recorded_path = display_path(path, Path.home())
+            ctx.console.success(f"Synthetic scenario fixture recorded at {recorded_path}")
+        output.render(
+            ctx.console,
+            data,
+            output=ctx.output,
+            text=lambda: _fixture_human_summary(data, recorded_path=recorded_path),
+        )
+        return 0
     if action == "update":
         state = scenarios_mod.read_state(ctx)
         if not state:
@@ -183,11 +204,45 @@ def scenario(ctx: AppContext, args: argparse.Namespace) -> int:
         path = scenarios_mod.write_state(ctx, data)
         ctx.console.success(f"Scenario design state recorded at {display_path(path, Path.home())}")
     if action == "test":
-        if data.get("phase") != "design" or data.get("scenario") not in scenarios_mod.SCENARIOS:
+        if (
+            data.get("phase") not in {"design", "synthetic-fixture"}
+            or data.get("scenario") not in scenarios_mod.SCENARIOS
+        ):
             raise UsageError("scenario state does not match the Phase-1 contract")
         ctx.console.success("Scenario profile is valid; no live integration was tested.")
     output.render(ctx.console, data, output=ctx.output if is_structured(ctx.output) else "yaml")
     return 0
+
+
+def _fixture_human_summary(data: Dict[str, Any], *, recorded_path: str | None) -> str:
+    """Explain fixture results and the one safe next step in ordinary CLI output."""
+    if data.get("fixture") is True:
+        profiles = data.get("profiles", [])
+        return (
+            "Synthetic fixture set is ready.\n"
+            f"Profiles: {len(profiles)} local-only scenario definitions\n"
+            "What it proves: fixture generation only; no target, credential, or install was used.\n"
+            "Next: select one profile and run `aap-demo scenario fixture "
+            "--scenario rhis --record --yes`.\n"
+            "For a test script: rerun with `--output json`."
+        )
+
+    fixture = data["fixture"]
+    name = fixture["name"]
+    state = f"Saved local state: {recorded_path}\n" if recorded_path else "Local state: not saved\n"
+    next_step = (
+        "Next: run `aap-demo scenario test` to validate the saved fixture.\n"
+        if recorded_path
+        else "Next: review it, then add `--record --yes` to save it for validation.\n"
+    )
+    return (
+        "Synthetic scenario fixture is ready.\n"
+        f"Fixture: {name}\n"
+        f"Scope: {fixture['target_boundary']} | data: {fixture['data_classification']}\n"
+        f"{state}"
+        f"{next_step}"
+        "Boundary: it cannot approve, connect to, install on, reset, or monitor a target."
+    )
 
 
 def _store_scenario_intake_in_vault(ctx: AppContext, data: dict) -> None:

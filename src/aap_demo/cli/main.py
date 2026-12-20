@@ -272,7 +272,8 @@ def build_parser(
         description=(
             "Record a local roadmap-executor request and Git-note provenance. "
             "Use --items=NUMBER|all, --continue_on_failure=true|false, and "
-            "--stop_for_approval=true|false."
+            "--stop_for_approval=true|false. Add --development_fixture=SCENARIO "
+            "to save one synthetic, local-only test fixture."
         ),
         parents=[globals_parser],
         formatter_class=_Formatter,
@@ -358,6 +359,37 @@ profile and `plan` before `record --yes`.
         parents=[globals_parser],
         formatter_class=_Formatter,
     ).set_defaults(func=ops.scenario)
+    fixture_parser = scenario_sub.add_parser(
+        "fixture",
+        help="Render a deterministic local-only scenario fixture for test or demo validation",
+        description=(
+            "Create a safe, synthetic stand-in for one scenario. It stores no credentials, "
+            "customer data, or target inventory and cannot contact or change a target."
+        ),
+        epilog="""\
+FIXTURE QUICK START:
+    aap-demo scenario fixture --scenario rhis --record --yes
+    aap-demo scenario test
+    aap-demo dashboard --no-open
+
+Use --output json when a test script needs the complete fixture. `--record` changes
+only local scenario state and requires --yes. A fixture is not deployment evidence.
+""",
+        parents=[globals_parser],
+        formatter_class=_Formatter,
+    )
+    fixture_parser.add_argument(
+        "--scenario",
+        choices=(*scenario_names, "all"),
+        required=True,
+        help="One public scenario, or all for non-recording fixture output",
+    )
+    fixture_parser.add_argument(
+        "--record",
+        action="store_true",
+        help="Record one synthetic fixture as local scenario state; requires --yes",
+    )
+    fixture_parser.set_defaults(func=ops.scenario)
     for action, help_text in (
         ("plan", "Render a non-live scenario plan"),
         ("record", "Record approved non-secret scenario intent locally"),
@@ -601,6 +633,7 @@ def _rewrite_hidden_executor(argv: Sequence[str]) -> List[str]:
         "--continue_on_failure": "continue_on_failure",
         "--stop_for_approval": "stop_for_approval",
         "--changelog_item": "changelog_item",
+        "--development_fixture": "development_fixture",
     }
     tokens = list(argv)
     positions = [index for index, token in enumerate(tokens) if token in selectors]

@@ -28,6 +28,7 @@ still run with [the older command](../guides/older-command.md).
 | `scenario --RHIS [--port PORT]` | Record the simulated-only RHIS (Red Hat Infrastructure Standard) scenario, then open its dashboard on the selected localhost port. It does not connect to RHIS or make infrastructure, credential, or Git changes. |
 | `scenario list` / `scenario describe --scenario NAME` | List the supported non-live profiles or show one profile's purpose, differentiator, safe command sequence, and boundary. Use `describe` before selecting a profile; neither command changes state or contacts a target. |
 | `scenario plan --scenario NAME` / `scenario record --scenario NAME --yes` / `scenario test` | Render a profile, record reviewed non-secret intent, or validate the recorded profile. `record` is local-only and requires `--yes`; none of these commands provisions a target. |
+| `scenario fixture --scenario NAME\|all [--record --yes]` | Render deterministic synthetic, non-secret decisions for test or demo validation. `--record --yes` writes one fixture to local scenario state so the normal dashboard/CLI validation path can be exercised. Ordinary output gives the next safe command; JSON/YAML preserve complete data for a test script. Fixtures never authorize or contact a target. |
 | `scenario configure` | Run a non-secret, numbered approval survey for one scenario. Single-select questions accept a number or stable name; multi-select questions accept comma-separated numbers or names. It encrypts the intake in the shared Vault and leaves only references in local state, so an identical rerun is safe and idempotent. |
 | `scenario approve --roadmap-id RM-AUTO-01` | Collect one explicit numbered approval for an allow-listed scenario and `local` or `simulated` boundary. Only an affirmative decision is retained, for 24 hours, as non-secret encrypted-Vault metadata; it cannot approve a live or external action. |
 | `scenario approval-status --roadmap-id RM-AUTO-01 --scenario NAME --boundary local` | Read one matching approval through the encrypted-Vault helper and emit only redacted scope, expiry, and current/expired evidence. It fails closed when the record is missing, malformed, expired, or for another scenario/boundary. |
@@ -90,13 +91,18 @@ This advanced source-checkout control is intentionally absent from ordinary
 aap-demo aap-roadmap-executor --items=1
 aap-demo aap-roadmap-executor --items=all --continue_on_failure=true \
   --stop_for_approval=false --changelog_item="local roadmap batch authorized"
+aap-demo aap-roadmap-executor --items=1 --development_fixture=rhis
 ```
 
 The earlier `--aap-roadmap-executor item=1` form remains supported. The hidden
 admin subcommand accepts `--items=NUMBER|all`,
 `--continue_on_failure=true|false`,
 `--stop_for_approval=true|false`, and an optional non-secret
-`--changelog_item=TEXT`. The default is `--stop_for_approval=true`.
+`--changelog_item=TEXT`. The optional `--development_fixture=SCENARIO` saves
+one deterministic, synthetic local scenario fixture for the executor's
+development/test path; `all` is not allowed because it would overwrite the
+single local scenario state ambiguously. The default is
+`--stop_for_approval=true`.
 The command records the local user, UTC date, `changelog_item`, requested
 batch, and a request ID in the Unreleased authorization-record section of
 `CHANGELOG.md`, a local state file, and a Git note on the current commit.
@@ -173,3 +179,6 @@ Use the older command for portal, Automation Orchestrator, and the image cache.
 - `2026-12-20T18:15:30Z` — Requested by: user — Change: add TAO executor syntax and warning —
   Synopsis: Documented the hidden admin subcommand, long-option syntax, safe default, and visible
   TAO warning with retained technical-control boundaries.
+- `2026-12-20T19:07:29Z` — Requested by: user — Change: add synthetic scenario fixtures —
+  Synopsis: Documented deterministic fixture rendering and optional local recording for demo and
+  test validation, human next-step guidance, and executor fixture handoff without target authorization.

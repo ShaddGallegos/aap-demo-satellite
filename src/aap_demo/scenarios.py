@@ -161,6 +161,59 @@ SCENARIO_LIFECYCLE = (
     ("clean-up", "Clean up"),
 )
 
+FIXTURE_OWNER = "synthetic-fixture-owner"
+FIXTURE_RETENTION_DAYS = 1
+
+
+def fixture_plan(name: str) -> Dict[str, Any]:
+    """Build a deterministic non-secret scenario fixture for tests and demos.
+
+    A fixture uses the normal planning shape so CLI and dashboard tests exercise
+    the same rendering and validation paths. It is deliberately not an approval,
+    credential, target inventory, or action adapter.
+    """
+    if name == "all":
+        return {
+            "schema_version": 1,
+            "fixture": True,
+            "mode": "synthetic-local-only",
+            "profiles": [fixture_plan(scenario) for scenario in public_scenario_names()],
+            "external_actions": False,
+        }
+    public_name = name
+    name = scenario_key(name)
+    if name not in SCENARIOS:
+        raise UsageError(f"unknown scenario: {name}")
+    data = plan(name, [], "microshift", "auto")
+    data.update(
+        {
+            "scenario": name,
+            "phase": "synthetic-fixture",
+            "fixture": {
+                "schema_version": 1,
+                "name": f"{public_name}-synthetic-fixture",
+                "owner": FIXTURE_OWNER,
+                "purpose": SCENARIOS[name]["purpose"],
+                "target_boundary": "local-simulated-only",
+                "data_classification": "synthetic-non-secret",
+                "retention_days": FIXTURE_RETENTION_DAYS,
+                "export_recipients": [],
+                "success_criteria": [
+                    "The scenario workspace renders its profile and lifecycle state.",
+                    "The fixture records no credential, target, customer data, or external action.",
+                    "The fixture can be removed by deleting only its local scenario state.",
+                ],
+                "external_actions": False,
+            },
+        }
+    )
+    data["limitations"] = [
+        *data["limitations"],
+        "This synthetic fixture is test and demo evidence only. It cannot approve, connect to, "
+        "install on, reset, or monitor a target.",
+    ]
+    return data
+
 
 def split_products(values: Iterable[str]) -> list[str]:
     products = [item.strip() for value in values for item in value.split(",") if item.strip()]
@@ -213,23 +266,35 @@ def workspace_summary(name: str, phase: str = "design") -> Dict[str, Any]:
     name = scenario_key(name)
     if name not in SCENARIOS:
         raise UsageError(f"unknown scenario: {name}")
+    fixture = phase == "synthetic-fixture"
     lifecycle = [
         {
             "id": identifier,
             "label": label,
-            "state": "complete" if identifier == "plan" else "blocked",
+            "state": (
+                "complete"
+                if identifier == "plan"
+                else "ready"
+                if fixture and identifier == "validate"
+                else "blocked"
+            ),
         }
         for identifier, label in SCENARIO_LIFECYCLE
     ]
     return {
-        "phase": phase if phase == "design" else "unknown",
+        "phase": phase if phase in {"design", "synthetic-fixture"} else "unknown",
         "lifecycle": lifecycle,
         "readiness": [
             {
                 "id": "profile",
                 "label": "Scenario profile",
                 "state": "ready",
-                "detail": "Local non-live design is recorded.",
+                "detail": (
+                    "Synthetic local scenario fixture is recorded; "
+                    "run scenario test to validate it."
+                    if fixture
+                    else "Local non-live design is recorded."
+                ),
             },
             {
                 "id": "action-adapter",

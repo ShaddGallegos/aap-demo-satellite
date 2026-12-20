@@ -795,6 +795,65 @@ Entries are appended in the order sessions occur.
 - Next decision: Approve the dependency catalog and feature semantics, then expose
   consistent lifecycle state with positive and unavailable-dependency tests.
 
+### 2026-12-20T19:03:08Z — RM-SCENARIO-05
+
+- Status: `blocked`
+- Scope: Assess expansion of the product-owned scenario taxonomy.
+- Validation: Reviewed the active roadmap row, current scenario catalog, local
+  TAO request record, and documented non-live boundaries; no target, service,
+  credential, or external action ran.
+- Failure or blocker: The required audience, target, retention, success, and
+  duplication decisions for proposed profiles are not defined. A TAO request
+  cannot supply those missing product definitions.
+- Next decision: Define the accepted profiles and their boundaries before
+  adding a scenario or removing an existing one.
+
+### 2026-12-20T19:03:08Z — RM-SCENARIO-06
+
+- Status: `blocked`
+- Scope: Assess the common scenario lifecycle, readiness, and evidence bundle.
+- Validation: Reviewed the active row, delivered local lifecycle foundation,
+  local TAO request record, and no-action test boundary; no external action ran.
+- Failure or blocker: Evidence fields, retention, export recipients, and the
+  planning-versus-action-adapter boundary are not specified.
+- Next decision: Define those evidence and action-boundary decisions before
+  extending the shared lifecycle contract.
+
+### 2026-12-20T19:03:08Z — RM-DEMO-01
+
+- Status: `blocked`
+- Scope: Assess guided Demo story mode and synthetic-data reset.
+- Validation: Reviewed the active row, existing Demo workspace, local TAO
+  request record, and local-only boundary; no reset or external action ran.
+- Failure or blocker: The synthetic-data model, retention, presenter roles,
+  and AAP template boundary are undefined.
+- Next decision: Define the Demo model and reset boundary before creating
+  stateful story or reset behavior.
+
+### 2026-12-20T19:03:08Z — RM-POC-01
+
+- Status: `blocked`
+- Scope: Assess the PoC acceptance-evidence tracker.
+- Validation: Reviewed the active row, existing PoC workspace, local TAO
+  request record, and no-action boundary; no customer, metric source, or export
+  was accessed.
+- Failure or blocker: Criteria schema, metric sources, evidence retention and
+  export recipients, and the disposable-lab boundary are undefined.
+- Next decision: Define the evaluation contract before implementing retained
+  criteria or evidence handling.
+
+### 2026-12-20T19:03:08Z — RM-CONSULTING-01
+
+- Status: `blocked`
+- Scope: Assess the Consulting discovery, decision, risk, and handoff workspace.
+- Validation: Reviewed the active row, existing Consulting workspace, local TAO
+  request record, and no-customer-connection boundary; no customer data,
+  credential, connection, or handoff was created.
+- Failure or blocker: The assessment taxonomy, customer-data classification and
+  retention, handoff recipient, and connection boundary are undefined.
+- Next decision: Define those engagement controls before retaining discovery or
+  handoff records.
+
 ## Edit history
 
 - `2026-12-17T17:41:11Z` — Requested by: user — Change: create a skill and agent to cycle roadmap
@@ -854,3 +913,6 @@ Entries are appended in the order sessions occur.
 - `2026-12-20T17:58:33Z` — Requested by: user — Change: run aap-roadmap-executor —
   Synopsis: Recorded five sequential-row assessments and their redacted approval, policy,
   planning, recovery, and dependency blockers before requeuing them.
+- `2026-12-20T19:03:08Z` — Requested by: user — Change: run aap-roadmap-executor —
+  Synopsis: Recorded the next five scenario assessments and requeued their missing product,
+  data-retention, target, and action-boundary decisions.
