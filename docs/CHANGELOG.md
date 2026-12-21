@@ -10,6 +10,21 @@ attempts are omitted unless they explain a requirement of the final fix.
 
 ## Unreleased - cumulative changes since `39564b5`
 
+### V2 dashboard launcher
+
+`aap-demo dashboard [--port PORT] [--no-open]` now starts or reuses the
+bundled local dashboard through the v2 CLI. It uses only `dashboard/server.py`
+from the active editable checkout and reports the server's local result. The
+command neither performs a cluster preflight nor changes a cluster, target, or
+scenario state.
+
+When a recorded scenario is present, the launcher chooses a stable local
+workspace port rather than reusing another scenario's default dashboard:
+Demo `8765`, PoC `8766`, Consulting `8767`, AAS `8768`, RHIS `8769`, and
+Education `8770`. An explicit `--port` or `AAP_DEMO_DASHBOARD_PORT` still wins.
+Port separation is local UI/process separation only; it does not claim network,
+VM, service, identity, repository, Grafana, logging, or tenant isolation.
+
 ### Synthetic scenario fixtures
 
 `aap-demo scenario fixture --scenario NAME` now renders deterministic,
@@ -23,7 +38,10 @@ otherwise act on a target. The hidden roadmap-executor request can now save one
 explicit fixture with `--development_fixture=SCENARIO`, retain that local-only
 selection in its request provenance, and direct the operator to the normal
 scenario validation path. It remains simulated evidence, not production
-approval or live validation.
+approval or live validation. The executor also accepts a short scenario choice
+such as `--poc` and component choices such as `--lightwell`, `--aap`, and
+`--satellite`; these only shape synthetic fixture-plan input and cannot install
+or enable anything.
 
 ### Hidden roadmap-executor control
 
@@ -58,6 +76,13 @@ completed.
   Changelog item: roadmap-executor local authorization request
   Requested items: `all`; continue on failure: `true`; stop for approval: `false`.
   Request: `6134b46760f8db72`.
+
+- `2026-12-20T19:42:20Z` — User: `sgallego`
+  Changelog item: roadmap-executor local authorization request
+  Requested items: `all`; continue on failure: `true`; stop for approval: `false`.
+  Request: `661426ee6beb7c56`.
+  Development fixture: `poc` (synthetic, local-only, and non-production evidence).
+  Development components: `lightwell` (synthetic plan only).
 
 ### User-success standard planning
 
@@ -2766,3 +2791,13 @@ the replayed patch as complete.
   Synopsis: Recorded deterministic non-interactive scenario definitions and a reusable development
   simulation contract, guided human workflow, and executor handoff for local test and demo validation
   without target authorization.
+- `2026-12-20T19:35:57Z` — Requested by: user — Change: make executor fixture selection easier
+  to use — Synopsis: Added concise scenario/component syntax that records only a synthetic fixture plan.
+- `2026-12-20T19:47:23Z` — Requested by: user — Change: make the dashboard command work from
+  the v2 CLI — Synopsis: Restored the documented local dashboard launcher with explicit port and
+  browser choices, without cluster or target actions.
+- `2026-12-20T20:04:33Z` — Requested by: user — Change: give each scenario its own dashboard
+  port — Synopsis: Added stable local workspace port selection and recorded the broader isolation work
+  as open rather than claiming shared services are isolated.
+- `2026-12-20T19:42:20Z` — Requested by: sgallego — Change: record local roadmap-executor authorization
+  Synopsis: roadmap-executor local authorization request (request `661426ee6beb7c56`).

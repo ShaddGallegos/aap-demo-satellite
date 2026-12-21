@@ -24,7 +24,7 @@ still run with [the older command](../guides/older-command.md).
 | `create --lightwell --sno` | Build the reviewed Lightwell learning foundation on Single-node OpenShift. It includes the AAP demo, Satellite, local-model Lightspeed, retained Gitea, and a retained local Grafana VM. Grafana has no data source until its owner adds an approved one. The command still requires the documented local credentials, feature acknowledgements, KVM/libvirt host, and SNO capacity. |
 | `deploy` | Install AAP. Default channel is `stable-2.7`. See [Choose a version](../guides/choose-a-version.md) and [Subscription](../guides/subscription.md). |
 | `status` | Show the web address, the admin password, and whether things are up. `status --json` also returns a validated, redacted `operation` summary when a local dashboard operation record exists; it is `null` when no safe record is available. |
-| `dashboard [--port PORT] [--no-open]` | Start or reuse a localhost dashboard. The default port is `8765`; a different port runs alongside it with an independent health endpoint and local log. |
+| `dashboard [--port PORT] [--no-open]` | Start or reuse the bundled localhost dashboard. With a recorded scenario, the default is its stable workspace port: Demo `8765`, PoC `8766`, Consulting `8767`, AAS `8768`, RHIS `8769`, or Education `8770`. A different `--port` runs alongside it with an independent health endpoint and local log. `--no-open` leaves browser launch to the operator. |
 | `scenario --RHIS [--port PORT]` | Record the simulated-only RHIS (Red Hat Infrastructure Standard) scenario, then open its dashboard on the selected localhost port. It does not connect to RHIS or make infrastructure, credential, or Git changes. |
 | `scenario list` / `scenario describe --scenario NAME` | List the supported non-live profiles or show one profile's purpose, differentiator, safe command sequence, and boundary. Use `describe` before selecting a profile; neither command changes state or contacts a target. |
 | `scenario plan --scenario NAME` / `scenario record --scenario NAME --yes` / `scenario test` | Render a profile, record reviewed non-secret intent, or validate the recorded profile. `record` is local-only and requires `--yes`; none of these commands provisions a target. |
@@ -91,7 +91,7 @@ This advanced source-checkout control is intentionally absent from ordinary
 aap-demo aap-roadmap-executor --items=1
 aap-demo aap-roadmap-executor --items=all --continue_on_failure=true \
   --stop_for_approval=false --changelog_item="local roadmap batch authorized"
-aap-demo aap-roadmap-executor --items=1 --development_fixture=rhis
+aap-demo aap-roadmap-executor --items=all --poc --lightwell --aap --ao --satellite
 ```
 
 The earlier `--aap-roadmap-executor item=1` form remains supported. The hidden
@@ -103,6 +103,15 @@ one deterministic, synthetic local scenario fixture for the executor's
 development/test path; `all` is not allowed because it would overwrite the
 single local scenario state ambiguously. The default is
 `--stop_for_approval=true`.
+
+For a human-friendly development request, use one scenario shortcut (`--demo`,
+`--poc`, `--consulting`, `--aas`, `--rhis`, or `--education`) instead of
+typing `--development_fixture=SCENARIO`. Add any supported component shortcut:
+`--aap`, `--ao`, `--eda`, `--satellite`, `--lightwell`, `--fleet-reporting`,
+or `--pqc-readiness`. Components are saved as synthetic fixture-plan input;
+they do not install, enable, pull, configure, or contact anything. Automation
+may instead supply a comma-separated
+`--development_components=aap,ao,satellite` value.
 The command records the local user, UTC date, `changelog_item`, requested
 batch, and a request ID in the Unreleased authorization-record section of
 `CHANGELOG.md`, a local state file, and a Git note on the current commit.
@@ -182,3 +191,10 @@ Use the older command for portal, Automation Orchestrator, and the image cache.
 - `2026-12-20T19:07:29Z` — Requested by: user — Change: add synthetic scenario fixtures —
   Synopsis: Documented deterministic fixture rendering and optional local recording for demo and
   test validation, human next-step guidance, and executor fixture handoff without target authorization.
+- `2026-12-20T19:35:57Z` — Requested by: user — Change: make executor fixture selection easier
+  to use — Synopsis: Documented scenario and component shortcuts for local synthetic fixture plans
+  without installation behavior.
+- `2026-12-20T19:47:23Z` — Requested by: user — Change: make the dashboard command work from
+  the v2 CLI — Synopsis: Documented the local dashboard launcher, port choice, and browser opt-out.
+- `2026-12-20T20:04:33Z` — Requested by: user — Change: give each scenario its own dashboard
+  port — Synopsis: Documented stable workspace port selection and explicit-port override behavior.

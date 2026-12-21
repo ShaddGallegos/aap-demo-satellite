@@ -259,6 +259,15 @@ def build_parser(
     oc_parser.set_defaults(func=ops.oc)
     add("update", "Update aap-demo to the latest release").set_defaults(func=ops.update)
     add("version", "Show aap-demo version and build metadata").set_defaults(func=ops.version)
+    p = add("dashboard", "Start or reuse the local aap-demo dashboard")
+    p.add_argument(
+        "--port",
+        metavar="PORT",
+        type=int,
+        help="Local dashboard port (default: AAP_DEMO_DASHBOARD_PORT or 8765)",
+    )
+    p.add_argument("--no-open", action="store_true", help="Start without opening a browser")
+    p.set_defaults(func=ops.dashboard)
     add("redhat-status", "Check Red Hat registry status", aliases=["rh-status"]).set_defaults(
         func=ops.redhat_status
     )
@@ -273,7 +282,7 @@ def build_parser(
             "Record a local roadmap-executor request and Git-note provenance. "
             "Use --items=NUMBER|all, --continue_on_failure=true|false, and "
             "--stop_for_approval=true|false. Add --development_fixture=SCENARIO "
-            "to save one synthetic, local-only test fixture."
+            "or a scenario shortcut such as --poc to save one synthetic, local-only test fixture."
         ),
         parents=[globals_parser],
         formatter_class=_Formatter,
@@ -551,7 +560,7 @@ def _config_error_hint(path: Path) -> str:
 def _runs_without_config(args: argparse.Namespace) -> bool:
     """Commands that must keep working so a user can repair a bad configuration."""
     command = getattr(args, "command", None)
-    if command in (None, "help", "version"):
+    if command in (None, "help", "version", "dashboard"):
         return True
     return command == "config" and getattr(args, "config_action", None) in ("path", "edit")
 
@@ -634,7 +643,10 @@ def _rewrite_hidden_executor(argv: Sequence[str]) -> List[str]:
         "--stop_for_approval": "stop_for_approval",
         "--changelog_item": "changelog_item",
         "--development_fixture": "development_fixture",
+        "--development_components": "development_components",
     }
+    scenario_shortcuts = {f"--{name}": name for name in scenarios_mod.public_scenario_names()}
+    component_shortcuts = {f"--{name}": name for name in scenarios_mod.KNOWN_PRODUCTS}
     tokens = list(argv)
     positions = [index for index, token in enumerate(tokens) if token in selectors]
     if not positions:
@@ -646,6 +658,12 @@ def _rewrite_hidden_executor(argv: Sequence[str]) -> List[str]:
         )
     rewritten: List[str] = ["_roadmap-executor"]
     for token in tokens[1:]:
+        if token in scenario_shortcuts:
+            rewritten.append(f"development_fixture={scenario_shortcuts[token]}")
+            continue
+        if token in component_shortcuts:
+            rewritten.append(f"development_component={component_shortcuts[token]}")
+            continue
         matched = next((option for option in aliases if token.startswith(option + "=")), None)
         if matched:
             rewritten.append(f"{aliases[matched]}={token.partition('=')[2]}")

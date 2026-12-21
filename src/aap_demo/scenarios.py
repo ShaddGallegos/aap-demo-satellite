@@ -112,6 +112,14 @@ SCENARIOS: Dict[str, Dict[str, Any]] = {
     },
 }
 SCENARIO_ALIASES = {"rhis": "esd"}
+SCENARIO_DASHBOARD_PORTS = {
+    "demo": 8765,
+    "poc": 8766,
+    "consulting": 8767,
+    "aas": 8768,
+    "esd": 8769,
+    "education": 8770,
+}
 
 OPENSHIFT_CHOICES = frozenset({"microshift", "sno", "ocp", "none"})
 PLATFORM_CHOICES = frozenset(
@@ -165,7 +173,7 @@ FIXTURE_OWNER = "synthetic-fixture-owner"
 FIXTURE_RETENTION_DAYS = 1
 
 
-def fixture_plan(name: str) -> Dict[str, Any]:
+def fixture_plan(name: str, products: Iterable[str] = ()) -> Dict[str, Any]:
     """Build a deterministic non-secret scenario fixture for tests and demos.
 
     A fixture uses the normal planning shape so CLI and dashboard tests exercise
@@ -184,7 +192,7 @@ def fixture_plan(name: str) -> Dict[str, Any]:
     name = scenario_key(name)
     if name not in SCENARIOS:
         raise UsageError(f"unknown scenario: {name}")
-    data = plan(name, [], "microshift", "auto")
+    data = plan(name, products, "microshift", "auto")
     data.update(
         {
             "scenario": name,
@@ -231,6 +239,14 @@ def scenario_key(name: str) -> str:
 def public_scenario_names() -> tuple[str, ...]:
     """Return display/CLI scenario names without exposing retired terminology."""
     return tuple("rhis" if name == "esd" else name for name in SCENARIOS)
+
+
+def dashboard_port(name: str) -> int:
+    """Return the stable local dashboard port for one supported scenario."""
+    key = scenario_key(name)
+    if key not in SCENARIOS:
+        raise UsageError(f"unknown scenario: {name}")
+    return SCENARIO_DASHBOARD_PORTS[key]
 
 
 def public_profiles() -> Dict[str, Dict[str, Any]]:

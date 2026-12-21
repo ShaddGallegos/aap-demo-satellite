@@ -75,6 +75,11 @@ can be tested. A fixture has no credentials, customer data, target inventory,
 or action adapter and cannot install, reset, connect to, or monitor anything.
 The default command output states what was saved and gives the next command;
 use `--output json` only when a test script needs the complete fixture.
+`dashboard` starts or reuses the bundled localhost dashboard; it displays
+synthetic state as local simulated evidence, not as installation or target
+health. A recorded fixture chooses a stable workspace port: Demo `8765`, PoC
+`8766`, Consulting `8767`, AAS `8768`, RHIS `8769`, and Education `8770`. Use
+`--port` only when deliberately opening an additional local dashboard instance.
 
 ### Start a roadmap batch with a development fixture
 
@@ -84,16 +89,30 @@ scenario state and records the selection in the executor request, local state,
 Git note, and changelog authorization record:
 
 ```console
-aap-demo aap-roadmap-executor --items=1 --development_fixture=rhis
+aap-demo aap-roadmap-executor --items=1 --rhis --aap --ao --satellite
 aap-demo scenario test
 ```
 
 Choose one supported scenario (`demo`, `poc`, `consulting`, `aas`, `rhis`, or
 `education`); `all` is intentionally rejected because a single saved state
-must be unambiguous. The executor request still does not implement a roadmap
-item, contact a service, or turn fixture evidence into production evidence.
-The reviewed executor workflow can use the fixture while it develops and tests
-the bounded item.
+must be unambiguous. The scenario shortcut is equivalent to
+`--development_fixture=SCENARIO`. Optional component shortcuts (`--aap`,
+`--ao`, `--eda`, `--satellite`, `--lightwell`, `--fleet-reporting`, and
+`--pqc-readiness`) select the synthetic component plan. The equivalent
+machine-friendly form is `--development_components=aap,ao,satellite`.
+
+For example, a PoC test plan that starts from Lightwell is:
+
+```console
+aap-demo aap-roadmap-executor --items=all --stop_for_approval=false \
+  --poc --lightwell --aap --ao --satellite
+aap-demo scenario test
+```
+
+The executor request still does not implement a roadmap item, install a
+component, contact a service, or turn fixture evidence into production
+evidence. The reviewed executor workflow can use the fixture while it develops
+and tests the bounded item.
 
 ### Development simulation contract
 
@@ -120,3 +139,10 @@ its separate real approval and live-evidence requirements are met.
   Synopsis: Documented deterministic non-interactive scenario definitions and the reusable
   development simulation contract, guided validation path, and roadmap-executor handoff for
   local test and demo validation.
+- `2026-12-20T19:35:57Z` — Requested by: user — Change: make executor fixture selection easier
+  to use — Synopsis: Added short scenario and component choices for a single synthetic test plan
+  without adding an installation action.
+- `2026-12-20T19:47:23Z` — Requested by: user — Change: make the dashboard command work from
+  the v2 CLI — Synopsis: Clarified the fixture-to-dashboard local-only path and evidence boundary.
+- `2026-12-20T20:04:33Z` — Requested by: user — Change: give each scenario its own dashboard
+  port — Synopsis: Documented stable PoC, RHIS, and other scenario workspace ports for fixture review.

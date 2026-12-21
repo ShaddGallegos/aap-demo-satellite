@@ -49,7 +49,7 @@ BASH_ALIASES = {"rh-status": "redhat-status", "deploy-all": "deploy"}
 
 #: New supported commands in the rewrite. Unimplemented placeholders are kept
 #: out of this list and the parser's normal help until they have behavior.
-NEW_COMMANDS = ["oc", "fleet"]
+NEW_COMMANDS = ["oc", "fleet", "dashboard"]
 
 
 @pytest.fixture(scope="module")
@@ -192,9 +192,31 @@ def test_hidden_roadmap_executor_accepts_a_local_development_fixture() -> None:
     assert args.executor_options == ["item=1", "development_fixture=rhis"]
 
 
+def test_hidden_roadmap_executor_accepts_human_scenario_and_component_shortcuts() -> None:
+    args = build_parser().parse_args(
+        _rewrite_hidden_executor(
+            ["aap-roadmap-executor", "--items=all", "--poc", "--lightwell", "--aap"]
+        )
+    )
+
+    assert args.executor_options == [
+        "item=all",
+        "development_fixture=poc",
+        "development_component=lightwell",
+        "development_component=aap",
+    ]
+
+
 def test_status_accepts_the_explicit_interactive_secret_opt_in() -> None:
     args = build_parser().parse_args(["status", "--show-secrets"])
     assert args.show_secrets is True
+
+
+def test_dashboard_accepts_a_port_and_browser_opt_out() -> None:
+    args = build_parser().parse_args(["dashboard", "--port", "9876", "--no-open"])
+
+    assert args.port == 9876
+    assert args.no_open is True
 
 
 def test_scenario_help_and_describe_expose_profile_selection_guidance() -> None:

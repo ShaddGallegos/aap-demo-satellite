@@ -63,6 +63,70 @@ def roadmap_executor(ctx: AppContext, args: argparse.Namespace) -> int:
     return roadmap_executor_mod.execute(ctx, args.executor_options)
 
 
+def dashboard(ctx: AppContext, args: argparse.Namespace) -> int:
+    """Start or reuse the bundled localhost dashboard without cluster preflight."""
+    root = Path(__file__).resolve().parents[3]
+    server = root / "dashboard" / "server.py"
+    if not server.is_file():
+        raise UsageError(
+            "the local dashboard server is unavailable in this installation",
+            hint="Run this command from an editable aap-demo checkout with dashboard/server.py.",
+        )
+    state = scenarios_mod.read_state(ctx)
+    scenario = state.get("scenario") if isinstance(state, dict) else None
+    default_port = (
+        scenarios_mod.dashboard_port(str(scenario)) if scenario in scenarios_mod.SCENARIOS else 8765
+    )
+    raw_port = (
+        args.port if args.port is not None else ctx.env.get("AAP_DEMO_DASHBOARD_PORT", default_port)
+    )
+    try:
+        port = int(raw_port)
+    except (TypeError, ValueError) as error:
+        raise UsageError("dashboard port must be a number between 1 and 65535") from error
+    if not 1 <= port <= 65535:
+        raise UsageError("dashboard port must be between 1 and 65535")
+
+    command = [
+        sys.executable,
+        str(server),
+        "--repo-root",
+        str(root),
+        "--port",
+        str(port),
+        "--background",
+    ]
+    if args.no_open:
+        command.append("--no-open")
+    result = ctx.runner.run(command, capture=True, cwd=str(root), env=ctx.env)
+    if not result.ok:
+        raise AapDemoError(
+            "unable to start the local dashboard",
+            hint=(
+                result.stderr or result.stdout or "Check the local dashboard log, then retry."
+            ).strip(),
+        )
+    url = f"http://127.0.0.1:{port}"
+    details = result.stdout.strip()
+    workspace = scenarios_mod.SCENARIOS.get(str(scenario), {}).get("name", "Platform workspace")
+    output.render(
+        ctx.console,
+        {
+            "url": url,
+            "scope": "localhost-only",
+            "workspace": workspace,
+            "output": details,
+        },
+        output=ctx.output,
+        text=lambda: (
+            f"{details}\nWorkspace: {workspace}\nDashboard: {url}"
+            if details
+            else f"Local {workspace} dashboard is ready: {url}"
+        ),
+    )
+    return 0
+
+
 def scenario(ctx: AppContext, args: argparse.Namespace) -> int:
     """Manage Phase-1 scenario design records without contacting a target."""
     action = getattr(args, "scenario_action", None)

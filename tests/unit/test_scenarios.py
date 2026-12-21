@@ -116,6 +116,13 @@ def test_fixture_plan_is_deterministic_non_secret_and_cannot_run_an_action() -> 
     assert "vault_key" not in str(fixture)
 
 
+def test_fixture_plan_accepts_only_known_synthetic_component_choices() -> None:
+    fixture = scenarios.fixture_plan("poc", ["lightwell", "aap"])
+
+    assert fixture["products"] == ["aap", "lightwell"]
+    assert fixture["fixture"]["external_actions"] is False
+
+
 def test_fixture_plan_for_all_profiles_is_output_only() -> None:
     fixture = scenarios.fixture_plan("all")
     assert fixture["external_actions"] is False
@@ -129,6 +136,14 @@ def test_workspace_summary_makes_a_recorded_fixture_ready_for_local_validation()
     assert workspace["lifecycle"][1]["state"] == "ready"
     assert "run scenario test" in workspace["readiness"][0]["detail"]
     assert workspace["external_actions"] is False
+
+
+def test_each_public_scenario_has_a_stable_distinct_dashboard_port() -> None:
+    ports = {name: scenarios.dashboard_port(name) for name in scenarios.public_scenario_names()}
+
+    assert ports["poc"] == 8766
+    assert ports["rhis"] == 8769
+    assert len(set(ports.values())) == len(ports)
 
 
 def test_plan_rejects_unknown_products() -> None:

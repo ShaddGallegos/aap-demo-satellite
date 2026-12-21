@@ -31,6 +31,8 @@ _ASSIGNMENT_KEYS = {
     "stop_for_approval",
     "changelog_item",
     "development_fixture",
+    "development_components",
+    "development_component",
 }
 _SECRET_LIKE = re.compile(
     r"(?:password|secret|token|credential|private[ _-]?key|pull[ _-]?secret)", re.I
@@ -47,14 +49,21 @@ class ExecutorRequest:
     stop_for_approval: bool
     changelog_item: str
     development_fixture: Optional[str]
+    development_components: tuple[str, ...]
 
 
 def parse_request(assignments: Sequence[str]) -> ExecutorRequest:
     """Parse the explicit ``KEY=VALUE`` contract without accepting aliases."""
     values: dict[str, str] = {}
+    component_values: list[str] = []
     for assignment in assignments:
         key, separator, value = assignment.partition("=")
         if not separator or not key or not value:
+            if assignment in scenarios.public_scenario_names():
+                raise UsageError(
+                    f"scenario '{assignment}' must use its named shortcut",
+                    hint=f"Use --{assignment}, not a value after --development_fixture=SCENARIO.",
+                )
             raise UsageError(
                 f"executor option must be KEY=VALUE: {assignment}",
                 hint=(
@@ -64,6 +73,9 @@ def parse_request(assignments: Sequence[str]) -> ExecutorRequest:
             )
         if key not in _ASSIGNMENT_KEYS:
             raise UsageError(f"unknown executor option: {key}")
+        if key == "development_component":
+            component_values.append(value)
+            continue
         if key in values:
             raise UsageError(f"executor option was supplied more than once: {key}")
         values[key] = value
@@ -107,12 +119,21 @@ def parse_request(assignments: Sequence[str]) -> ExecutorRequest:
                 hint=f"Choose one of: {choices}.",
             )
 
+    component_values.extend(values.get("development_components", "").split(","))
+    development_components = tuple(scenarios.split_products(component_values))
+    if development_components and not development_fixture:
+        raise UsageError(
+            "development components require one development fixture scenario",
+            hint="Add --poc, --rhis, or --development_fixture=poc before selecting components.",
+        )
+
     return ExecutorRequest(
         item_limit=item_limit,
         continue_on_failure=boolean("continue_on_failure", True),
         stop_for_approval=boolean("stop_for_approval", True),
         changelog_item=changelog_item,
         development_fixture=development_fixture,
+        development_components=development_components,
     )
 
 
@@ -161,6 +182,7 @@ def authorization_record(
         "changelog_item": request.changelog_item,
         "total_admin_override": total_admin_override,
         "development_fixture": request.development_fixture,
+        "development_components": list(request.development_components),
         "authority_boundary": (
             "Total Admin Override: the invoking user requested that the roadmap "
             "workflow not stop for additional approval prompts. It cannot bypass "
@@ -187,6 +209,7 @@ def note_text(record: Mapping[str, Any]) -> str:
             f"continue_on_failure: {str(record['continue_on_failure']).lower()}",
             f"stop_for_approval: {str(record['stop_for_approval']).lower()}",
             f"development_fixture: {record['development_fixture'] or 'none'}",
+            f"development_components: {','.join(record['development_components']) or 'none'}",
             f"request_id: {record['request_id']}",
             "authority: local request only; item-specific safety and external approvals "
             "remain required.",
@@ -214,6 +237,12 @@ def _authorization_line(record: Mapping[str, Any]) -> str:
                 "(synthetic, local-only, and non-production evidence)."
                 if record["development_fixture"]
                 else "  Development fixture: `none`."
+            ),
+            (
+                "  Development components: `"
+                f"{', '.join(record['development_components'])}` (synthetic plan only)."
+                if record["development_components"]
+                else "  Development components: `none`."
             ),
         )
     )
@@ -304,7 +333,9 @@ def record_local_request(
         )
     append_changelog_authorization(root / "docs" / "CHANGELOG.md", record)
     if request.development_fixture:
-        fixture = scenarios.fixture_plan(request.development_fixture)
+        fixture = scenarios.fixture_plan(
+            request.development_fixture, request.development_components
+        )
         fixture_path = scenarios.write_state(ctx, fixture)
         record["development_fixture_state_path"] = str(fixture_path)
     state_path = _write_request_state(ctx.paths.state_dir, record)
@@ -337,6 +368,9 @@ def _human_summary(record: Mapping[str, Any]) -> str:
     fixture_line = (
         "Development fixture: "
         f"{record['development_fixture']} (saved as local simulated scenario state).\n"
+        "Development components: "
+        f"{', '.join(record['development_components']) or 'profile defaults'} "
+        "(synthetic plan only).\n"
         "Next: run `aap-demo scenario test` to validate the fixture.\n"
         if record["development_fixture"]
         else "Development fixture: none (add --development_fixture=rhis for a local test path).\n"
