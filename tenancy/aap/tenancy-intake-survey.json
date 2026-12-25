@@ -1,0 +1,130 @@
+{
+  "name": "TENANCY | Validate intake",
+  "description": "Records a non-secret tenancy plan for review. This job does not create a tenant, AAP organization, team, user, credential, inventory, project, repository, network connection, or customer-data store.",
+  "survey_enabled": true,
+  "ask_variables_on_launch": false,
+  "spec": [
+    {
+      "question_name": "TENANCY request type",
+      "question_description": "Choose the isolated scope to plan. Submit a separate request for each scenario boundary.",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "tenancy_request_kind",
+      "choices": "customer\nproject\nuser"
+    },
+    {
+      "question_name": "TENANCY identifier",
+      "question_description": "Non-secret lowercase identifier, 3–63 characters: letters, numbers, and hyphens; starts with a letter. Do not enter a customer name, password, URL, token, or key.",
+      "required": true,
+      "type": "text",
+      "variable": "tenancy_identifier",
+      "min": 3,
+      "max": 63
+    },
+    {
+      "question_name": "Display label",
+      "question_description": "Non-secret administrative label only. It is not a place for customer data or credentials.",
+      "required": true,
+      "type": "text",
+      "variable": "tenancy_display_name",
+      "min": 3,
+      "max": 80
+    },
+    {
+      "question_name": "Scenario boundary",
+      "question_description": "Choose one scenario. The AAS choice is the managed-service tenancy boundary.",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "tenancy_scenario",
+      "choices": "aas\nconsulting\nrhis",
+      "default": "aas"
+    },
+    {
+      "question_name": "Data classification",
+      "question_description": "This records a classification label only; it does not authorize customer-data storage or access.",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "tenancy_data_classification",
+      "choices": "synthetic\ncustomer-metadata\ncustomer-restricted"
+    },
+    {
+      "question_name": "Retention decision (days)",
+      "question_description": "Choose the already-approved retention period for this planning record.",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "tenancy_retention_days",
+      "choices": "1\n7\n30\n90\n365"
+    },
+    {
+      "question_name": "Identity-source decision reference",
+      "question_description": "Enter a non-secret change, policy, or decision reference. Do not enter an endpoint, password, token, key, or credential name.",
+      "required": true,
+      "type": "text",
+      "variable": "tenancy_identity_source_reference",
+      "min": 3,
+      "max": 120
+    },
+    {
+      "question_name": "RBAC-matrix decision reference",
+      "question_description": "Enter the approved role-matrix reference, not a user list or credential.",
+      "required": true,
+      "type": "text",
+      "variable": "tenancy_rbac_matrix_reference",
+      "min": 3,
+      "max": 120
+    },
+    {
+      "question_name": "Data-lifecycle decision reference",
+      "question_description": "Enter the approved retention/export/deletion decision reference.",
+      "required": true,
+      "type": "text",
+      "variable": "tenancy_data_lifecycle_reference",
+      "min": 3,
+      "max": 120
+    },
+    {
+      "question_name": "Support and break-glass decision reference",
+      "question_description": "Enter the approved support-boundary decision reference; do not enter a credential or emergency secret.",
+      "required": true,
+      "type": "text",
+      "variable": "tenancy_support_boundary_reference",
+      "min": 3,
+      "max": 120
+    },
+    {
+      "question_name": "Tenant administrator identity reference",
+      "question_description": "Enter the non-secret authoritative identity or approved access-request reference for the one initial tenant administrator. Do not enter an email address, password, token, key, or identity-provider endpoint.",
+      "required": true,
+      "type": "text",
+      "variable": "tenancy_administrator_identity_reference",
+      "min": 3,
+      "max": 120
+    },
+    {
+      "question_name": "Initial tenant administrator role",
+      "question_description": "The future adapter must bind this role only inside this tenant. It must not grant platform-wide, cross-tenant, or break-glass access.",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "tenancy_administrator_role",
+      "choices": "tenant-administrator",
+      "default": "tenant-administrator"
+    },
+    {
+      "question_name": "Change or request reference",
+      "question_description": "Enter the non-secret change/request identifier for this intake.",
+      "required": true,
+      "type": "text",
+      "variable": "tenancy_change_reference",
+      "min": 3,
+      "max": 120
+    },
+    {
+      "question_name": "Planning-only acknowledgement",
+      "question_description": "This validates a plan only. A separate approved implementation adapter is required before any tenant or service is created.",
+      "required": true,
+      "type": "multiplechoice",
+      "variable": "tenancy_acknowledged",
+      "choices": "yes — validate this non-secret tenancy plan only; do not create a tenant or change a service"
+    }
+  ]
+}

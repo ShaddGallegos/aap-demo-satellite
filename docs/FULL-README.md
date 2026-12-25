@@ -618,7 +618,10 @@ aap-demo destroy && aap-demo create && aap-demo deploy   # Full rebuild
 
 `aap-demo diagnose` checks cluster connectivity, storage classes, SCCs, namespace
 labels, AAP CR status, pod health, PVC binding, and DNS. It provides actionable fix
-suggestions for any issues found.
+suggestions for any issues found. It recognizes either `topolvm-provisioner` or
+the cluster's declared default StorageClass; a healthy CRC host-path default is
+reported as valid rather than as a missing-TopoLVM warning. Disk usage accepts
+both current and legacy CRC status fields.
 
 If `oc login` has switched `~/.aap-demo/kubeconfig.microshift` to a remote API,
 cluster commands stop with `Kubeconfig points at a remote cluster` instead of
@@ -670,3 +673,6 @@ For questions or contributions, open an issue or pull request on GitHub.
 - `2026-12-07T18:35:34Z` — Requested by: user — Change: make `aap-demo create --satellite` create and configure only Red Hat Satellite — Synopsis: Distinguished the focused Satellite-only workflow from the explicit AAP full-demo integration.
 - `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
 - `2026-12-17T19:38:27Z` — Requested by: user — Change: allow multiple dashboards and open the ESD dashboard when complete — Synopsis: Documented port-scoped dashboard instances and their separate local logs.
+- `2026-12-18T15:58:52Z` — Requested by: user — Change: fix available diagnose warnings —
+  Synopsis: Documented accepted default storage classes and current/legacy CRC disk-status
+  compatibility for accurate local health reporting.

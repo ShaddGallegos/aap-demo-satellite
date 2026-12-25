@@ -2,12 +2,17 @@
 
 VALIDATION_TOOLS_DIR ?= $(if $(XDG_DATA_HOME),$(XDG_DATA_HOME),$(HOME)/.local/share)/aap-demo/validation-tools
 VALIDATION_TOOLS_BIN ?= $(VALIDATION_TOOLS_DIR)/bin
+PROJECT_VENV ?= $(CURDIR)/.venv
+PROJECT_PYTHON ?= $(PROJECT_VENV)/bin/python
 export PATH := $(VALIDATION_TOOLS_BIN):$(PATH)
 
-.PHONY: lint-help install-hooks validation-tools lint lint-shell lint-shell-format lint-yaml lint-markdown lint-ansible verify-prerequisites verify-ansible format test test-python test-dashboard scenario-contracts validate-manifests check-secrets clean-lint pre-commit verify ci update-hooks
+.PHONY: lint-help install-hooks validation-tools project-dependencies lint lint-shell lint-shell-format lint-yaml lint-markdown lint-ansible verify-prerequisites verify-ansible format test test-python test-dashboard scenario-contracts validate-manifests check-secrets clean-lint pre-commit verify ci update-hooks
 
 validation-tools: ## Install pinned user-local shfmt and kubeconform when absent
 	@AAP_DEMO_VALIDATION_TOOLS_DIR="$(VALIDATION_TOOLS_DIR)" bash ./scripts/install-validation-tools.sh
+
+project-dependencies: ## Create and reconcile the declared Python development dependencies
+	@AAP_DEMO_VENV_DIR="$(PROJECT_VENV)" bash ./scripts/ensure-project-dependencies.sh --dev
 
 lint-help: ## Show linting help
 	@echo ""
@@ -68,18 +73,18 @@ format: ## Auto-format shell scripts and markdown
 	@markdownlint --fix .
 	@echo "✓ Formatting complete"
 
-test: ## Run syntax checks and non-live unit tests
+test: project-dependencies ## Run syntax checks and non-live unit tests
 	@echo "Running shell syntax checks..."
 	@set -e; git ls-files '*.sh' | while IFS= read -r file; do bash -n "$$file"; done
 	@echo "✓ Syntax checks passed"
 	@echo "Running non-live unit tests..."
-	@./test/run-unit-tests.sh
+	@AAP_DEMO_PYTHON="$(PROJECT_PYTHON)" ./test/run-unit-tests.sh
 	@echo "✓ Unit tests passed"
 
-test-python: ## Run Python unit tests for the packaged CLI
+test-python: project-dependencies ## Run Python unit tests for the packaged CLI
 	@echo "Running Python unit tests..."
-	@python3 -m pytest tests/unit fleet-reporting/reporting fleet-reporting/triage -q
-	@python3 test/test-fleet-reporting.py
+	@$(PROJECT_PYTHON) -m pytest tests/unit fleet-reporting/reporting fleet-reporting/triage -q
+	@$(PROJECT_PYTHON) test/test-fleet-reporting.py
 	@echo "✓ Python unit tests passed"
 
 test-dashboard: ## Run browser-free dashboard route tests
@@ -87,11 +92,11 @@ test-dashboard: ## Run browser-free dashboard route tests
 	@node test/test-dashboard-routes.js
 	@echo "✓ Dashboard route tests passed"
 
-scenario-contracts: ## Verify all public addon contracts with non-live planning
+scenario-contracts: project-dependencies ## Verify all public addon contracts with non-live planning
 	@echo "Validating public addon scenario contracts..."
 	@report="$$(mktemp "$${TMPDIR:-/tmp}/aap-demo-scenarios.XXXXXX.json")"; \
 	trap 'rm -f "$$report"' EXIT; \
-	python3 scripts/scenario-harness.py --strict --json --output "$$report"
+		$(PROJECT_PYTHON) scripts/scenario-harness.py --strict --json --output "$$report"
 	@echo "✓ Addon scenario contracts passed"
 
 validate-manifests: validation-tools ## Validate Kubernetes manifests with kubeconform
@@ -105,16 +110,16 @@ check-secrets: ## Scan for secrets with detect-secrets 1.5.0 (read-only)
 	@./scripts/check-secrets.sh
 	@echo "✓ No secrets detected"
 
-verify-prerequisites: validation-tools ## Check tools required by the complete non-live validation gate
+verify-prerequisites: project-dependencies validation-tools ## Check tools required by the complete non-live validation gate
 	@missing=0; \
-	for tool in shellcheck shfmt yamllint markdownlint node kubeconform detect-secrets python3; do \
+	for tool in shellcheck shfmt yamllint markdownlint node kubeconform detect-secrets; do \
 		if ! command -v "$$tool" >/dev/null 2>&1; then \
 			echo "ERROR: Required validation tool is missing: $$tool" >&2; \
 			missing=1; \
 		fi; \
 	done; \
-	if command -v python3 >/dev/null 2>&1 && ! python3 -m pytest --version >/dev/null 2>&1; then \
-		echo "ERROR: Required Python validation module is missing: pytest" >&2; \
+	if ! $(PROJECT_PYTHON) -m pytest --version >/dev/null 2>&1; then \
+		echo "ERROR: Required Python validation module is missing from $(PROJECT_VENV): pytest" >&2; \
 		missing=1; \
 	fi; \
 	if [ "$$missing" -ne 0 ]; then \

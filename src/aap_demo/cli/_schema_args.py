@@ -22,60 +22,66 @@ from aap_demo.core import schema
 
 _TYPES = {"string": str, "integer": int, "number": float}
 
-#: Options that may be hand-written because they are verbs or output modifiers,
-#: not settings — they have no config or GUI analogue. ``test_schema_parity``
-#: fails on any optional argument outside this list that is not schema-derived.
-#: The global options are the first group; the rest are per-command
-#: modifiers of the same kind (a flag that changes what a command *does*, not a
-#: value it persists).
-CLI_ONLY_OPTIONS = frozenset(
-    {
-        # Global options
-        "--output",
-        "--quiet",
-        "-q",
-        "--yes",
-        "-y",
-        "--config",
-        "--verbose",
-        "-v",
-        "-h",
-        "--help",
-        # global, CLI-shaped: they select a target or an escape hatch, not a setting
-        "--kubeconfig",
-        "--context",
-        "--force",
-        "--set",
-        "--version",
-        "-V",
-        "--show-secrets",
-        # per-command verb modifiers
-        "--reset",
-        "--all",
-        "--dry-run",
-        "--check",
-        "--purge-creds",
-        "--refresh-catalog",
-        "--no-import",
-        "--os",
-        "--name",
-        "--backend",
-        "--extra-vars",
-        "-e",
-        "--stdin",
-        # Scenario-profile command inputs are recorded as bounded, non-secret
-        # intent; they are not global configuration settings.
-        "--scenario",
-        "--product",
-        "--openshift",
-        "--platform",
-        "--add-product",
-        "--remove-product",
-        "--add-node",
-        "--add-git",
-        "--git-auth",
-    }
-)
+#: Hand-written options with no configuration or GUI analogue.  Keep the reason
+#: adjacent to the option so new command-specific flags are reviewed as part of
+#: the CLI contract rather than silently bypassing schema-parity checks.
+CLI_ONLY_OPTION_REASONS: Mapping[str, str] = {
+    # Global options
+    "--output": "presentation choice for one invocation",
+    "--quiet": "presentation choice for one invocation",
+    "-q": "presentation choice for one invocation",
+    "--yes": "one-run confirmation handling",
+    "-y": "one-run confirmation handling",
+    "--config": "selects a configuration document",
+    "--verbose": "presentation choice for one invocation",
+    "-v": "presentation choice for one invocation",
+    "-h": "argparse help",
+    "--help": "argparse help",
+    # Global target selectors and escape hatches.
+    "--kubeconfig": "one-run cluster client target",
+    "--context": "one-run cluster client target",
+    "--force": "one-run operation override",
+    "--set": "one-run environment override",
+    "--version": "version display",
+    "-V": "version display",
+    "--show-secrets": "interactive secret reveal control",  # pragma: allowlist secret
+    # Per-command verb modifiers.
+    "--reset": "destructive command modifier",
+    "--all": "selection modifier",
+    "--dry-run": "execution modifier",
+    "--check": "execution modifier",
+    "--purge-creds": "credential-lifecycle modifier",
+    "--refresh-catalog": "add-on catalog refresh modifier",
+    "--no-import": "add-on import modifier",
+    "--os": "one-run operating-system selector",
+    "--name": "one-run resource label",
+    "--backend": "one-run implementation selector",
+    "--extra-vars": "one-run playbook input",
+    "-e": "one-run playbook input",
+    "--stdin": "one-run input transport",
+    "--port": "local dashboard listener selection",
+    "--no-open": "local browser-launch modifier",
+    # Scenario-profile inputs are bounded, non-secret intent, not settings.
+    "--scenario": "selected non-live scenario profile",
+    "--product": "selected non-live scenario product",
+    "--openshift": "selected non-live scenario platform",
+    "--platform": "selected non-live scenario platform",
+    "--add-product": "non-live scenario delta",
+    "--remove-product": "non-live scenario delta",
+    "--add-node": "non-live scenario delta",
+    "--add-git": "non-live scenario delta",
+    "--git-auth": "non-secret scenario connection intent",
+    "--record": "local synthetic-fixture persistence switch",
+    # Contract files are local-only planning input, never durable settings.
+    "--kind": "local decision-contract selector",
+    "--file": "local decision-contract input file",
+    # Short-lived approval scope is execution metadata, not configuration.
+    "--roadmap-id": "local roadmap approval selector",
+    "--boundary": "local roadmap approval boundary",
+}
+
+
+CLI_ONLY_OPTIONS = frozenset(CLI_ONLY_OPTION_REASONS)
 
 
 def _dest_for(section_name: str, key: str) -> str:

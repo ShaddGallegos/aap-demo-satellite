@@ -75,6 +75,10 @@ def test_disk_usage_percent_from_real_crc_json() -> None:
     assert infra_crc.disk_usage_percent(data) == 30
 
 
+def test_disk_usage_percent_accepts_current_crc_json_field_name() -> None:
+    assert infra_crc.disk_usage_percent({"diskUsage": 82, "diskSize": 100}) == 82
+
+
 def test_disk_usage_percent_zero_division_is_safe() -> None:
     assert infra_crc.disk_usage_percent({"diskUse": 5, "diskSize": 0}) == 0
 

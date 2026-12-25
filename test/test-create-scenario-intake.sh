@@ -14,13 +14,35 @@ trap 'rm -rf -- "$test_dir"' EXIT
   calls="$test_dir/esd.calls"
   _err() { printf 'ERROR: %s\n' "$*" >&2; }
   aap_demo_feature_gate() { printf 'gate:%s:%s\n' "$1" "$2" >>"$calls"; }
-  aap_demo_pull_secret_get() { printf 'pull-secret-fixture'; }
-  aap_demo_vault_get() { return 1; }
-  aap_demo_pull_secret_fetch_redhat() { return 1; }
+  _fleet_delegate_v2() {
+    printf 'v2:%s\n' "$*" >>"$calls"
+    case "$*" in *approval-status*) return 1 ;; esac
+  }
+  aap_demo_pull_secret_ensure() { printf 'pull-secret-fixture'; }
   eval "$intake"
   _aap_demo_create_scenario_intake
 )
 grep -Fxq 'gate:esd-local-create:guarded' "$test_dir/esd.calls"
+grep -Fxq 'v2:scenario record --scenario rhis --yes' "$test_dir/esd.calls"
+grep -Fxq 'v2:scenario approve --roadmap-id RM-AUTO-01' "$test_dir/esd.calls"
+
+(
+  ESD_CREATE=true
+  SATELLITE_ONLY=false
+  FULL_DEMO=false
+  calls="$test_dir/esd-reuse.calls"
+  _err() { printf 'ERROR: %s\n' "$*" >&2; }
+  aap_demo_feature_gate() { printf 'gate:%s:%s\n' "$1" "$2" >>"$calls"; }
+  _fleet_delegate_v2() { printf 'v2:%s\n' "$*" >>"$calls"; }
+  aap_demo_pull_secret_ensure() { printf 'pull-secret-fixture'; }
+  eval "$intake"
+  _aap_demo_create_scenario_intake
+)
+grep -Fxq 'v2:scenario approval-status --roadmap-id RM-AUTO-01 --scenario rhis --boundary local' "$test_dir/esd-reuse.calls"
+if grep -Fq 'v2:scenario approve --roadmap-id RM-AUTO-01' "$test_dir/esd-reuse.calls"; then
+  echo 'FAIL: RHIS intake prompted again despite a current local approval' >&2
+  exit 1
+fi
 
 (
   ESD_CREATE=false
@@ -29,12 +51,14 @@ grep -Fxq 'gate:esd-local-create:guarded' "$test_dir/esd.calls"
   calls="$test_dir/satellite.calls"
   _err() { printf 'ERROR: %s\n' "$*" >&2; }
   aap_demo_feature_gate() { printf 'gate:%s:%s\n' "$1" "$2" >>"$calls"; }
-  aap_demo_pull_secret_get() {
+  _fleet_delegate_v2() {
+    printf 'unexpected-rhis-scenario-call\n' >&2
+    return 1
+  }
+  aap_demo_pull_secret_ensure() {
     printf 'unexpected-pull-secret-read\n' >&2
     return 1
   }
-  aap_demo_vault_get() { return 1; }
-  aap_demo_pull_secret_fetch_redhat() { return 1; }
   eval "$intake"
   _aap_demo_create_scenario_intake
 )

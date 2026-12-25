@@ -381,6 +381,55 @@ aap_demo_pull_secret_get() {
   return 1
 }
 
+aap_demo_redhat_offline_token_prompt() {
+  local token
+  if [ "${QUIET:-false}" = "true" ]; then
+    _err "OpenShift pull secret is missing; configure a Red Hat offline token in an interactive terminal"
+    return 1
+  fi
+  if [ ! -r "$AAP_DEMO_SECRET_PROMPT_DEVICE" ]; then
+    _err "Cannot securely prompt for a Red Hat offline token"
+    return 1
+  fi
+
+  {
+    printf '%s\n' "No OpenShift pull secret is configured."
+    printf '%s\n' "Generate a Red Hat Customer Portal offline token at:"
+    printf '%s\n' "  https://access.redhat.com/management/api"
+    printf '%s' "Red Hat Customer Portal offline token (hidden): "
+  } >>"$AAP_DEMO_SECRET_PROMPT_OUTPUT"
+  if ! IFS= read -r -s token <"$AAP_DEMO_SECRET_PROMPT_DEVICE"; then
+    printf '\n' >>"$AAP_DEMO_SECRET_PROMPT_OUTPUT"
+    _err "Could not read the Red Hat offline token; retry in an interactive terminal"
+    return 1
+  fi
+  printf '\n' >>"$AAP_DEMO_SECRET_PROMPT_OUTPUT"
+  if [ -z "$token" ]; then
+    _err "Red Hat offline token must not be empty"
+    return 1
+  fi
+  aap_demo_vault_set "aap_demo.redhat.offline_token" "$token" || return 1
+  unset token
+}
+
+aap_demo_pull_secret_ensure() {
+  local pull_secret
+  pull_secret=$(aap_demo_pull_secret_get 2>/dev/null || true)
+  if [ -n "$pull_secret" ]; then
+    printf '%s' "$pull_secret"
+    unset pull_secret
+    return 0
+  fi
+
+  if ! aap_demo_vault_get "aap_demo.redhat.offline_token" >/dev/null 2>&1; then
+    aap_demo_redhat_offline_token_prompt || return 1
+  fi
+  printf '%s\n' "Retrieving an OpenShift pull secret from Red Hat..." >&2
+  pull_secret=$(aap_demo_pull_secret_fetch_redhat) || return 1
+  printf '%s' "$pull_secret"
+  unset pull_secret
+}
+
 aap_demo_pull_secret_fetch_redhat() {
   local offline_token token_response access_token pull_secret
   local vault_key="aap_demo.redhat.pull_secret"

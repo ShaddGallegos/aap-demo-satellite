@@ -80,7 +80,7 @@ welcome_output=$("$AAP_DEMO_SH" 2>&1 || true)
 dash_help=$("$AAP_DEMO_SH" --help 2>&1 || true)
 help_ok=true
 for section in Cluster AAP Health Addons Other Options Environment Notes Examples Requirements "Available addons"; do
-  if ! printf '%s\n' "$help_output" | grep -qx "$section"; then
+  if ! grep -qx "$section" <<<"$help_output"; then
     echo "  missing section: $section"
     help_ok=false
   fi
@@ -91,14 +91,14 @@ if [ "$enable_count" -ne 1 ] || [ "$disable_count" -ne 1 ]; then
   echo "  enable/disable should each appear once (enable=$enable_count disable=$disable_count)"
   help_ok=false
 fi
-if printf '%s\n' "$help_output" | grep -q 'COMMANDS (all infrastructure types)'; then
+if grep -q 'COMMANDS (all infrastructure types)' <<<"$help_output"; then
   echo "  old split COMMANDS heading is still present"
   help_ok=false
 fi
 for command_line in \
   '^  wire ' '^  trust-ca ' '^  redeploy-all ' '^  keycloak ' '^  v2 ' \
   '^  redhat-status ' '^  must-gather '; do
-  if ! printf '%s\n' "$help_output" | grep -q "$command_line"; then
+  if ! grep -q "$command_line" <<<"$help_output"; then
     echo "  missing command: $command_line"
     help_ok=false
   fi
@@ -109,8 +109,8 @@ for detail in \
   --no-import local-cache portal-operator ao-pr-testing apme-eap eda \
   product-demo-satellite product-demo-infrastructure product-demo-eda AAP_DEMO_ALLOW_REMOTE_KUBECONFIG \
   AAP_PERSISTENT_IMAGE_STORE AAP_IMAGE_STORE_DISK must-gather.local \
-  'pull-secret.txt'; do
-  if ! printf '%s\n' "$help_output" | grep -q -- "$detail"; then
+  'Red Hat Customer Portal offline token'; do
+  if ! grep -q -- "$detail" <<<"$help_output"; then
     echo "  missing detail: $detail"
     help_ok=false
   fi
@@ -118,7 +118,7 @@ done
 addon_list=$(sed -n 's/^AVAILABLE_ADDONS="\(.*\)"/\1/p' "$AAP_DEMO_SH")
 read -r -a addons_expected <<<"$addon_list"
 for addon in "${addons_expected[@]}"; do
-  if ! printf '%s\n' "$help_output" | grep -Eq "^  ${addon}( |$)"; then
+  if ! grep -Eq "^  ${addon}( |$)" <<<"$help_output"; then
     echo "  addon missing from help: $addon"
     help_ok=false
   fi

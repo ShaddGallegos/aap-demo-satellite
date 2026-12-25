@@ -6,8 +6,13 @@ from pathlib import Path
 
 import pytest
 
-
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_development_dependencies_pin_a_python_39_compatible_build_frontend() -> None:
+    project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+
+    assert '"build==1.4.4"' in project
 
 
 @pytest.mark.parametrize(

@@ -8,6 +8,7 @@ import importlib.util
 import io
 import json
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -22,6 +23,7 @@ def strict_mode_rejects_unresolved_dependencies() -> None:
     spec = importlib.util.spec_from_file_location("scenario_harness", HARNESS)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     module.public_addons = lambda: ["fixture"]
     module.addon_directories = lambda: {"fixture"}

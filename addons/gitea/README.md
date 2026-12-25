@@ -7,8 +7,9 @@ description: Run a Fedora 45 Git server outside CRC with repositories on host NF
 # Local Gitea VM
 
 Gitea runs in its own Fedora 45 libvirt VM, not in CRC. Use it as a private
-local Git source while rebuilding the OpenShift lab. This addon installs
-the Git server, not a CI runner, OpenFlake, or the complete Lightwell pipeline.
+local Git source while rebuilding the OpenShift lab. This addon installs the
+Git server and its reviewed aap-demo automation asset library, not a CI runner,
+OpenFlake, or the complete Lightwell pipeline.
 
 ## Install or resume
 
@@ -37,6 +38,14 @@ application host, AAP inventory/credentials, and AO workflow after the core
 demo is ready. It still validates ownership, TLS, SSH, and native AAP/AO
 bindings; it does not launch jobs. Reconciliation may briefly restart Gitea;
 avoid enabling it during active pushes.
+
+After Gitea is ready, the same install creates or updates the private
+`aap-demo/aap-demo-automation` repository. It contains the committed project
+scripts, shared helpers, playbooks, roles, add-on assets, configuration,
+Satellite assets, and Python automation support code needed as a reviewed AAP
+source library. Re-running `aap-demo enable gitea` refreshes that repository
+from the current committed source revision without overwriting an unrelated
+repository.
 
 ## Prerequisites
 
@@ -85,11 +94,16 @@ stores. `AAP_DEMO_TRUST_CA=false` skips host imports; explicitly use the retaine
 
 ## Use as a Git source
 
-Create a repository after signing in, then copy its HTTPS clone URL. Supply
-credentials interactively or through a scoped credential manager, not in URLs.
-The installed example `aap-demo/aap-demo-local-source` is private and contains an
-original, harmless `hello.yml` playbook; installation itself does not create it.
-It was created during live clone/push qualification.
+Start with the private `aap-demo/aap-demo-automation` repository for the
+project's reviewed automation library, then create dedicated private
+repositories for tenant or scenario work. The generated asset repository is
+derived only from tracked committed files. It deliberately excludes uncommitted
+files, local state, the Vault, credentials, pull secrets, and source history.
+Commit reviewed asset changes in the source checkout and rerun
+`aap-demo enable gitea` to publish the next asset-library revision.
+
+Supply credentials interactively or through a scoped credential manager, not
+in URLs. For AAP, use a Source Control credential and the real clone URL.
 
 For AAP, use a Source Control credential and the real clone URL. Trust this
 Gitea CA in the appropriate project/execution environment through supported
@@ -141,6 +155,7 @@ python3 test/test-dashboard.py
 node test/test-dashboard-routes.js
 bash test/test-full-demo.sh
 bash test/test-maintenance.sh
+bash test/test-gitea-asset-sync.sh
 ```
 
 Live qualification on 2026-11-18 verified Fedora 45, enforcing SELinux, the real
@@ -148,3 +163,8 @@ NFSv4 mount, database backup, repeated enable, private Git push/clone, and
 dashboard stop/start with unchanged VM, repository commit, CA and credentials.
 CRC and Satellite were left running. No CI runner, demo PR merge, production
 deployment, full lab uninstall, or GitHub push was performed.
+
+## Edit history
+
+- `2026-12-24T22:30:17Z` — Requested by: user — Change: include scripts, playbooks, and roles in Gitea installation —
+  Synopsis: Documented the private, committed-only automation asset repository seeded during Gitea reconciliation.

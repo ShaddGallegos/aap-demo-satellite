@@ -2,6 +2,7 @@
 set -uo pipefail
 
 TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PYTHON_RUNNER="${AAP_DEMO_PYTHON:-python3}"
 FAILED=0
 TOTAL=0
 
@@ -31,12 +32,13 @@ run_test() {
   local guarded_command
   for guarded_command in crc oc kubectl virsh ssh scp sftp curl wget aws az gcloud govc \
     systemctl firewall-cmd semanage setenforce; do
+    # shellcheck disable=SC2016 # The generated guard resolves its own command name.
     printf '#!/usr/bin/env bash\nprintf "ERROR: unexpected non-live test command: %%s\\n" "$(basename "$0")" >&2\nexit 99\n' \
       >"$test_root/guard/$guarded_command"
     chmod 700 "$test_root/guard/$guarded_command"
   done
   local socket_supported=true
-  if ! python3 -c 'import socket; socket.socket().close()' >/dev/null 2>&1; then
+  if ! "$PYTHON_RUNNER" -c 'import socket; socket.socket().close()' >/dev/null 2>&1; then
     socket_supported=false
   fi
   # Per-test timeout so a single hanging test cannot stall the whole suite.
@@ -75,7 +77,7 @@ for test_file in "$TEST_DIR"/test-*.py; do
   case "$(basename "$test_file")" in
     test-ao-live-smoke.py) continue ;;
   esac
-  run_test python3 "$test_file"
+  run_test "$PYTHON_RUNNER" "$test_file"
 done
 
 echo ""

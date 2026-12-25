@@ -10,6 +10,670 @@ attempts are omitted unless they explain a requirement of the final fix.
 
 ## Unreleased - cumulative changes since `39564b5`
 
+### Gitea automation asset library
+
+Provisioning or reconciling the managed local Gitea service now creates or
+updates private `aap-demo/aap-demo-automation`. The generated library contains
+the project's committed scripts, shared helpers, playbooks, roles, add-on,
+configuration, Satellite, and Python automation assets. It uses the existing
+Vault-backed Gitea credential and verified local CA path, and is idempotent on
+an unchanged revision.
+
+The export intentionally excludes source history, uncommitted files, local
+state, Vault data, credentials, pull secrets, and generated runtime content.
+It does not create an AAP project or credential, authorize a target, or run a
+playbook.
+
+### Python migration-registry increment
+
+The repository now has a versioned migration contract for read-only
+`aap-demo status`. It names both Bash and Python commands, the Python entry
+point, inputs, outputs, state and side-effect boundaries, secret handling,
+intentional differences, existing fixture tests, and remaining parity criteria.
+The registry is documentation and test metadata only: it does not dispatch a
+command, replace the Bash route, alter a cluster, or read a credential.
+
+### Decision-contract renderer boundary
+
+Every existing non-secret decision contract now explicitly declares `cli` as
+its only renderer. The contract output and tests make it clear that a dashboard
+form, AAP survey, AO review, or playbook renderer has not been supplied. This
+metadata does not create a renderer, save input, approve work, or run an
+external action.
+
+### AI/MCP local status-schema increment
+
+The repository now validates a deterministic local-only AI/MCP integration
+status fixture. It permits explicit maturity, state, provider label, tool class
+and count, authorization scope, evidence state, and safe-next-check metadata;
+it rejects endpoint and credential-like values and requires
+`external_actions: false`. It does not configure a model, provider, MCP server,
+dashboard catalog, or tool permission.
+
+### Browser-local dashboard presentation preferences
+
+The dashboard now offers **Display options** for comfortable or compact density
+and a preferred landing workspace. These values are stored only in browser-local
+storage, have a visible reset control, and never alter authorization, scenario
+state, reports, telemetry, dashboard APIs, credentials, or the encrypted Vault.
+
+### RHOKP local dashboard workspace
+
+Every scenario dashboard now exposes an **RHOKP** tab for the Red Hat Offline
+Knowledge Portal. It shows local aap-demo guidance and a clear not-installed
+state for any offline content bundle, with a safe route to local observability.
+It neither fetches nor imports external content, uses credentials, or presents
+unapproved Red Hat assets. The governed offline-content import remains open in
+`RM-RHOKP-01`.
+
+### RHOKP Vault-backed intake planning
+
+`aap-demo contract fixture --kind rhokp-content-intake` now produces a
+non-executing RHOKP collection decision record. It chooses only a named
+authentication profile for existing Vault-held Red Hat CDN credentials, Red Hat
+offline token, or Automation Hub token; it contains no secret value, endpoint,
+or automatic download. The exact approved content collection and importer
+remain open in `RM-RHOKP-01`.
+
+### Clearer installer and scenario command help
+
+The v2 CLI help and reference now separate implemented local AAP/capability
+commands from the broader `aap-demo-v1` compatibility installer profiles.
+They include concrete create, deploy, capability, scenario-planning, and
+compatibility examples so v2 users do not receive unsupported profile-flag
+errors. `RM-CLI-INSTALL-01` tracks the future generated v2 installer catalog;
+this documentation change does not add a v2 RHIS, Satellite, or Lightwell
+installer.
+
+### First-run pull-secret bootstrap
+
+An interactive Bash `create` now prompts for a Red Hat Customer Portal offline
+token when no encrypted pull secret or token exists. It hides and stores the
+token in the shared Vault, retrieves and validates a fresh OpenShift pull
+secret through the existing Red Hat API flow, and continues the install.
+Noninteractive runs still fail closed rather than accepting a secret in an
+argument, environment variable, dashboard, or log.
+
+### Selector overflow repair and AI/MCP integration direction
+
+The **Choose a demo**, **How To**, and patch-learning selectors now use visible,
+labelled native single-select controls instead of horizontally overflowing button
+strips. Their browser-managed option lists overlay surrounding dashboard content,
+retain keyboard operation, and leave the selected item visible at narrow widths
+and high zoom. Selecting an item remains local navigation only.
+
+Added open work for an AI/MCP integration catalog, policy-enforced per-session
+tool gateway, grounded offline knowledge/evaluation, and AO workflow composition.
+This records an improvement direction only; it does not enable an MCP server,
+change a model, contact a provider, create a token, or grant a tool permission.
+
+### Cross-product RBAC planning foundation
+
+`aap-demo contract` now includes a `cross-product-rbac` planning contract. It
+requires bounded, non-secret references for identity source, common role
+catalog, native-product projection, membership lifecycle, service-identity
+ownership, access review, break-glass policy, and audit evidence. It rejects
+credential-like values and external actions and does not save a plan, read a
+Vault, create an identity, or change AAP, AO, Satellite, Gitea, Grafana, RHIS,
+or a dashboard permission.
+
+The dashboard now labels its access area clearly and explains the planned
+role/tenant boundaries without implying that browser visibility grants access.
+New `RM-RBAC-01` and `RM-RBAC-02` make the common authorization model and
+native-product role projection explicit prerequisites for the existing tenant
+and scenario RBAC work.
+
+### Dashboard boundary and responsive-navigation repair
+
+The dashboard's **More tools** disclosure now closes after selecting an advanced
+view or pressing Escape, restores keyboard focus to its summary, and becomes an
+in-flow full-width control on narrow screens. This preserves a concise primary
+navigation surface without hiding advanced tools or allowing their menu to
+overflow the page.
+
+Legacy-launcher delegation tests now explicitly disable dashboard autostart, so
+their temporary environment cannot leave a background dashboard serving stale
+test state on the normal local port. No dashboard operation, cluster, target,
+credential, or external service was changed.
+
+### Python-port foundation and CLI parity repair
+
+The Python command now keeps command-only argument exceptions in a named,
+reasoned registry, preventing intentional local dashboard, fixture, and
+decision-contract flags from bypassing the schema-parity guard. The registry
+restores the full unit-test baseline while requiring an explicit reason for each
+future non-schema option.
+
+Added a compatibility-first migration reference with capability-level contracts,
+test evidence, and removal criteria. The Bash compatibility route remains
+unchanged; no command, cluster, target, credential, or external service action
+was migrated or run.
+
+### Roadmap executor reassessment: dependency and refactor foundations
+
+Reassessed five deferred dependency-lifecycle and refactor outcomes. No
+resolver, package, service, add-on, Vault reference, API, dashboard state,
+fixture, test seam, target, or external action ran. Their unchanged rows remain
+open and were requeued after their documented dependency, operation, contract,
+configuration, lifecycle, compatibility, and evidence-retention prerequisites
+remained unmet.
+
+### Roadmap executor reassessment: approval and install foundations
+
+Reassessed five deferred approval, operation-contract, configuration, readiness,
+and recovery outcomes. No Vault record, secret, target, plan, journal, install,
+dashboard action, or external action ran. Their unchanged rows remain open and
+were requeued after their documented scope, owner-policy, dependency, and
+recovery-contract decisions remained unmet.
+
+### Roadmap executor reassessment: observability and service lifecycle
+
+Reassessed five deferred remote-observability and service-lifecycle outcomes.
+No target, telemetry, container, credential, customer evidence, connection,
+handoff, retained service, or decommission action ran. Their unchanged rows
+remain open and were requeued after their documented target, consent, telemetry,
+support, retention, acceptance, and teardown decisions remained unmet.
+
+### Roadmap executor reassessment: documentation, local AI, and planning UX
+
+Reassessed five deferred documentation, user-success, local-AI, navigation, and
+RHIS planning outcomes. No model, user data, catalog, draft, export, target, or
+external action ran. Their unchanged rows remain open and were requeued after
+their documented content, policy, retention, model, accessibility, and
+draft-boundary decisions remained unmet.
+
+### Roadmap executor reassessment: installation and user experience
+
+Reassessed five deferred installation and user-experience outcomes. No target,
+service, browser action, evidence bundle, telemetry, customer data, or external
+asset request ran. Their unchanged rows remain open and were requeued after
+their documented acceptance, support, asset, role-task, retention, and browser
+baseline decisions remained unmet.
+
+### Local decision-contract foundation
+
+`aap-demo contract` now lists, describes, renders fixtures for, and validates
+five planning-only decision contracts: scenario isolation, PoC/Education lab,
+AAS operations, RHIS artifact evidence, and Education workflow. Contracts
+accept only defined non-secret decision references, selected values, bounded
+retention, and—in the RHIS case—an immutable digest shape. Every record must
+declare `external_actions: false`.
+
+The command never saves input, reads a Vault, approves work, pulls a container,
+connects to a target, or runs an installer. Dashboard forms, AAP surveys, AO
+metadata, playbook renderers, and action adapters remain open under
+`RM-CONTRACT-01`.
+
+### Roadmap executor reassessment
+
+Reassessed five deferred scenario and RHIS outcomes. No deployment, target,
+container, credential, service, tenant, or customer-data action ran. Their
+unchanged rows remain open and were requeued after their documented tenancy,
+policy, artifact, owner, target, and data-lifecycle prerequisites remained
+unmet.
+
+### Staged refactor and Bash-to-Python migration plan
+
+Added open roadmap work for dashboard/API decomposition, scenario-domain
+separation, add-on manifest normalization, injectable operation adapters, and
+incremental Bash-to-Python migration. The plan requires capability-level parity
+contracts and non-live fixture evidence before a Python implementation becomes
+the default. It retains `aap-demo-v1` and any required thin native bootstrap
+wrapper until its corresponding Python capability has passed compatibility,
+failure, recovery, idempotency, and secret-redaction checks.
+
+This is planning only. It does not move an implementation, remove the Bash
+path, alter a dashboard/API, or authorize a target or service action.
+
+### Deployment and feature-operation contract audit
+
+Documented the current decision surfaces for scenario configuration, RHIS
+planning, add-ons, environment blueprints, Satellite Bootc, tenancy intake,
+guarded remediation playbooks, and the synthetic service harness. The audit
+confirms that only the tenancy intake has a checked-in AAP survey definition;
+the other controls are bounded prompts, contracts, or playbooks and do not
+imply a credential, target, or live action adapter.
+
+Added the open `RM-CONTRACT-01` registry work so one reviewed, reference-only
+operation contract can eventually render the applicable CLI plan, dashboard
+form, AAP survey, AO review metadata, and playbook variables. The roadmap also
+renames the duplicate RHIS catalog/lease row to `RM-ESD-04`, leaving
+`RM-ESD-03` for the simulated/live execution contract. A focused document test
+now rejects duplicate open roadmap identifiers.
+
+### Synthetic scenario harness for roadmap work
+
+The hidden roadmap executor now accepts `--synthetic-data` with any named
+scenario and an optional allow-listed `--service-adapters=` selection.
+`--demo --demo-data` remains a Demo shorthand. It writes deterministic synthetic
+scenario records, a reference-only service-adapter manifest, and local Ansible
+playbook/role scaffolds for AAP, AO, Satellite, Gitea, and Grafana validation.
+Each adapter names its allow-listed object types and requires an approved target,
+named encrypted-Vault credential reference, and service-owner boundary before
+live mutation can ever be considered. The generated harness is private local
+state, uses no credential value, declares `external_actions: false`, and remains
+non-production test evidence.
+
+It cannot create a service object, credential, repository, user, target, or
+network connection. Future live materialization requires the approved
+per-service adapter contract tracked as `RM-EXEC-01`.
+
+### TENANCY intake assets for AAS
+
+The repository now includes a runnable, validation-only `tenancy_intake`
+Ansible role, a localhost playbook, an AAP survey definition, and an Automation
+Orchestrator manual-review workflow. They collect a bounded request for one
+customer, project, or user boundary plus the required initial tenant
+administrator’s non-secret identity/access-request reference. The role rejects
+external action, secrets, credential-like values, unsafe identifiers, and
+incomplete decision references; it has no resource-creation task. The AO flow
+is manual trigger → AAP validation → human approval or rejection and ends
+without provisioning.
+
+These assets are now the AAS tenancy-intake prerequisite. They do not implement
+tenant isolation and cannot create an AAP organization, team, user, credential,
+inventory, project, repository, connection, or customer-data store. The full
+server-side authorization and lifecycle work remains `RM-TENANCY-01`.
+
+### Scenario-focused dashboard navigation
+
+The dashboard now selects primary navigation by the recorded scenario and
+places optional engineering surfaces in a keyboard-operable **More tools**
+disclosure. The landing workspace names the local state, first readiness
+blocker, evidence timestamp when available, and one next safe action for Demo,
+PoC, Consulting, AAS, RHIS, and Education. A scenario navigation change only
+changes visibility and guidance; it does not approve, pull, connect, install,
+configure, or otherwise act on a system.
+
+### RHIS multi-system environment planner
+
+The RHIS Install view now uses one scoped local scenario approval for the
+non-executing catalog, then lets an operator select compatible systems for one
+combined environment plan. The plan captures install/configure intent, release,
+single-node or multi-node topology, cluster node count, node naming/addressing,
+shared target/network/DNS/domain/account metadata, catalog variables, and only
+the connection intents applicable to the selected systems. Multi-node clusters
+require at least three nodes and selected components must include their catalog
+dependencies.
+
+The local `0600` planning document remains non-executing: it cannot pull or run
+a container, connect to a target, look up a credential, or install software.
+SSH and service-authentication inputs accept only `aap_demo.*` Vault-reference
+names; password, key, token, and other secret-like data is rejected. Focused
+dashboard unit, route, and secret-guardrail checks cover the composite plan and
+secret-reference boundary.
+
+### V2 dashboard launcher
+
+`aap-demo dashboard [--port PORT] [--no-open]` now starts or reuses the
+bundled local dashboard through the v2 CLI. It uses only `dashboard/server.py`
+from the active editable checkout and reports the server's local result. The
+command neither performs a cluster preflight nor changes a cluster, target, or
+scenario state.
+
+When a recorded scenario is present, the launcher chooses a stable local
+workspace port rather than reusing another scenario's default dashboard:
+Demo `8765`, PoC `8766`, Consulting `8767`, AAS `8768`, RHIS `8769`, and
+Education `8770`. An explicit `--port` or `AAP_DEMO_DASHBOARD_PORT` still wins.
+Port separation is local UI/process separation only; it does not claim network,
+VM, service, identity, repository, Grafana, logging, or tenant isolation.
+
+### Synthetic scenario fixtures
+
+`aap-demo scenario fixture --scenario NAME` now renders deterministic,
+non-secret scenario definitions for development and demo validation. It can
+render every profile for a harness, or—only with `--record --yes`—write one
+fixture to local scenario state so the existing dashboard and CLI validation
+paths can run without an interactive survey. Fixture records use synthetic
+data, a local simulated boundary, one-day retention, no export recipients, and
+no credentials. They cannot authorize, install, reset, connect to, monitor, or
+otherwise act on a target. The hidden roadmap-executor request can now save one
+explicit fixture with `--development_fixture=SCENARIO`, retain that local-only
+selection in its request provenance, and direct the operator to the normal
+scenario validation path. It remains simulated evidence, not production
+approval or live validation. The executor also accepts a short scenario choice
+such as `--poc` and component choices such as `--lightwell`, `--aap`, and
+`--satellite`; these only shape synthetic fixture-plan input and cannot install
+or enable anything.
+
+### Hidden roadmap-executor control
+
+`aap-demo aap-roadmap-executor` now accepts a validated local batch request
+from a source checkout; the earlier `--aap-roadmap-executor` form remains
+available. `--items=NUMBER` selects a positive batch size and `--items=all`
+records an unbounded sequential request. `--continue_on_failure=true` or
+`false` and `--stop_for_approval=true` or `false` are recorded exactly; the
+safe default is `true`. The command itself does not interpret roadmap prose,
+edit arbitrary source, install dependencies, run a target, or perform a roadmap
+item. It writes a local state record and a Git note attached to the current
+commit.
+
+When `--stop_for_approval=false`, the command records a **Total Admin Override
+(TAO)** request for the invoking user and emits a visible warning. TAO skips
+additional roadmap-workflow approval prompts, but it cannot bypass an enforced
+technical control or authority that the local process cannot safely represent.
+Item-specific, external, privileged, vendor, destructive, provenance, recovery,
+and safety requirements therefore remain enforced. The command rejects
+secret-like changelog text. Git notes are not included in a normal push, so the
+note ref must be explicitly pushed alongside a branch when it is meant to be
+shared.
+
+### Roadmap executor authorization records
+
+Local invocations append a non-secret user, UTC date, `changelog_item`, batch,
+and request ID record here and create the matching local Git note. This is
+provenance for a requested executor batch, not evidence that a roadmap item was
+completed.
+
+- `2026-12-20T18:19:23Z` — User: `sgallego`
+  Changelog item: roadmap-executor local authorization request
+  Requested items: `all`; continue on failure: `true`; stop for approval: `false`.
+  Request: `6134b46760f8db72`.
+
+- `2026-12-20T19:42:20Z` — User: `sgallego`
+  Changelog item: roadmap-executor local authorization request
+  Requested items: `all`; continue on failure: `true`; stop for approval: `false`.
+  Request: `661426ee6beb7c56`.
+  Development fixture: `poc` (synthetic, local-only, and non-production evidence).
+  Development components: `lightwell` (synthetic plan only).
+
+- `2026-12-22T18:03:23Z` — User: `sgallego`
+  Changelog item: roadmap-executor local authorization request
+  Requested items: `5`; continue on failure: `true`; stop for approval: `true`.
+  Request: `3fa0ecac411ff3cb`.
+  Development fixture: `none`.
+  Development components: `none`.
+  Synthetic scenario harness: `none`.
+
+- `2026-12-22T21:40:51Z` — User: `sgallego`
+  Changelog item: roadmap-executor local authorization request
+  Requested items: `5`; continue on failure: `true`; stop for approval: `true`.
+  Request: `d78efe5842787b73`.
+  Development fixture: `none`.
+  Development components: `none`.
+  Synthetic scenario harness: `none`.
+
+- `2026-12-22T21:42:49Z` — User: `sgallego`
+  Changelog item: roadmap-executor local authorization request
+  Requested items: `5`; continue on failure: `true`; stop for approval: `true`.
+  Request: `4bdd485ecf9f2f5c`.
+  Development fixture: `none`.
+  Development components: `none`.
+  Synthetic scenario harness: `none`.
+
+- `2026-12-22T21:46:27Z` — User: `sgallego`
+  Changelog item: roadmap-executor local authorization request
+  Requested items: `5`; continue on failure: `true`; stop for approval: `true`.
+  Request: `f07cad0e31601188`.
+  Development fixture: `none`.
+  Development components: `none`.
+  Synthetic scenario harness: `none`.
+
+- `2026-12-22T22:53:03Z` — User: `sgallego`
+  Changelog item: roadmap-executor local authorization request
+  Requested items: `5`; continue on failure: `true`; stop for approval: `true`.
+  Request: `37efc1640cace327`.
+  Development fixture: `none`.
+  Development components: `none`.
+  Synthetic scenario harness: `none`.
+
+- `2026-12-23T17:22:38Z` — User: `sgallego`
+  Changelog item: roadmap-executor local authorization request
+  Requested items: `5`; continue on failure: `true`; stop for approval: `true`.
+  Request: `e2e623b67523688d`.
+  Development fixture: `none`.
+  Development components: `none`.
+  Synthetic scenario harness: `none`.
+
+- `2026-12-23T18:06:15Z` — User: `sgallego`
+  Changelog item: roadmap-executor local authorization request
+  Requested items: `1`; continue on failure: `true`; stop for approval: `true`.
+  Request: `17f6ceb3d152250e`.
+  Development fixture: `none`.
+  Development components: `none`.
+  Synthetic scenario harness: `none`.
+
+### User-success standard planning
+
+The roadmap now requires a cross-surface user-success review for user-facing
+dashboard, CLI, form, install, recovery, and documentation work. It adds open
+outcomes for intuitive accessible interactions, task-oriented documentation and
+learning material, and evidence-driven product-direction review. The local
+Codex `aap-user-success-review` skill implements that review rule; it does not
+observe users, model upgrades, or external products automatically, and it does
+not change runtime behavior by itself.
+
+### Install-experience planning
+
+The open roadmap now orders a shared human install experience: a non-mutating
+readiness and plan preview, phase-aware progress and safe resume, clear
+dependency and optional-feature state, scenario-specific post-install
+acceptance, and redacted recovery/support evidence. This is planning only; it
+does not alter an installer, install dependencies, collect support data, or
+enable an external connection.
+
+### Remote-service lifecycle planning
+
+The open roadmap now distinguishes the remote-system lifecycle required for
+Consulting, RHIS, and SaaS work: explicit host-operated observability, RHIS
+feature-consumption boundaries, customer-acceptance evidence, controlled
+disconnect for Consulting and RHIS, and retained SaaS operations through
+decommissioning. This is planning only; no remote monitoring, service
+connection, retained support obligation, or decommission action was enabled.
+
+### Shared enterprise context and local-AI controls
+
+Every dashboard now presents a compact, responsive local context strip and a
+recent-activity panel before its scenario-specific content. They distinguish
+the selected workspace, local-only scope, observed control-plane health, and
+current operation state without creating a new telemetry connection or
+retaining additional operational data.
+
+The Notifications assistant panel now gives an operator a clear **Enable local
+AI** or **Disable local AI** button for the owned Ollama add-on. Enabling asks
+for an explicit browser confirmation because it can obtain local-model
+artifacts, then uses the existing add-on lifecycle; it does not select a
+hosted provider, accept an API key, submit diagnostics, run a command, or
+change a target automatically. Until the local assistant is configured, the
+project-assistant triage submit action is unavailable with an actionable local
+status. A custom endpoint remains restricted to loopback Ollama-compatible
+addresses and still requires explicit evidence consent. Focused browser-route
+and Python dashboard tests passed. A local read-only model-presence check and
+one consented advisory-response smoke test against the installed
+`qwen2.5:3b` project model also passed; that proves only the bounded local
+request path, not an automated remediation or a supported production workflow.
+
+### Shared scenario button controls
+
+The shared Platform plans builder now uses the same accessible pressed-state
+buttons for its single-choice foundation and local-cluster selections. This
+gives Demo, PoC, Consulting, AAS, and Education workspaces the same control
+treatment as RHIS. Optional-capability checkboxes remain checkboxes because
+they deliberately support multiple choices. Selecting a button only updates a
+local, non-secret plan draft; it does not save, deploy, or contact a target.
+
+### RHIS catalog button controls
+
+The RHIS overview approval and catalog-item decision controls now use compact,
+accessible buttons instead of radio inputs. Each mutually exclusive choice
+retains an explicit pressed state, keyboard focus treatment, and label; the
+selected value is still rendered before the catalog plan dialog is enabled.
+This changes presentation only: local approval retention, non-secret planning
+data, and the prohibition on browser, image, container, and remote execution
+are unchanged.
+
+### RHIS create-time catalog approval handoff
+
+`aap-demo create --rhis` now records RHIS intent and collects or reuses the
+allow-listed `RM-AUTO-01` local catalog approval before its first workflow
+phase. The RHIS dashboard reloads only the approval's redacted scope, expiry,
+and local-only flag through the scenario CLI after a restart, so a successful
+create intake no longer falls back to an unavailable approval contract. Missing,
+malformed, or expired evidence remains fail-closed and prompts for a fresh
+explicit local approval. This record is non-secret encrypted-Vault metadata and
+does not authorize an image pull, container inspection or execution, Git write,
+browser action, remote target, or credential use.
+
+### RHIS infrastructure overview and status monitoring
+
+The RHIS Overview is now a dedicated infrastructure health workspace. It shows
+local control-plane pod readiness, admitted services, RHIS catalog coverage,
+saved environment plans, lifecycle state, a component evidence matrix, and
+observed managed-node/target cards. RHIS refreshes local redacted status every
+15 seconds, while other dashboard workspaces retain their lower refresh rate.
+The UI clearly separates **Observed** local evidence, **Prepared** environment
+plans, and **Not deployed** components; an empty RHIS deployment now has a
+useful readiness and next-action view instead of a blank surface. This does not
+add remote target polling, container execution, metrics scraping, or a claim
+that a planned RHIS component is deployed.
+
+### RHIS release-aware planning catalog
+
+The RHIS Install view now gives an approved user a release-aware, dependency
+ordered planning catalog for the documented provisioner, IdM, Satellite, AAP,
+Capsule, Image Builder, Quadlet-host, and managed-fleet flows. Catalog cards
+present only typed, non-secret options and distinguish the upstream 2.5
+mutable-tag reference, the documented AAP 2.6 inventory profile, and the
+experimental AAP 2.7 adapter profile. A secondary dialog offers a release
+selector plus text, hostname, numeric, single-select, and multi-select fields.
+It validates the entire request server-side and idempotently saves a mode-0600,
+non-secret `rhis-environments/<name>.env.yml` planning document. No dashboard
+action clones a repository, resolves Vault secrets, pulls, inspects, or runs a
+container, installs software, writes Git, or connects to a target. An exact
+immutable image digest, provenance/signature, SBOM, scan disposition,
+compatibility decision, and adapter/target authorization remain required before
+any execution work.
+
+### Automatic declared dependency bootstrap
+
+Python-dependent Make targets now create and reconcile a local project virtual
+environment before they run. The idempotent helper installs only dependencies
+declared by this checkout, validates its Python version and required modules,
+and re-runs when `pyproject.toml` changes. It deliberately does not use
+privilege escalation or install OS packages, vendor clients, or undeclared
+artifacts; those remain explicit preflight responsibilities. The bootstrap and
+its Make wiring have a focused shell regression test. The Bash help-surface
+test now avoids `pipefail`/SIGPIPE false negatives when it checks early help
+entries, so it reports a real missing command rather than a pipeline artifact.
+
+### Compatibility and quality audit
+
+The complete non-live validation gate now passes with the legacy Bash launcher,
+v2 Python CLI, dashboard, contracts, manifests, and secret checks exercised
+together. The repository-wide Ruff check and formatter are clean after
+removing stale blank/import spacing and wrapping long assertions and output
+without changing behavior. The audit preserved actively tested legacy
+migration and Bash compatibility paths rather than deleting them. The
+development extra now pins the Python 3.9-compatible `build==1.4.4` frontend;
+the wheel and sdist build successfully and the wheel installs and serves the
+CLI help command in an isolated environment. Signing, SBOM/provenance, and
+publication evidence remain release-readiness work.
+
+### Accurate local storage diagnostics
+
+`aap-demo diagnose` now accepts the cluster's declared default StorageClass
+when TopoLVM is absent, so a healthy CRC host-path provisioner is reported as
+valid rather than as a missing dependency. It also reads the current CRC
+`diskUsage` field as well as the legacy `diskUse` field, restoring accurate
+disk-capacity warnings. The focused CRC, diagnostic, and CLI-observe tests
+passed. This does not install a storage operator, prune images, or enable CPU
+metrics; those remain explicit environment changes.
+
+### Local RHIS catalog planner
+
+The RHIS Install view now provides a secondary configuration dialog after a
+user approves a catalog card and selects install or configure intent. The
+dialog renders only allow-listed, non-secret planning controls (hostname/text,
+bounded number, and select fields), applies validation, and saves values only
+for the active browser session. It cannot write a variable file, pull or run a
+container, install software, or contact a remote server. A focused browser
+route test verifies the dialog and a server test rejects secret-bearing
+catalog fields. The remaining RHIS image-intake, container-manifest,
+remote-target, execution, and rollback work remains open.
+
+### RHIS scenario naming
+
+The catalog scenario is now presented as **RHIS — Red Hat Infrastructure
+Standard** across the public dashboard, scenario catalog, quick start, command
+reference, and architecture. The CLI accepts `--scenario rhis`; the internal
+local-state key remains stable for existing records. This does not alter
+catalog, installation, credential, or external-action behavior.
+
+### Local scenario lifecycle and readiness workspace
+
+Every recorded scenario now returns a seven-stage lifecycle and explicit local
+readiness summary to the dashboard. Non-ESD profiles render the stage and
+readiness cards alongside their profile-specific capabilities; the ESD overview
+shows its next blocked lifecycle stage beside catalog approval. The foundation
+is derived from local scenario state, retains no additional data, contacts no
+system, and marks the external action adapter and operational evidence as
+unavailable rather than implying readiness. Focused scenario, dashboard server,
+and browser-route tests cover the contract and display.
+
+### Profile-specific scenario capability cards
+
+The dashboard now renders the selected non-ESD scenario's own capability cards
+rather than one generic simulated-profile message. The scenario model also
+names a stable display title and three planned capabilities for each of Demo,
+PoC, Consulting, AAS, ESD, and Education. The cards remain local planning
+guidance: they do not create tenants, reset labs, install catalog items, retain
+customer/learner data, or contact external systems. Focused scenario, dashboard
+server, and browser-route tests cover the distinct profile payload and display.
+
+### Scoped local roadmap approval contract
+
+`aap-demo scenario approve --roadmap-id RM-AUTO-01` and the ESD dashboard now
+share a versioned approval contract. It accepts only an exact allow-listed
+scenario, `local` or `simulated` boundary, and affirmative decision; it stores
+non-secret metadata under stable encrypted-Vault keys for 24 hours and rejects
+unknown, global, expired, live, or non-affirmative values. The dashboard uses
+the contract before rendering its local, non-executing ESD catalog. This does
+not authorize an external action, and roadmap-executor consumption with
+redacted evidence remains open work.
+
+### Scenario selection help and profile differentiation
+
+`aap-demo scenario describe --scenario NAME` now exposes the selected profile's
+purpose, differentiator, safe next commands, and non-live boundary without
+changing state. Scenario help now gives a short selection workflow, and the
+profile catalog distinguishes Demo, PoC, Consulting, AAS, ESD, and Education by
+their intended outcome rather than only their product lists. The new command
+and parser/help behavior have focused unit coverage; it does not add a live
+scenario, external connection, or credential action.
+
+### Configuration storage contract
+
+Every typed saved setting now declares its normalized config key, plaintext
+non-secret classification, and `config.yaml` storage boundary in the packaged
+schema. Schema validation, Python parity tests, and the settings-reference test
+fail if a new setting omits that contract or its user-facing definition. The
+reference now lists all 33 saved keys. Credentials, tokens, passwords, and
+private keys remain outside that schema and belong only to named entries in the
+encrypted Ansible Vault; the settings and Vault guides state this boundary.
+
+### Versioned scenario approval survey
+
+`aap-demo scenario configure` now presents a numbered survey: single-select
+questions accept either their number or stable name, and multi-select questions
+accept comma-separated numbers or names. The intake retains the existing
+non-secret, encrypted-Vault and reference-only local-state boundaries; repeated
+answers replace the same stable keys without contacting a target. Focused
+scenario tests cover numeric selection, stable selections, invalid answers, and
+the existing redaction boundary.
+
+### Responsive dashboard and accessibility polish
+
+The local dashboard now keeps its content readable when browser zoom or a narrow
+viewport reduces available space: the header, actions, hero, and primary
+navigation reflow without clipping, while long navigation remains deliberately
+scrollable. Add-on and capability cards grow with their content instead of
+hiding operational evidence in fixed-height inner scroll areas. Keyboard users
+can now skip directly to the dashboard content, and focus and action-target
+visibility are stronger. Existing explicit confirmations remain the prompts for
+guarded operations; no new credential or destructive-action input was added.
+Focused dashboard route and Python tests passed, as did the complete non-live
+validation gate.
+
 ### Honest v2 command surface
 
 The v2 parser no longer advertises `addon`, `playbooks`, `gui`, or
@@ -2397,3 +3061,161 @@ the replayed patch as complete.
   artifact provenance intake guard.
 - `2026-12-18T03:15:52Z` — Requested by: user — Change: push the changes to the local repository and
   GitHub — Synopsis: Recorded the CI portability fixes discovered during pull-request validation.
+- `2026-12-18T03:49:43Z` — Requested by: user — Change: improve dashboard layout, zoom behavior,
+  prompts, and professional UI polish — Synopsis: Recorded responsive, overflow-safe, and keyboard
+  accessibility improvements while preserving the existing guarded-action prompts.
+- `2026-12-18T04:32:29Z` — Requested by: user — Change: automate approvals with an agnostic,
+  idempotent survey — Synopsis: Recorded the versioned non-secret scenario survey and its stable,
+  encrypted, reference-only rerun behavior.
+- `2026-12-18T04:39:54Z` — Requested by: user — Change: normalize project variables,
+  automation, and idempotency — Synopsis: Recorded the machine-checked typed-setting catalog,
+  storage classification, and encrypted-Vault boundary for secret values.
+- `2026-12-18T05:04:46Z` — Requested by: user — Change: improve help and differentiate
+  scenarios — Synopsis: Recorded the new read-only profile-description command, scenario-help
+  workflow, and deliberate future-scenario boundary.
+- `2026-12-18T14:51:14Z` — Requested by: user — Change: Proceed with RM-AUTO-01 —
+  Synopsis: Recorded the completed local approval-contract increment and the remaining executor
+  handoff boundary.
+- `2026-12-18T15:01:19Z` — Requested by: user — Change: proceed and do all —
+  Synopsis: Recorded the rendered scenario capability cards and their local-only boundary.
+- `2026-12-18T15:10:31Z` — Requested by: user — Change: please proceed —
+  Synopsis: Recorded the shared local lifecycle/readiness dashboard increment and its
+  no-action boundary.
+- `2026-12-18T15:19:10Z` — Requested by: user — Change: replace ESD with RHIS —
+  Synopsis: Recorded the public Red Hat Infrastructure Standard rename and internal-state
+  compatibility boundary.
+- `2026-12-18T15:42:49Z` — Requested by: user — Change: implement RHIS catalog selection
+  and per-component configuration — Synopsis: Recorded the session-only RHIS configuration
+  planner and its explicit no-container/no-remote-action boundary.
+- `2026-12-18T15:58:52Z` — Requested by: user — Change: fix available diagnose warnings —
+  Synopsis: Recorded accurate default-storage and CRC disk-use diagnostics without changing
+  cluster storage, images, or monitoring operators.
+- `2026-12-18T16:15:02Z` — Requested by: user — Change: audit compatibility, remove obsolete
+  duplication, and update features — Synopsis: Recorded full validation and style cleanup, plus a
+  pinned Python 3.9-compatible build frontend and local artifact smoke test.
+- `2026-12-18T16:24:10Z` — Requested by: user — Change: always resolve required dependencies —
+  Synopsis: Recorded the automatic, idempotent bootstrap for declared Python dependencies while
+  preserving explicit host and vendor dependency boundaries, plus the reliable Bash help check
+  discovered during full validation.
+- `2026-12-18T17:06:52Z` — Requested by: user — Change: implement release-aware RHIS catalog
+  and environment files — Synopsis: Recorded the guarded local catalog, typed environment-file
+  flow, and the remaining immutable-artifact and execution-adapter boundary.
+- `2026-12-18T17:38:02Z` — Requested by: user — Change: improve the RHIS dashboard overview
+  and monitoring — Synopsis: Recorded the dedicated local RHIS status surface and its explicit
+  observed/prepared/not-deployed evidence semantics.
+- `2026-12-18T19:07:52Z` — Requested by: user — Change: automate RHIS catalog approval during
+  create — Synopsis: Recorded the fail-closed, redacted encrypted-Vault handoff from RHIS create
+  intake to the restarted dashboard without granting any external execution authority.
+- `2026-12-18T21:10:21Z` — Requested by: user — Change: replace RHIS radio controls with buttons —
+  Synopsis: Recorded accessible pressed-state button groups for catalog approval and item choices
+  without changing their local-only planning boundary.
+- `2026-12-19T02:23:36Z` — Requested by: user — Change: use similar buttons in other scenario
+  dashboards — Synopsis: Recorded shared Platform plans foundation and cluster button groups,
+  while retaining checkboxes for deliberate multi-select choices.
+- `2026-12-19T16:55:54Z` — Requested by: user — Change: improve the enterprise dashboard and add
+  controllable local AI diagnostics — Synopsis: Recorded the shared responsive context/activity
+  surface and explicit guarded lifecycle controls for the local Ollama assistant.
+- `2026-12-19T21:43:01Z` — Requested by: user — Change: define remote-service monitoring,
+  acceptance, disconnect, retained SaaS operation, and decommission requirements — Synopsis:
+  Recorded the open, authority-gated lifecycle plan without claiming remote integration delivery.
+- `2026-12-20T17:41:55Z` — Requested by: user — Change: add all proposed pre- and post-install
+  experience improvements — Synopsis: Recorded the ordered open install-experience plan without
+  claiming any installer, dependency, support, or external-action behavior changed.
+- `2026-12-20T17:54:27Z` — Requested by: user — Change: make intuitive, documented, accessible
+  user success a durable project rule — Synopsis: Recorded the user-success guardrail and open
+  interaction, documentation, and direction-review work without claiming runtime delivery.
+- `2026-12-20T18:10:06Z` — Requested by: user — Change: add hidden roadmap-executor control —
+  Synopsis: Recorded the local, attributable batch-request and Git-note contract while retaining
+  every item-specific and external approval boundary.
+- `2026-12-20T18:15:30Z` — Requested by: user — Change: add TAO executor syntax and warning —
+  Synopsis: Added the hidden admin subcommand and long-option form with an explicit Total Admin
+  Override warning while retaining enforced technical and external controls.
+- `2026-12-20T18:19:23Z` — Requested by: sgallego
+  Change: record local roadmap-executor authorization
+  Synopsis: roadmap-executor local authorization request (request `6134b46760f8db72`).
+- `2026-12-20T18:23:14Z` — Requested by: user — Change: fix generated roadmap-executor Markdown —
+  Synopsis: Wrapped runtime authorization and audit records so subsequent executor requests pass
+  the project Markdown gate.
+- `2026-12-20T19:07:29Z` — Requested by: user — Change: add synthetic scenario fixtures —
+  Synopsis: Recorded deterministic non-interactive scenario definitions and a reusable development
+  simulation contract, guided human workflow, and executor handoff for local test and demo validation
+  without target authorization.
+- `2026-12-20T19:35:57Z` — Requested by: user — Change: make executor fixture selection easier
+  to use — Synopsis: Added concise scenario/component syntax that records only a synthetic fixture plan.
+- `2026-12-20T19:47:23Z` — Requested by: user — Change: make the dashboard command work from
+  the v2 CLI — Synopsis: Restored the documented local dashboard launcher with explicit port and
+  browser choices, without cluster or target actions.
+- `2026-12-20T20:04:33Z` — Requested by: user — Change: give each scenario its own dashboard
+  port — Synopsis: Added stable local workspace port selection and recorded the broader isolation work
+  as open rather than claiming shared services are isolated.
+- `2026-12-20T19:42:20Z` — Requested by: sgallego — Change: record local roadmap-executor authorization
+  Synopsis: roadmap-executor local authorization request (request `661426ee6beb7c56`).
+- `2026-12-21T17:41:28Z` — Requested by: user — Change: plan a multi-system RHIS environment —
+  Synopsis: Recorded the implemented local-only combined-system planner and its Vault-reference,
+  dependency, topology, and no-external-action boundaries.
+- `2026-12-21T18:22:21Z` — Requested by: user — Change: improve dashboards — Synopsis:
+  Recorded the implemented scenario-specific navigation and local-only next-safe-action workspace.
+- `2026-12-22T17:00:00Z` — Requested by: user — Change: add a TENANCY role, AAP survey, AO review workflow,
+  AAS placement, and tenant-administrator bootstrap requirement — Synopsis: Added the validation-only tenancy
+  intake assets and retained the open server-side tenant-isolation implementation contract.
+- `2026-12-22T17:24:49Z` — Requested by: user — Change: extend synthetic scenario data and service-adapter
+  contracts to every scenario — Synopsis: Expanded the local-only synthetic harness and retained the separately
+  approved live service-materialization boundary.
+- `2026-12-22T17:37:42Z` — Requested by: user — Change: audit deployment and feature-operation decision
+  surfaces — Synopsis: Recorded the existing bounded controls, indexed their coverage, added shared
+  operation-contract work, and corrected the duplicate RHIS roadmap identifier.
+- `2026-12-22T17:48:20Z` — Requested by: user — Change: add staged normalization, refactor, and Bash-to-Python
+  migration work — Synopsis: Recorded the ordered refactor and capability-parity plan without claiming a port
+  or removal of the legacy command.
+- `2026-12-22T18:03:55Z` — Requested by: user — Change: aap-roadmap-executor — Synopsis: Recorded the
+  five-row blocked reassessment and requeue without claiming any scenario, RHIS, tenancy, or Education delivery.
+- `2026-12-22T18:12:51Z` — Requested by: user — Change: make blocked decision inputs actionable
+  without an external action — Synopsis: Added the validated five-contract local CLI foundation while retaining
+  every owner-policy, renderer, credential, target, and action-adapter boundary.
+- `2026-12-22T21:40:58Z` — Requested by: user — Change: aap-roadmap-executor — Synopsis: Recorded the
+  five-row blocked reassessment and requeue without claiming installation, dashboard, accessibility, or UX delivery.
+- `2026-12-22T21:42:49Z` — Requested by: user — Change: aap-roadmap-executor — Synopsis: Recorded the
+  five-row blocked reassessment and requeue without claiming documentation, AI, navigation, or RHIS draft delivery.
+- `2026-12-22T21:46:27Z` — Requested by: user — Change: aap-roadmap-executor — Synopsis: Recorded the
+  five-row blocked reassessment and requeue without claiming observability, RHIS, Consulting, or SaaS delivery.
+- `2026-12-22T22:53:03Z` — Requested by: user — Change: aap-roadmap-executor — Synopsis: Recorded the
+  five-row blocked reassessment and requeue without claiming approval, contract, configuration, readiness,
+  progress, or recovery delivery.
+- `2026-12-23T17:22:38Z` — Requested by: user — Change: aap-roadmap-executor — Synopsis: Recorded the
+  five-row blocked reassessment and requeue without claiming dependency-lifecycle or refactor delivery.
+- `2026-12-23T17:32:00Z` — Requested by: user — Change: start the full-project refactor — Synopsis:
+  Recorded the command-only CLI option registry, restored unit parity, and indexed the migration guide.
+- `2026-12-23T17:42:46Z` — Requested by: user — Change: audit and fix dashboard issues — Synopsis:
+  Recorded responsive advanced navigation and test-environment dashboard-isolation fixes.
+- `2026-12-23T17:48:25Z` — Requested by: user — Change: proceed with all RBAC recommendations — Synopsis:
+  Recorded the local-only RBAC decision contract, dashboard access explanation, documentation, and open
+  cross-product authorization roadmap work without claiming a live permission change.
+- `2026-12-23T18:02:35Z` — Requested by: user — Change: improve integrations, Lightspeed, LLM, MCP, and AI —
+  Synopsis: Recorded the responsive selector repair and planned AI/MCP improvement direction without claiming
+  a product integration, credential, provider, or permission change.
+- `2026-12-23T18:09:29Z` — Requested by: user — Change: prioritize and execute roadmap work —
+  Synopsis: Recorded the versioned read-only status migration registry and its retained compatibility boundary.
+- `2026-12-23T18:56:09Z` — Requested by: user — Change: improve dashboard without duplicating existing work —
+  Synopsis: Recorded browser-local non-secret display preferences and the remaining privacy and persistence boundary.
+- `2026-12-22T18:03:23Z` — Requested by: sgallego — Change: record local roadmap-executor authorization
+  Synopsis: roadmap-executor local authorization request (request `3fa0ecac411ff3cb`).
+- `2026-12-22T21:40:51Z` — Requested by: sgallego — Change: record local roadmap-executor authorization
+  Synopsis: roadmap-executor local authorization request (request `d78efe5842787b73`).
+- `2026-12-22T21:42:49Z` — Requested by: sgallego — Change: record local roadmap-executor authorization
+  Synopsis: roadmap-executor local authorization request (request `4bdd485ecf9f2f5c`).
+- `2026-12-22T21:46:27Z` — Requested by: sgallego — Change: record local roadmap-executor authorization
+  Synopsis: roadmap-executor local authorization request (request `f07cad0e31601188`).
+- `2026-12-22T22:53:03Z` — Requested by: sgallego — Change: record local roadmap-executor authorization
+  Synopsis: roadmap-executor local authorization request (request `37efc1640cace327`).
+- `2026-12-23T17:22:38Z` — Requested by: sgallego — Change: record local roadmap-executor authorization
+  Synopsis: roadmap-executor local authorization request (request `e2e623b67523688d`).
+- `2026-12-23T18:06:15Z` — Requested by: sgallego — Change: record local roadmap-executor authorization
+  Synopsis: roadmap-executor local authorization request (request `17f6ceb3d152250e`).
+- `2026-12-23T19:13:39Z` — Requested by: user — Change: add an RHOKP tab and display — Synopsis:
+  Recorded the local-only RHOKP dashboard workspace and its remaining governed-content boundary.
+- `2026-12-23T19:18:24Z` — Requested by: user — Change: enable Vault-backed RHOKP credential use and improve CLI install examples —
+  Synopsis: Recorded the non-executing credential-profile intake contract, clearer command guidance, and retained the approved-content requirement.
+- `2026-12-24T17:03:17Z` — Requested by: user — Change: retrieve a missing initial pull secret —
+  Synopsis: Recorded the interactive encrypted-Vault bootstrap, verified Red Hat retrieval, and noninteractive fail-closed boundary.
+- `2026-12-24T22:30:17Z` — Requested by: user — Change: include scripts, playbooks, and roles in Gitea installation —
+  Synopsis: Recorded the private committed-only automation asset repository seeded during Gitea reconciliation.

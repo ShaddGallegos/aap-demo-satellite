@@ -28,6 +28,10 @@ The [project home page](../README.md) is the short start. These pages are the re
   planning, contract-gap reporting, and isolated regression evidence.
 - [Scenario-driven platform design](scenario-platform.md) - Phase-1 non-live profiles,
   private state evidence, and boundaries for demo, PoC, consulting, service, delivery, and education use cases.
+- [TENANCY intake for managed-service scenarios](tenancy-intake.md) - A planning-only Ansible role,
+  AAP survey, and AO review flow for a future AAS customer, project, or user boundary.
+- [Cross-product identity, RBAC, and authorization](cross-product-rbac.md) - Plan a consistent,
+  least-privilege role and authorization model across tenants, scenarios, dashboards, and integrated products.
 - [RHIS scenario dashboard reference architecture](rhis-scenario-dashboard.md) - Proposed
   role-scoped dashboard, configuration, observability, and simulated-demo design for RHIS,
   AAP, AO, Satellite, Git, and Grafana.
@@ -44,6 +48,8 @@ The [project home page](../README.md) is the short start. These pages are the re
   Shut down Fleet, CRC, and Satellite without deleting data.
 - [Assistant skills](guides/assistant-skills.md) - Task-focused validation, recovery, and publication workflows.
 - [Local AI integrations](guides/ai-integrations.md) - MCP, Ollama, and supported product integration paths.
+- [Red Hat Offline Knowledge Portal intake](rhokp.md) - Prepare reviewed offline content using a
+  non-secret decision record and an existing Vault-backed authentication profile.
 - [ServiceNow-approved AI remediation demo](guides/servicenow-ai-remediation-demo.md) - A bounded Fleet
   HTTP-service proof of concept with EDA, AO, Gitea, and ServiceNow approval.
 - [Operations steward](operations-steward.md) - Local, redacted, read-only issue tracking and safe future-agent boundaries.
@@ -101,6 +107,10 @@ The [project home page](../README.md) is the short start. These pages are the re
 - [Settings](reference/settings.md) - Memory, disk, channels, and file locations.
 - [Proposed operation and state contract](operation-state-contract.md) - Draft CLI/dashboard authority,
   state, locking, cancellation, retry, retention, and recovery semantics for owner review.
+- [Operation-contract coverage](operation-contract-coverage.md) - Current surveys, prompts,
+  playbooks, and adapter boundaries plus the shared contract work still required.
+- [Incremental Bash-to-Python migration](python-port-migration.md) - Compatibility-first
+  migration phases, command-contract criteria, and contribution checks.
 - [Glossary](glossary.md) - Plain-language product, service, and lab-component
   terminology.
 - [Security policy and local trust controls](SECURITY.md) - Report issues and pin
@@ -147,3 +157,14 @@ The [project home page](../README.md) is the short start. These pages are the re
 - `2026-12-17T17:15:45Z` — Requested by: user — Change: design a multi-scenario RHIS, AAP, and AO automation platform with architecture, dashboard matrix, configuration schema, and mock mode — Synopsis: Indexed the non-production RHIS scenario dashboard reference architecture.
 - `2026-12-17T17:41:11Z` — Requested by: user — Change: create a skill and agent to cycle roadmap items with testing and failure logging — Synopsis: Indexed the redacted roadmap execution log.
 - `2026-12-17T18:41:30Z` — Requested by: user — Change: proceed with the authorized roadmap item — Synopsis: Indexed the proposed operation and state contract for owner review.
+- `2026-12-22T17:00:00Z` — Requested by: user — Change: add a TENANCY role, AAP survey, AO review workflow,
+  and AAS placement — Synopsis: Indexed the safe tenancy-intake guide and its non-provisioning boundary.
+- `2026-12-22T17:37:42Z` — Requested by: user — Change: audit deployment and feature-operation decision
+  surfaces — Synopsis: Indexed the coverage inventory, its safe review path, and the remaining shared
+  operation-contract work.
+- `2026-12-23T17:32:00Z` — Requested by: user — Change: start the full-project refactor — Synopsis:
+  Indexed the compatibility-first Bash-to-Python migration reference.
+- `2026-12-23T17:48:25Z` — Requested by: user — Change: proceed with all RBAC recommendations — Synopsis:
+  Indexed the cross-product identity, RBAC, and authorization planning guide.
+- `2026-12-23T19:18:24Z` — Requested by: user — Change: enable Vault-backed RHOKP credential use —
+  Synopsis: Indexed the safe RHOKP content-intake guide and its no-download planning boundary.

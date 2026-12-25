@@ -549,7 +549,9 @@ def render_text(console: Any, report: StatusReport) -> None:
             console.out(f"  {cred.namespace + ':':<20} {cred.username} / {cred.password}")
     elif not report.credentials_revealed:
         console.out("")
-        console.out("Credentials: hidden (run 'aap-demo status --show-secrets' in a terminal to reveal)")
+        console.out(
+            "Credentials: hidden (run 'aap-demo status --show-secrets' in a terminal to reveal)"
+        )
 
     console.out("")
     console.out("Addons:")

@@ -7,8 +7,10 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Mapping
 
+from aap_demo import operation_contracts as contracts_mod
+from aap_demo import roadmap_executor as roadmap_executor_mod
 from aap_demo import scenarios as scenarios_mod
 from aap_demo.cluster import kubeconfig as kubeconfig_mod
 from aap_demo.cluster import runtime as runtime_mod
@@ -57,15 +59,160 @@ def version(ctx: AppContext, args: argparse.Namespace) -> int:
     return 0
 
 
+def roadmap_executor(ctx: AppContext, args: argparse.Namespace) -> int:
+    """Record a hidden, local executor-control request without running work."""
+    return roadmap_executor_mod.execute(ctx, args.executor_options)
+
+
+def contract(ctx: AppContext, args: argparse.Namespace) -> int:
+    """Describe or validate a planning-only decision contract."""
+    action = getattr(args, "contract_action", None)
+    if action in (None, "list"):
+        data = {
+            "schema_version": contracts_mod.SCHEMA_VERSION,
+            "contracts": [contracts_mod.describe(kind) for kind in contracts_mod.names()],
+            "external_actions": False,
+            "boundary": (
+                "Decision contracts are local planning records only. They cannot approve, "
+                "connect to, install on, configure, reset, or monitor a target."
+            ),
+        }
+    elif action == "describe":
+        data = contracts_mod.describe(args.kind)
+    elif action == "fixture":
+        data = contracts_mod.fixture(args.kind)
+    elif action == "validate":
+        record = contracts_mod.load_and_validate(args.file, args.kind)
+        data = {
+            "schema_version": contracts_mod.SCHEMA_VERSION,
+            "kind": args.kind,
+            "valid": True,
+            "field_count": len(record),
+            "external_actions": False,
+            "boundary": "Validated locally only; no value was stored and no external action ran.",
+        }
+    else:
+        raise UsageError("contract action is required")
+    output.render(ctx.console, data, output=ctx.output if is_structured(ctx.output) else "yaml")
+    return 0
+
+
+def dashboard(ctx: AppContext, args: argparse.Namespace) -> int:
+    """Start or reuse the bundled localhost dashboard without cluster preflight."""
+    root = Path(__file__).resolve().parents[3]
+    server = root / "dashboard" / "server.py"
+    if not server.is_file():
+        raise UsageError(
+            "the local dashboard server is unavailable in this installation",
+            hint="Run this command from an editable aap-demo checkout with dashboard/server.py.",
+        )
+    state = scenarios_mod.read_state(ctx)
+    scenario = state.get("scenario") if isinstance(state, dict) else None
+    default_port = (
+        scenarios_mod.dashboard_port(str(scenario)) if scenario in scenarios_mod.SCENARIOS else 8765
+    )
+    raw_port = (
+        args.port if args.port is not None else ctx.env.get("AAP_DEMO_DASHBOARD_PORT", default_port)
+    )
+    try:
+        port = int(raw_port)
+    except (TypeError, ValueError) as error:
+        raise UsageError("dashboard port must be a number between 1 and 65535") from error
+    if not 1 <= port <= 65535:
+        raise UsageError("dashboard port must be between 1 and 65535")
+
+    command = [
+        sys.executable,
+        str(server),
+        "--repo-root",
+        str(root),
+        "--port",
+        str(port),
+        "--background",
+    ]
+    if args.no_open:
+        command.append("--no-open")
+    result = ctx.runner.run(command, capture=True, cwd=str(root), env=ctx.env)
+    if not result.ok:
+        raise AapDemoError(
+            "unable to start the local dashboard",
+            hint=(
+                result.stderr or result.stdout or "Check the local dashboard log, then retry."
+            ).strip(),
+        )
+    url = f"http://127.0.0.1:{port}"
+    details = result.stdout.strip()
+    workspace = scenarios_mod.SCENARIOS.get(str(scenario), {}).get("name", "Platform workspace")
+    output.render(
+        ctx.console,
+        {
+            "url": url,
+            "scope": "localhost-only",
+            "workspace": workspace,
+            "output": details,
+        },
+        output=ctx.output,
+        text=lambda: (
+            f"{details}\nWorkspace: {workspace}\nDashboard: {url}"
+            if details
+            else f"Local {workspace} dashboard is ready: {url}"
+        ),
+    )
+    return 0
+
+
 def scenario(ctx: AppContext, args: argparse.Namespace) -> int:
     """Manage Phase-1 scenario design records without contacting a target."""
     action = getattr(args, "scenario_action", None)
     if action in (None, "list"):
         output.render(
             ctx.console,
-            scenarios_mod.SCENARIOS,
+            scenarios_mod.public_profiles(),
             output=ctx.output if is_structured(ctx.output) else "yaml",
         )
+        return 0
+    if action == "describe":
+        data: Mapping[str, Any] = scenarios_mod.describe(args.scenario)
+        output.render(
+            ctx.console,
+            data,
+            output=ctx.output if is_structured(ctx.output) else "yaml",
+        )
+        return 0
+    if action == "approve":
+        if not prompts.can_ask(ctx.env):
+            raise UsageError(
+                "scenario approve requires an interactive terminal",
+                hint="Approval metadata must be an explicit local operator decision.",
+            )
+        data = scenarios_mod.interactive_approval(args.roadmap_id)
+        if not prompts.confirm("Store this local-only scoped approval? [y/N]: "):
+            raise UsageError("scenario approval was not recorded")
+        _store_vault_entries(ctx, scenarios_mod.approval_vault_entries(data), "scenario approval")
+        ctx.console.success("Local-only scoped approval recorded in the encrypted Vault")
+        output.render(ctx.console, data, output=ctx.output if is_structured(ctx.output) else "yaml")
+        return 0
+    if action == "approval-status":
+        prefix = scenarios_mod.approval_vault_prefix(args.roadmap_id)
+        entries = _read_vault_entries(
+            ctx,
+            [f"{prefix}.{field}" for field in scenarios_mod.APPROVAL_RECORD_FIELDS],
+            "scenario approval",
+        )
+        record = scenarios_mod.approval_from_vault_entries(args.roadmap_id, entries)
+        evidence = scenarios_mod.approval_evidence(
+            record, args.roadmap_id, args.scenario, args.boundary
+        )
+        output.render(
+            ctx.console,
+            evidence,
+            output=ctx.output if is_structured(ctx.output) else "yaml",
+        )
+        if not evidence["approved"]:
+            raise UsageError(
+                "no current matching local roadmap approval",
+                hint="Run 'aap-demo scenario approve --roadmap-id RM-AUTO-01' interactively.",
+            )
         return 0
     if action == "configure":
         if not prompts.can_ask(ctx.env):
@@ -91,6 +238,27 @@ def scenario(ctx: AppContext, args: argparse.Namespace) -> int:
             )
         data = scenarios_mod.binding_plan(state)
         output.render(ctx.console, data, output=ctx.output if is_structured(ctx.output) else "yaml")
+        return 0
+    if action == "fixture":
+        if args.record and args.scenario == "all":
+            raise UsageError("recording all fixtures is not supported")
+        if args.record and not ctx.assume_yes:
+            raise UsageError(
+                "recording a synthetic fixture requires --yes",
+                hint="Review the local-only fixture, then add --record --yes.",
+            )
+        data = scenarios_mod.fixture_plan(args.scenario)
+        recorded_path = None
+        if args.record:
+            path = scenarios_mod.write_state(ctx, data)
+            recorded_path = display_path(path, Path.home())
+            ctx.console.success(f"Synthetic scenario fixture recorded at {recorded_path}")
+        output.render(
+            ctx.console,
+            data,
+            output=ctx.output,
+            text=lambda: _fixture_human_summary(data, recorded_path=recorded_path),
+        )
         return 0
     if action == "update":
         state = scenarios_mod.read_state(ctx)
@@ -134,15 +302,54 @@ def scenario(ctx: AppContext, args: argparse.Namespace) -> int:
         path = scenarios_mod.write_state(ctx, data)
         ctx.console.success(f"Scenario design state recorded at {display_path(path, Path.home())}")
     if action == "test":
-        if data.get("phase") != "design" or data.get("scenario") not in scenarios_mod.SCENARIOS:
+        if (
+            data.get("phase") not in {"design", "synthetic-fixture"}
+            or data.get("scenario") not in scenarios_mod.SCENARIOS
+        ):
             raise UsageError("scenario state does not match the Phase-1 contract")
         ctx.console.success("Scenario profile is valid; no live integration was tested.")
     output.render(ctx.console, data, output=ctx.output if is_structured(ctx.output) else "yaml")
     return 0
 
 
+def _fixture_human_summary(data: Mapping[str, Any], *, recorded_path: str | None) -> str:
+    """Explain fixture results and the one safe next step in ordinary CLI output."""
+    if data.get("fixture") is True:
+        profiles = data.get("profiles", [])
+        return (
+            "Synthetic fixture set is ready.\n"
+            f"Profiles: {len(profiles)} local-only scenario definitions\n"
+            "What it proves: fixture generation only; no target, credential, or install was used.\n"
+            "Next: select one profile and run `aap-demo scenario fixture "
+            "--scenario rhis --record --yes`.\n"
+            "For a test script: rerun with `--output json`."
+        )
+
+    fixture = data["fixture"]
+    name = fixture["name"]
+    state = f"Saved local state: {recorded_path}\n" if recorded_path else "Local state: not saved\n"
+    next_step = (
+        "Next: run `aap-demo scenario test` to validate the saved fixture.\n"
+        if recorded_path
+        else "Next: review it, then add `--record --yes` to save it for validation.\n"
+    )
+    return (
+        "Synthetic scenario fixture is ready.\n"
+        f"Fixture: {name}\n"
+        f"Scope: {fixture['target_boundary']} | data: {fixture['data_classification']}\n"
+        f"{state}"
+        f"{next_step}"
+        "Boundary: it cannot approve, connect to, install on, reset, or monitor a target."
+    )
+
+
 def _store_scenario_intake_in_vault(ctx: AppContext, data: dict) -> None:
     """Use the shared Vault helper; prompt values travel only over stdin."""
+    _store_vault_entries(ctx, scenarios_mod.vault_entries(data), "scenario intake")
+
+
+def _store_vault_entries(ctx: AppContext, entries: dict[str, str], label: str) -> None:
+    """Write validated metadata through the shared helper without exposing values."""
     helper = Path(__file__).resolve().parents[3] / "includes" / "credential-vault.sh"
     if not helper.is_file():
         raise UsageError(
@@ -150,7 +357,7 @@ def _store_scenario_intake_in_vault(ctx: AppContext, data: dict) -> None:
             hint="Run from an aap-demo source checkout with includes/credential-vault.sh present.",
         )
     script = 'source "$1"; IFS= read -r value; aap_demo_vault_set "$2" "$value"; unset value'
-    for key, value in scenarios_mod.vault_entries(data).items():
+    for key, value in entries.items():
         result = subprocess.run(
             ["bash", "-c", script, "_", str(helper), key],
             input=value + "\n",
@@ -161,9 +368,33 @@ def _store_scenario_intake_in_vault(ctx: AppContext, data: dict) -> None:
         )
         if result.returncode:
             raise UsageError(
-                "unable to store scenario intake in the encrypted credential Vault",
+                f"unable to store {label} in the encrypted credential Vault",
                 hint="Check ansible-vault and the shared Vault files, then retry the intake.",
             )
+
+
+def _read_vault_entries(ctx: AppContext, keys: list[str], label: str) -> dict[str, str]:
+    """Read protected metadata without rendering its values or Vault diagnostics."""
+    helper = Path(__file__).resolve().parents[3] / "includes" / "credential-vault.sh"
+    if not helper.is_file():
+        raise UsageError("the shared credential-Vault helper is unavailable")
+    script = 'source "$1"; aap_demo_vault_get "$2"'
+    entries: dict[str, str] = {}
+    for key in keys:
+        result = subprocess.run(
+            ["bash", "-c", script, "_", str(helper), key],
+            text=True,
+            capture_output=True,
+            check=False,
+            env=dict(ctx.env),
+        )
+        if result.returncode:
+            raise UsageError(
+                f"no usable {label} is stored in the encrypted credential Vault",
+                hint="Record a fresh scoped approval before retrying.",
+            )
+        entries[key] = result.stdout
+    return entries
 
 
 def config(ctx: AppContext, args: argparse.Namespace) -> int:

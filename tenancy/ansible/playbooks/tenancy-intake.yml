@@ -1,0 +1,9 @@
+---
+- name: Validate a TENANCY intake without provisioning anything
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Load the bundled TENANCY intake role
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../roles/tenancy_intake"

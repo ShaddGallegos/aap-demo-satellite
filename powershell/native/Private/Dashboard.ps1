@@ -72,7 +72,7 @@ function Get-AapDemoDashboardInventory {
       $phase = [string](Get-AapJsonProp $pod @('status', 'phase'))
       if ($namespace -match '^(openshift-|kube-)' -or $namespace -in @('default', 'olm') -or $phase -eq 'Succeeded') { continue }
       $containers = @(@(Get-AapJsonProp $pod @('status', 'containerStatuses')) | Where-Object { $null -ne $_ })
-      @{
+      [pscustomobject]@{
         namespace = $namespace
         name = Get-AapJsonProp $pod @('metadata', 'name')
         phase = $phase
@@ -84,7 +84,7 @@ function Get-AapDemoDashboardInventory {
   $inventory.namespaces = @(
     foreach ($group in @($inventory.pods | Group-Object namespace)) {
       $ready = @($group.Group | Where-Object { $_.phase -eq 'Running' -and $_.ready_containers -eq $_.total_containers }).Count
-      @{
+      [pscustomobject]@{
         name = $group.Name
         running_pods = @($group.Group | Where-Object { $_.phase -eq 'Running' }).Count
         total_pods = $group.Count
@@ -105,7 +105,7 @@ function Get-AapDemoDashboardInventory {
           if ((Get-AapJsonProp $condition @('type')) -eq 'Admitted' -and (Get-AapJsonProp $condition @('status')) -eq 'True') { $admitted = $true }
         }
       }
-      @{
+      [pscustomobject]@{
         namespace = $namespace
         name = Get-AapJsonProp $route @('metadata', 'name')
         host = $hostName

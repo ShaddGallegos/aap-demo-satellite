@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/design-tokens.css">
   </head>
   <body>
+    <a class="skip-link" href="#main-content">Skip to dashboard content</a>
     <div class="shell">
       <header class="topbar">
         <div class="topbar-identity">
@@ -23,13 +24,38 @@
             <button class="role-button" type="button" data-role="observer" aria-pressed="false">Observe</button>
           </div>
           <span id="last-updated" class="muted">Loading...</span>
+          <details id="dashboard-preferences" class="dashboard-preferences">
+            <summary>Display options</summary>
+            <div class="dashboard-preferences-menu">
+              <label for="dashboard-density">Information density
+                <select id="dashboard-density">
+                  <option value="comfortable">Comfortable</option>
+                  <option value="compact">Compact</option>
+                </select>
+              </label>
+              <label for="dashboard-home-view">Open dashboard to
+                <select id="dashboard-home-view">
+                  <option value="overview">Overview</option>
+                  <option value="readiness">Demo readiness</option>
+                  <option value="observability">Observability</option>
+                  <option value="mail">Notifications</option>
+                </select>
+              </label>
+              <button id="dashboard-preferences-reset" class="button secondary compact" type="button">Reset display options</button>
+              <p class="muted">Saved only in this browser. No account, dashboard API, or telemetry is used.</p>
+            </div>
+          </details>
           <button id="refresh-button" class="button secondary" type="button">Refresh</button>
           <button id="restart-button" class="button secondary compact" type="button"
             title="Restart only the dashboard server, not CRC or AAP">Restart dashboard</button>
         </div>
       </header>
 
-      <main>
+      <section id="enterprise-status" class="enterprise-status" aria-label="Current dashboard context" aria-live="polite">
+        <p>Loading local dashboard context…</p>
+      </section>
+
+      <main id="main-content" tabindex="-1">
         <section id="alert" class="alert hidden" aria-live="polite"></section>
 
         <nav id="view-menu" class="category-filter view-menu" aria-label="Dashboard sections">
@@ -41,22 +67,29 @@
             aria-controls="demos-view" aria-pressed="false">Demos</button>
           <button class="filter-button" type="button" data-view="howto"
             aria-controls="howto-view" aria-pressed="false">How To</button>
-          <button class="filter-button" type="button" data-view="patch-labs"
-            aria-controls="patch-labs-view" aria-pressed="false">Patch Labs</button>
+          <button class="filter-button" type="button" data-view="rhokp"
+            aria-controls="rhokp-view" aria-pressed="false">RHOKP</button>
           <button class="filter-button" type="button" data-view="readiness"
             aria-controls="readiness-view" aria-pressed="false">Demo readiness</button>
           <button class="filter-button" type="button" data-view="observability"
             aria-controls="observability-view" aria-pressed="false">Observability</button>
           <button class="filter-button esd-only-view" type="button" data-view="install"
             aria-controls="install-view" aria-pressed="false">Install</button>
-          <button class="filter-button" type="button" data-view="addons"
-            aria-controls="addons-view" aria-pressed="false">Add-Ons</button>
-          <button class="filter-button" type="button" data-view="capabilities"
-            aria-controls="capabilities-view" aria-pressed="false">Capabilities</button>
           <button class="filter-button" type="button" data-view="access"
-            aria-controls="access-view" aria-pressed="false">Services and Fleet</button>
+            aria-controls="access-view" aria-pressed="false">Access and services</button>
           <button class="filter-button" type="button" data-view="mail"
             aria-controls="mail-view" aria-pressed="false">Notifications</button>
+          <details id="advanced-tools" class="advanced-tools" hidden>
+            <summary>More tools</summary>
+            <div class="advanced-tools-menu" aria-label="Advanced dashboard tools">
+              <button class="filter-button" type="button" data-view="patch-labs"
+                aria-controls="patch-labs-view" aria-pressed="false">Patch Labs</button>
+              <button class="filter-button" type="button" data-view="addons"
+                aria-controls="addons-view" aria-pressed="false">Add-Ons</button>
+              <button class="filter-button" type="button" data-view="capabilities"
+                aria-controls="capabilities-view" aria-pressed="false">Capabilities</button>
+            </div>
+          </details>
         </nav>
 
         <div id="overview-view" data-view-panel="overview">
@@ -74,22 +107,46 @@
 
         <section id="summary-grid" class="summary-grid" aria-label="Environment summary"></section>
 
+        <section id="activity-panel" class="activity-panel panel" aria-labelledby="activity-heading">
+          <div class="panel-heading"><div><p class="eyebrow">Local evidence</p><h2 id="activity-heading">Recent activity</h2></div></div>
+          <ol id="activity-timeline" class="activity-timeline" aria-live="polite"></ol>
+        </section>
+
         <section id="scenario-panel" class="capacity-panel panel hidden" aria-labelledby="scenario-heading">
           <div class="panel-heading"><div><p class="eyebrow">Simulated-only scenario</p><h2 id="scenario-heading"></h2></div><span id="scenario-status" class="pill">Design</span></div>
           <p id="scenario-message" class="capacity-message muted"></p>
+          <div id="scenario-capabilities" class="capacity-grid" aria-label="Scenario capabilities"></div>
+          <h3 class="workspace-subheading">Lifecycle</h3>
+          <div id="scenario-lifecycle" class="capacity-grid" aria-label="Scenario lifecycle"></div>
+          <h3 class="workspace-subheading">Readiness</h3>
+          <div id="scenario-readiness" class="capacity-grid" aria-label="Scenario readiness"></div>
         </section>
 
         <section id="esd-overview-panel" class="esd-overview-panel panel" hidden aria-labelledby="esd-overview-heading">
           <div class="panel-heading">
             <div>
-              <p class="eyebrow">Enterprise software delivery</p>
-              <h2 id="esd-overview-heading">RHIS delivery workspace</h2>
-              <p id="esd-overview-message" class="muted">Loading the local RHIS workspace state…</p>
+              <p class="eyebrow">Red Hat Infrastructure Standard</p>
+              <h2 id="esd-overview-heading">RHIS infrastructure overview</h2>
+              <p id="esd-overview-message" class="muted">Loading live local RHIS infrastructure evidence…</p>
             </div>
-            <span id="esd-overview-status" class="pill disabled">Planning</span>
+            <span id="esd-overview-status" class="pill disabled">Collecting</span>
           </div>
           <div id="esd-overview-grid" class="esd-overview-grid" aria-live="polite"></div>
-          <p class="esd-boundary">This workspace plans only a local, simulated delivery. It cannot run a container, connect to RHIS, create infrastructure, or use credentials from the browser.</p>
+          <section class="rhis-monitoring-section" aria-labelledby="rhis-systems-heading">
+            <div class="rhis-monitoring-heading">
+              <div><p class="eyebrow">Component evidence</p><h3 id="rhis-systems-heading">RHIS systems</h3></div>
+              <span id="rhis-monitoring-status" class="pill disabled">No deployment evidence</span>
+            </div>
+            <p id="rhis-monitoring-message" class="muted" role="status"></p>
+            <div id="rhis-system-grid" class="rhis-system-grid" aria-live="polite"></div>
+          </section>
+          <section class="rhis-monitoring-section" aria-labelledby="rhis-nodes-heading">
+            <div class="rhis-monitoring-heading">
+              <div><p class="eyebrow">Managed infrastructure</p><h3 id="rhis-nodes-heading">Observed nodes and targets</h3></div>
+            </div>
+            <div id="rhis-node-grid" class="rhis-node-grid" aria-live="polite"></div>
+          </section>
+          <p class="esd-boundary">Refreshes local, redacted infrastructure status every 15 seconds while RHIS is open. A prepared environment file is not deployment evidence; this dashboard never pulls or runs a container, connects to a remote RHIS target, or reads credentials in the browser.</p>
         </section>
 
         <section id="role-focus-panel" class="role-focus-panel panel" aria-labelledby="role-focus-heading">
@@ -206,7 +263,12 @@
               <p class="muted">Configure a demo, check integrations, or open its native run and approval controls.</p>
             </div>
           </div>
-          <nav id="demo-menu" class="category-filter" aria-label="Demo selection"></nav>
+          <div class="selection-control">
+            <label for="demo-menu">Demo</label>
+            <select id="demo-menu" aria-describedby="demos-heading">
+              <option>Loading available demos…</option>
+            </select>
+          </div>
           <article id="demo-content" class="panel" aria-live="polite"></article>
         </section>
 
@@ -218,8 +280,45 @@
               <p class="muted">Read the workbooks, glossary, and connection maps before launching anything. They explain the demo; they never run a job.</p>
             </div>
           </div>
-          <nav id="workbook-menu" class="category-filter" aria-label="Workbook selection"></nav>
+          <div class="selection-control">
+            <label for="workbook-menu">Workbook</label>
+            <select id="workbook-menu" aria-describedby="howto-heading">
+              <option>Loading available workbooks…</option>
+            </select>
+          </div>
           <article id="workbook-content" class="workbook-content" aria-live="polite"></article>
+        </section>
+
+        <section id="rhokp-view" data-view-panel="rhokp" class="rhokp-panel panel" hidden aria-labelledby="rhokp-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Red Hat Offline Knowledge Portal</p>
+              <h2 id="rhokp-heading">RHOKP</h2>
+              <p class="muted">Local guidance and offline-content readiness for this workspace. This page never downloads, imports, or displays external Red Hat content on its own.</p>
+            </div>
+            <span class="pill degraded" aria-label="Offline content bundle status: not installed">Content bundle not installed</span>
+          </div>
+          <div class="rhokp-grid">
+            <article class="rhokp-card">
+              <h3>Local aap-demo guidance</h3>
+              <p>Use the dashboard's How To workbooks, scenario maps, and glossary for local learning guidance. They describe safe next steps and do not run jobs or contact a service.</p>
+              <p class="muted">Available now: local, authored guidance only.</p>
+            </article>
+            <article class="rhokp-card">
+              <h3>Current workspace context</h3>
+              <p>Observability shows redacted local dashboard, service, and workflow evidence. It is the place to distinguish an observed condition from a planned configuration.</p>
+              <button class="button secondary" type="button" data-rhokp-view="observability">Open observability</button>
+            </article>
+            <article class="rhokp-card">
+              <h3>Approved offline content</h3>
+              <p>No approved, versioned RHOKP content bundle is installed. The future importer must verify source, license, attribution, supported version, freshness, and provenance before any content is available here.</p>
+              <p class="muted">External fetches, analytics, credentials, and unapproved marks are not used.</p>
+            </article>
+          </div>
+          <section class="rhokp-boundary" aria-labelledby="rhokp-next-heading">
+            <h3 id="rhokp-next-heading">What happens next</h3>
+            <p>After the content owners approve a pinned offline collection, RHOKP can add searchable, attributed articles and contextual links. Until then, the dashboard remains a truthful local guide rather than a substitute for official product documentation.</p>
+          </section>
         </section>
 
         <section id="patch-labs-view" data-view-panel="patch-labs" class="howto-panel panel" hidden aria-labelledby="patch-labs-heading">
@@ -230,7 +329,12 @@
               <p class="muted">Select a learning plan. Selection is local and informational: it never creates WSUS, a VM, vendor content, a credential, or a target.</p>
             </div>
           </div>
-          <nav id="patch-lab-menu" class="category-filter" aria-label="Platform Patch Lab selection"></nav>
+          <div class="selection-control">
+            <label for="patch-lab-menu">Learning plan</label>
+            <select id="patch-lab-menu" aria-describedby="patch-labs-heading">
+              <option>Loading available learning plans…</option>
+            </select>
+          </div>
           <article id="patch-lab-content" class="workbook-content" aria-live="polite"></article>
         </section>
 
@@ -328,6 +432,23 @@
         </section>
 
         <section id="access-view" data-view-panel="access" class="details-grid" hidden>
+          <article class="panel access-control-panel">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Access control plan</p>
+                <h2>Roles and tenant scope</h2>
+                <p class="muted">This dashboard does not grant access. Future authorization is enforced by the server and product adapters, not by what this page shows.</p>
+              </div>
+              <span class="pill disabled">Planning only</span>
+            </div>
+            <div class="access-role-grid" aria-label="Planned access roles">
+              <section><h3>Platform and audit</h3><p>Platform administrators maintain shared services. Security reviewers receive only approved, redacted evidence.</p></section>
+              <section><h3>Tenant and scenario</h3><p>Tenant administrators manage their own tenant. Scenario operators and contributors remain limited to assigned workspaces.</p></section>
+              <section><h3>Customer and service</h3><p>Viewers receive read-only redacted evidence. Service accounts have one machine purpose and no interactive administrator access.</p></section>
+              <section><h3>Exceptional support</h3><p>Break-glass support must be approved, time-bound, tenant-scoped, audited, and reviewed after use.</p></section>
+            </div>
+            <p class="access-next-step"><strong>Next safe step:</strong> review the cross-product RBAC plan, then validate only non-secret decision references with <code>aap-demo contract fixture --kind cross-product-rbac</code>.</p>
+          </article>
           <article class="panel service-catalog-panel">
             <div class="panel-heading">
               <div>
@@ -406,6 +527,10 @@
                 </div>
                 <span id="ai-triage-status" class="pill disabled">Opt-in required</span>
               </div>
+              <div class="ai-triage-lifecycle" aria-label="Local AI lifecycle controls">
+                <p id="ai-triage-availability" class="muted" role="status">Checking the local assistant configuration…</p>
+                <div class="ai-triage-actions"><button id="ai-triage-enable" class="button primary" type="button">Enable local AI</button><button id="ai-triage-disable" class="button danger" type="button" hidden>Disable local AI</button></div>
+              </div>
               <p class="ai-triage-warning" role="alert"><strong>Security warning:</strong> Running an unvetted model or endpoint can expose pasted information, return unsafe instructions, or introduce supply-chain risk. Use only a reviewed model in a disposable lab, remove passwords, tokens, private keys, customer data, and internal URLs, and validate every suggestion before acting.</p>
               <div class="ai-triage-provider">
                 <label for="ai-triage-provider">Model source
@@ -447,6 +572,26 @@
         <span>Secrets are never returned by dashboard status</span>
       </footer>
     </div>
+
+    <dialog id="rhis-plan-dialog" class="rhis-plan-dialog" aria-labelledby="rhis-plan-title">
+      <form method="dialog" class="rhis-plan-form">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">Local RHIS plan</p>
+            <h2 id="rhis-plan-title">Configure catalog item</h2>
+            <p id="rhis-plan-message" class="muted">Choose a release profile and non-secret planning values for this catalog item.</p>
+          </div>
+          <span id="rhis-plan-status" class="pill disabled">Plan only</span>
+        </div>
+        <div id="rhis-plan-fields" class="rhis-plan-fields" aria-live="polite"></div>
+        <p class="rhis-plan-boundary">This writes a local, non-secret environment file for later review. It does not pull or run a container, install software, or connect to a target.</p>
+        <p id="rhis-plan-validation" class="rhis-plan-validation" role="alert" hidden></p>
+        <div class="rhis-plan-actions">
+          <button class="button secondary" type="submit">Cancel</button>
+          <button id="rhis-plan-save" class="button primary" type="button">Save environment file</button>
+        </div>
+      </form>
+    </dialog>
 
     <script src="/app.js" defer></script>
   </body>

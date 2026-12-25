@@ -17,15 +17,19 @@ still run with [the older command](../guides/older-command.md).
 
 | Command | What it does |
 | --- | --- |
-| `create` | Build the local MicroShift cluster. Every create profile records the invoking user's exact scoped approval in the encrypted Vault and checks its known prerequisites before its first state-changing phase. |
-| `create --satellite` | Build and configure only the managed local Red Hat Satellite lab. It does not create or change CRC, AAP, Fleet, Product Demos, or Lightwell. It prompts once for the scoped Satellite-manifest consent when needed, then creates or reuses the manifest and Satellite VM. |
-| `create --ansible --satellite` | Build the complete AAP demo plus the Satellite lab and Satellite Demo content. |
-| `create --esd` / `create --rhis` | Build the local Enterprise Software Delivery foundation (AAP, local Gitea, Satellite, and dashboard). Before any workflow phase, it collects the scoped ESD consent plus known Red Hat, Fleet, Automation Hub, and registry prerequisites through the encrypted Vault. It does not request, retain, or use remote-RHIS target credentials. Uppercase `scenario --RHIS` remains the non-live ESD dashboard shortcut. |
-| `create --lightwell --sno` | Build the reviewed Lightwell learning foundation on Single-node OpenShift. It includes the AAP demo, Satellite, local-model Lightspeed, retained Gitea, and a retained local Grafana VM. Grafana has no data source until its owner adds an approved one. The command still requires the documented local credentials, feature acknowledgements, KVM/libvirt host, and SNO capacity. |
-| `deploy` | Install AAP. Default channel is `stable-2.7`. See [Choose a version](../guides/choose-a-version.md) and [Subscription](../guides/subscription.md). |
+| `create [--preset microshift] [--cpus N --memory MB --disk GB --pv-size GB] [--pull-secret PATH]` | Build the local MicroShift cluster. Every create profile records the invoking user's exact scoped approval in the encrypted Vault and checks its known prerequisites before its first state-changing phase. Run `aap-demo create --help` for the complete, implemented flag list. |
+| `deploy [--cr TOPOLOGY] [--channel CHANNEL] [--pull-secret PATH]` | Install AAP. Default channel is `stable-2.7`; `--cr` selects one implemented bundled topology. See [Choose a version](../guides/choose-a-version.md) and [Subscription](../guides/subscription.md). |
+| `enable fleet` / `enable product-demos` | Install a v2 supported practice-node or Ansible Product Demos capability. `aap-demo enable` lists the exact v2 capabilities available in the installed release. |
 | `status` | Show the web address, the admin password, and whether things are up. `status --json` also returns a validated, redacted `operation` summary when a local dashboard operation record exists; it is `null` when no safe record is available. |
-| `dashboard [--port PORT] [--no-open]` | Start or reuse a localhost dashboard. The default port is `8765`; a different port runs alongside it with an independent health endpoint and local log. |
-| `scenario --RHIS [--port PORT]` | Record the simulated-only Enterprise Software Delivery scenario, then open its dashboard on the selected localhost port. It does not connect to RHIS or make infrastructure, credential, or Git changes. |
+| `dashboard [--port PORT] [--no-open]` | Start or reuse the bundled localhost dashboard. With a recorded scenario, the default is its stable workspace port: Demo `8765`, PoC `8766`, Consulting `8767`, AAS `8768`, RHIS `8769`, or Education `8770`. A different `--port` runs alongside it with an independent health endpoint and local log. `--no-open` leaves browser launch to the operator. |
+| `scenario list` / `scenario describe --scenario NAME` | List the supported non-live profiles or show one profile's purpose, differentiator, safe command sequence, and boundary. Use `describe` before selecting a profile; neither command changes state or contacts a target. |
+| `scenario plan --scenario NAME` / `scenario record --scenario NAME --yes` / `scenario test` | Render a profile, record reviewed non-secret intent, or validate the recorded profile. `record` is local-only and requires `--yes`; none of these commands provisions a target. |
+| `scenario fixture --scenario NAME\|all [--record --yes]` | Render deterministic synthetic, non-secret decisions for test or demo validation. `--record --yes` writes one fixture to local scenario state so the normal dashboard/CLI validation path can be exercised. Ordinary output gives the next safe command; JSON/YAML preserve complete data for a test script. Fixtures never authorize or contact a target. |
+| `scenario configure` | Run a non-secret, numbered approval survey for one scenario. Single-select questions accept a number or stable name; multi-select questions accept comma-separated numbers or names. It encrypts the intake in the shared Vault and leaves only references in local state, so an identical rerun is safe and idempotent. |
+| `scenario approve --roadmap-id RM-AUTO-01` | Collect one explicit numbered approval for an allow-listed scenario and `local` or `simulated` boundary. Only an affirmative decision is retained, for 24 hours, as non-secret encrypted-Vault metadata; it cannot approve a live or external action. |
+| `scenario approval-status --roadmap-id RM-AUTO-01 --scenario NAME --boundary local` | Read one matching approval through the encrypted-Vault helper and emit only redacted scope, expiry, and current/expired evidence. It fails closed when the record is missing, malformed, expired, or for another scenario/boundary. |
+| `contract list` / `contract describe --kind NAME` | List or explain the local decision contracts for scenario isolation, cross-product RBAC, PoC/Education labs, AAS operations, RHIS artifact evidence, RHOKP intake, and Education workflows. They expose only bounded non-secret fields and do not save or approve anything. |
+| `contract fixture --kind NAME` / `contract validate --kind NAME --file PLAN.yml` | Render deterministic local planning input or validate one local YAML/JSON planning file. Validation rejects unknown fields, credential-like values, endpoints, invalid digests, and any external action; it does not write a Vault entry, pull an image, contact a target, or run an installer. |
 | `dependencies check TARGET` / `dependencies install TARGET` | Inspect or explicitly install the supported local package prerequisites for `dashboard`, `status`, `preflight`, lifecycle commands, or `addon:NAME`. It uses only named host packages; CRC, `oc`, and external service clients remain vendor-installed and are never downloaded automatically. |
 | `readiness [--json]` | Summarize local cluster state and configured add-ons with next commands. It reports its UTC observation time, local-only scope, and checks deliberately omitted. It never runs jobs or checks external credentials; **Configured** means saved local configuration, not a verified end-to-end scenario. |
 | `check-integrations [--json]` | Inspect saved validation records, selected authenticated APIs, and the most recent Pulp task when Private Automation Hub is enabled—without executing jobs or tools. JSON output separates passed, failed, disabled, and not-tested evidence; it does not prove end-to-end health. |
@@ -65,6 +69,58 @@ still run with [the older command](../guides/older-command.md).
 | `config …` | Read and write settings. See [Settings](settings.md). |
 | `redhat-status` | Show public Red Hat service incidents. `rh-status` is the short name. |
 
+## Install examples and compatibility profiles
+
+Start with the shortest supported v2 path for a local AAP environment:
+
+```console
+aap-demo create --preset microshift
+aap-demo deploy --cr controller --channel stable-2.7
+aap-demo enable fleet
+aap-demo enable product-demos
+aap-demo status
+aap-demo dashboard --no-open
+```
+
+The following commands create or change the local environment. Review each
+subcommand's `--help` before adding capacity, pull-secret, manifest, or
+auto-license options:
+
+```console
+aap-demo create --cpus 8 --memory 24576 --disk 120 --pv-size 80
+aap-demo deploy --pull-secret ~/.config/aap-demo/pull-secret.txt
+aap-demo deploy --manifest ~/Downloads/manifest.zip --auto-license
+```
+
+`scenario` is intentionally different: it is a non-live planning and test
+surface, not an installer. It is useful for designing or demonstrating a
+scenario before a later approved adapter exists:
+
+```console
+aap-demo scenario describe --scenario rhis
+aap-demo scenario plan --scenario poc --product aap,satellite --openshift sno
+aap-demo scenario fixture --scenario rhis --record --yes
+aap-demo scenario test
+aap-demo dashboard --no-open
+```
+
+The broader Satellite, RHIS, and Lightwell installer profiles currently remain
+on the separately named Bash compatibility command. Do not pass their flags to
+v2 `aap-demo create`; that command will reject them. If `aap-demo-v1` is
+installed, review its help and then use the profile it documents:
+
+```console
+aap-demo-v1 --help
+aap-demo-v1 create --satellite
+aap-demo-v1 create --ansible --satellite --sno
+aap-demo-v1 create --rhis
+aap-demo-v1 create --lightwell --sno
+```
+
+`RM-CLI-INSTALL-01` tracks a future generated v2 profile catalog and command
+parity. Until it is delivered, the compatibility command remains the truthful
+route for those profiles.
+
 ## Features not yet in this command
 
 `addon`, `playbooks`, `gui`, and `completion` are deliberately absent from the
@@ -75,6 +131,58 @@ provides the feature you need.
 `enable` and `disable` accept `fleet` and the product demo addons (`product-demos`,
 `product-demo-satellite`, and a single domain such as `product-demo-linux`). Any other name stops
 with the list of implemented addons. `enable` with no name prints that list.
+
+## Hidden local roadmap-executor control
+
+This advanced source-checkout control is intentionally absent from ordinary
+`aap-demo help` output:
+
+```bash
+aap-demo aap-roadmap-executor --items=1
+aap-demo aap-roadmap-executor --items=all --continue_on_failure=true \
+  --stop_for_approval=false --changelog_item="local roadmap batch authorized"
+aap-demo aap-roadmap-executor --items=all --poc --lightwell --aap --ao --satellite
+```
+
+The earlier `--aap-roadmap-executor item=1` form remains supported. The hidden
+admin subcommand accepts `--items=NUMBER|all`,
+`--continue_on_failure=true|false`,
+`--stop_for_approval=true|false`, and an optional non-secret
+`--changelog_item=TEXT`. The optional `--development_fixture=SCENARIO` saves
+one deterministic, synthetic local scenario fixture for the executor's
+development/test path; `all` is not allowed because it would overwrite the
+single local scenario state ambiguously. The default is
+`--stop_for_approval=true`.
+
+For a human-friendly development request, use one scenario shortcut (`--demo`,
+`--poc`, `--consulting`, `--aas`, `--rhis`, or `--education`) instead of
+typing `--development_fixture=SCENARIO`. Add any supported component shortcut:
+`--aap`, `--ao`, `--eda`, `--satellite`, `--lightwell`, `--fleet-reporting`,
+or `--pqc-readiness`. Components are saved as synthetic fixture-plan input;
+they do not install, enable, pull, configure, or contact anything. Automation
+may instead supply a comma-separated
+`--development_components=aap,ao,satellite` value.
+The command records the local user, UTC date, `changelog_item`, requested
+batch, and a request ID in the Unreleased authorization-record section of
+`CHANGELOG.md`, a local state file, and a Git note on the current commit.
+
+`--stop_for_approval=false` records a **Total Admin Override (TAO)** request
+for the current local user and issues a visible warning. It requests that the
+roadmap workflow not stop for additional approval prompts. It does not silently
+bypass an enforced technical control or authority the local process cannot
+safely represent, including an external connection, container/image intake,
+privileged or destructive action, missing dependency, provenance exception, or
+retry/recovery decision. The command does not execute roadmap work itself; use
+the reviewed executor workflow to assess items sequentially and validate each
+change.
+
+Git notes are not transmitted by a normal branch push. If a note is part of a
+pull-request or branch handoff, publish it deliberately after reviewing it:
+
+```bash
+git notes --ref=refs/notes/aap-demo-roadmap-executor show HEAD
+git push origin refs/notes/aap-demo-roadmap-executor
+```
 
 ## Add-on capability modes
 
@@ -96,6 +204,8 @@ Use the older command for portal, Automation Orchestrator, and the image cache.
 
 ## Edit history
 
+- `2026-12-23T17:48:25Z` — Requested by: user — Change: proceed with all RBAC recommendations — Synopsis: Documented the cross-product RBAC decision contract and its local-only validation boundary.
+
 - `2026-12-07T18:35:34Z` — Requested by: user — Change: make `aap-demo create --satellite` create and configure only Red Hat Satellite — Synopsis: Documented the focused Satellite-only command and the explicit full-demo alternative.
 - `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
 - `2026-12-17T18:53:40Z` — Requested by: user — Change: approve the operation-state contract and proceed — Synopsis: Documented the read-only, validated operation summary returned by JSON status.
@@ -108,3 +218,40 @@ Use the older command for portal, Automation Orchestrator, and the image cache.
 - `2026-12-17T22:29:54Z` — Requested by: user — Change: run the next five roadmap components —
   Synopsis: Documented unavailable v2 commands, the supported older-command path, and the shared
   add-on capability modes.
+- `2026-12-18T04:32:29Z` — Requested by: user — Change: automate approvals with an agnostic,
+  idempotent survey — Synopsis: Documented the non-secret numbered scenario-intake survey and
+  its encrypted, reference-only rerun behavior.
+- `2026-12-18T05:04:46Z` — Requested by: user — Change: improve help and differentiate
+  scenarios — Synopsis: Documented profile listing, per-profile description, and the safe
+  plan/record/test sequence.
+- `2026-12-18T14:51:14Z` — Requested by: user — Change: Proceed with RM-AUTO-01 —
+  Synopsis: Documented the bounded local approval command and its expiry and no-external-action
+  boundary.
+- `2026-12-18T15:01:19Z` — Requested by: user — Change: proceed and do all —
+  Synopsis: Documented the redacted approval-status command used by a future executor adapter.
+- `2026-12-18T15:19:10Z` — Requested by: user — Change: replace ESD with RHIS —
+  Synopsis: Replaced the public scenario and command label with Red Hat Infrastructure Standard.
+- `2026-12-18T19:07:52Z` — Requested by: user — Change: collect RHIS catalog approval during create —
+  Synopsis: Documented the create-time, Vault-backed local approval handoff and its redacted,
+  no-external-action dashboard boundary.
+- `2026-12-20T18:10:06Z` — Requested by: user — Change: add hidden roadmap-executor control —
+  Synopsis: Documented the hidden local request syntax, accountable records, Git-note sharing,
+  and the approval boundaries it cannot bypass.
+- `2026-12-20T18:15:30Z` — Requested by: user — Change: add TAO executor syntax and warning —
+  Synopsis: Documented the hidden admin subcommand, long-option syntax, safe default, and visible
+  TAO warning with retained technical-control boundaries.
+- `2026-12-20T19:07:29Z` — Requested by: user — Change: add synthetic scenario fixtures —
+  Synopsis: Documented deterministic fixture rendering and optional local recording for demo and
+  test validation, human next-step guidance, and executor fixture handoff without target authorization.
+- `2026-12-20T19:35:57Z` — Requested by: user — Change: make executor fixture selection easier
+  to use — Synopsis: Documented scenario and component shortcuts for local synthetic fixture plans
+  without installation behavior.
+- `2026-12-20T19:47:23Z` — Requested by: user — Change: make the dashboard command work from
+  the v2 CLI — Synopsis: Documented the local dashboard launcher, port choice, and browser opt-out.
+- `2026-12-20T20:04:33Z` — Requested by: user — Change: give each scenario its own dashboard
+  port — Synopsis: Documented stable workspace port selection and explicit-port override behavior.
+- `2026-12-22T18:12:51Z` — Requested by: user — Change: make blocked decision inputs actionable
+  without an external action — Synopsis: Documented the planning-only decision-contract commands and their
+  strict non-secret, no-save, no-target boundary.
+- `2026-12-23T19:18:24Z` — Requested by: user — Change: improve CLI install switches and examples —
+  Synopsis: Added exact v2 install and scenario examples, separated compatibility profiles, and documented the v2 profile-catalog roadmap.

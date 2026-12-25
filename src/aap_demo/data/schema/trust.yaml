@@ -13,5 +13,7 @@ properties:
     x-cli: {flag: "--no-install-ca"}
     x-env: AAP_DEMO_TRUST_CA
     x-config: trust.install_ca
+    x-storage: config-file
+    x-sensitivity: nonsensitive
     x-gui: {group: trust, widget: switch}
     x-order: 10

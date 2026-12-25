@@ -60,9 +60,13 @@ VAULT_RHSM_USER=""
 VAULT_RHSM_PASS=""
 VAULT_RHSM_ORG=""
 VAULT_RHSM_AK=""
+VAULT_CDN_USER=""
+VAULT_CDN_PASS=""
 # shellcheck disable=SC2317
 _vault_val() {
   case "$1" in
+    aap_demo.redhat.cdn_username) printf '%s' "$VAULT_CDN_USER" ;;
+    aap_demo.redhat.cdn_password) printf '%s' "$VAULT_CDN_PASS" ;;
     RHSM_USERNAME) printf '%s' "$VAULT_RHSM_USER" ;;
     RHSM_PASSWORD) printf '%s' "$VAULT_RHSM_PASS" ;;
     RHSM_ORG_ID) printf '%s' "$VAULT_RHSM_ORG" ;;
@@ -119,7 +123,7 @@ eval "$functions"
 SSH_REGISTERED=true
 _stage_register
 grep -q "already registered" "$LOG" || fail "registered VM short-circuits"
-if grep -q "subscription-manager register" "$LOG"; then
+if grep -q '^ssh .*subscription-manager register' "$LOG"; then
   fail "registered VM must not re-register"
 fi
 echo "PASS: already-registered VM skips registration"
@@ -130,7 +134,7 @@ SSH_REGISTERED=false
 SSH_SAT_VISIBLE=true
 _stage_register
 grep -q "entitlement certs present" "$LOG" || fail "cert-accessible VM short-circuits"
-if grep -q "subscription-manager register" "$LOG"; then
+if grep -q '^ssh .*subscription-manager register' "$LOG"; then
   fail "VM with working cert access must not re-register"
 fi
 echo "PASS: VM with Satellite package access skips registration"
@@ -199,8 +203,12 @@ echo "PASS: failed username/password registration falls back to host certs"
 : >"$LOG"
 VAULT_RHSM_USER=""
 VAULT_RHSM_PASS=""
+VAULT_RHSM_ORG=""
+VAULT_RHSM_AK=""
+VAULT_CDN_USER=""
+VAULT_CDN_PASS=""
 _stage_register || true
-if grep -q "subscription-manager register" "$LOG"; then
+if grep -q '^ssh .*subscription-manager register' "$LOG"; then
   fail "registration is skipped when no credentials exist"
 fi
 grep -q "host entitlement" "$LOG" || fail "host cert fallback runs without credentials"

@@ -2301,15 +2301,21 @@ _aap_demo_create_scenario_intake() {
     notice="Creates the local OpenShift foundation. The required pull secret must already be available from the encrypted Vault or an explicit local import path."
   fi
   aap_demo_feature_gate "$feature" guarded "$notice" || return 1
+  if [ "${ESD_CREATE:-false}" = true ]; then
+    # Establish the RHIS dashboard identity before the first create phase, then
+    # collect (or reuse) the exact short-lived local-only approval it renders.
+    # This is safe metadata only; it does not authorize a container pull,
+    # remote target, credential use, or any other external action.
+    _fleet_delegate_v2 scenario record --scenario rhis --yes || return 1
+    if ! _fleet_delegate_v2 scenario approval-status --roadmap-id RM-AUTO-01 \
+      --scenario rhis --boundary local >/dev/null 2>&1; then
+      echo ""
+      echo "RHIS dashboard approval is required before the local Install catalog is shown."
+      _fleet_delegate_v2 scenario approve --roadmap-id RM-AUTO-01 || return 1
+    fi
+  fi
   [ "${SATELLITE_ONLY:-false}" = true ] && return 0
-  pull_secret=$(aap_demo_pull_secret_get 2>/dev/null || true)
-  if [ -z "$pull_secret" ] && aap_demo_vault_get 'aap_demo.redhat.offline_token' >/dev/null 2>&1; then
-    pull_secret=$(aap_demo_pull_secret_fetch_redhat) || return 1
-  fi
-  if [ -z "$pull_secret" ]; then
-    _err "A local create profile requires an OpenShift pull secret before it starts. Import it into the encrypted Vault, then rerun."
-    return 1
-  fi
+  pull_secret=$(aap_demo_pull_secret_ensure) || return 1
   unset pull_secret
 }
 

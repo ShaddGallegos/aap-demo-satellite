@@ -17,7 +17,7 @@ upgrade, or wiring operation to finish before changing integrations.
 | Automation Orchestrator | AAP MCP tools and local Ollama | Existing AO integrations; verify the selected model and a real response. |
 | Private Automation Hub | Collection metadata and execution-environment repository tools in AAP MCP | Hub is a content service, not an LLM host. AAP permissions still apply. |
 | Satellite | AAP inventories, synchronized Satellite hosts, and Satellite job templates exposed through AAP/AO | Indirect access; does not provide every Satellite API. |
-| Ansible Lightspeed | Local OpenAI-compatible Ollama endpoint and native gateway/controller MCP sidecars | MCP-enabled assistant is Technology Preview; code-generation configuration is separate. |
+| Ansible Lightspeed and automation intelligent assistant | Local OpenAI-compatible Ollama endpoint, approved LLM service, and optional MCP integration | The assistant/MCP integration remains separately qualified; code-generation configuration is separate. |
 | Self-Service Portal | RHDH Developer Lightspeed sidecar with Ollama; execution-environment builder MCP support | Separate from Ansible Lightspeed; chat tool execution needs separate verification. |
 
 Satellite also has a native MCP server, introduced as Technology Preview in
@@ -26,6 +26,45 @@ per-client Foreman credentials. The installed AO MCP configuration does not expo
 the two Foreman authentication headers. This workflow does not add a credential
 translation proxy or claim native Satellite MCP is connected. Keep using the
 existing AAP-mediated path unless deploying a separately supported client.
+
+## Improvement direction
+
+The project can improve its AI integrations without turning a diagnostic helper
+into an ungoverned automation agent. The next work is recorded in
+`RM-AI-02` through `RM-AI-05` in the [roadmap](../ROADMAP.md):
+
+1. Show one dashboard catalog for each AI/MCP integration: installed version,
+   maturity, configured versus verified state, model/provider, tool count and
+   class, authorization scope, evidence age, and a safe next check. Never show
+   tokens, prompts containing customer data, or a claim that a discovered tool
+   is safe to run.
+2. Add a policy-enforced MCP gateway. It must expose a small per-session,
+   tenant-scoped allow-list, start with read-only discovery, require a separate
+   native approval for a changing tool, and revoke access immediately on expiry
+   or disablement. The dashboard is a status surface, not the policy engine.
+3. Ground diagnostic answers in approved offline RHOKP content and redacted
+   current evidence. Answers should cite their source, state uncertainty, and
+   offer one safe next step; retrieval, prompt-injection, hallucination, and
+   secret-redaction fixtures must be evaluated before a model change.
+4. Let AO use AI only to propose bounded plans inside a governed workflow.
+   Human approval, a reviewed adapter, rollback, and auditable correlation stay
+   outside the model. A model must never inherit an administrator credential or
+   standing permission to run a tool.
+
+As of the current AAP documentation, the standalone AAP MCP server is generally
+available and supported for AAP 2.6 and later, while the automation intelligent
+assistant's MCP integration and Satellite's MCP server have separate Technology
+Preview boundaries. Treat those as different integration paths with different
+support, data, and authorization decisions; do not infer that one validates the
+other.
+
+The repository now includes a local-only AI/MCP status fixture schema in
+[`aap_demo.ai_integration_status`](../../src/aap_demo/ai_integration_status.py).
+It validates safe metadata such as state, maturity, provider label, tool class,
+tool count, authorization scope, evidence state, and next safe check. It
+rejects credentials and endpoint values and requires `external_actions: false`.
+It is not yet a dashboard catalog, provider configuration, MCP connection, or
+runtime qualification result.
 
 ## Configure
 
@@ -79,6 +118,26 @@ check only after the operator selects it. The operation panel summarizes the
 evidence counts and retains the redacted JSON details for the current operation.
 It does not run automatically during dashboard refreshes and cannot launch a
 job or tool.
+
+### Dashboard local-AI diagnostic control
+
+The dashboard's **Notifications** view contains the advisory-only **AI Triage
+Chat** panel. Its default **Red Hat OpenDemo local assistant** provider is the
+owned local Ollama add-on, not a hosted AI service. When it is disabled, select
+**Enable local AI** and confirm the browser prompt. That invokes the same local
+add-on lifecycle as `aap-demo enable ollama`; it can obtain local model
+artifacts, so make sure the host has the required capacity. It never supplies
+an API key, switches to a hosted service, sends status automatically, runs an
+automation job, or changes a managed target.
+
+After the local assistant reports configured, paste only redacted local
+evidence, select the consent checkbox, and submit one advisory request. Use
+**Disable local AI** to stop the local assistant through its existing add-on
+lifecycle. The button is not proof that a model is downloaded or that a
+response path works; use the separate read-only and opt-in live checks below
+before relying on the assistant. The alternate custom provider accepts only a
+loopback Ollama-compatible endpoint and is intentionally separate from the
+project assistant.
 
 ### Repeatable tests
 
@@ -141,3 +200,11 @@ then repeat the relevant live checks before claiming the integrations work.
 - [AAP chatbot configuration](https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.7/extend-proc_create_chatbot_config_secret)
 - [Satellite MCP](https://docs.redhat.com/en/documentation/red_hat_satellite/6.18/html/managing_hosts/connecting-ai-applications-to-the-mcp-server-for-satellite)
 - [Developer Lightspeed configuration](https://docs.redhat.com/en/documentation/red_hat_developer_hub/1.10/html/interacting_with_red_hat_developer_lightspeed_for_red_hat_developer_hub/configure-to-initialize-the-ai-assistant_interacting-with-developer-lightspeed-for-rhdh)
+
+## Edit history
+
+- `2026-12-19T16:55:54Z` — Requested by: user — Change: add a dashboard control to enable or
+  disable AI diagnostics — Synopsis: Documented the explicit local Ollama lifecycle control,
+  advisory evidence-consent flow, and hosted-provider prohibition.
+- `2026-12-23T18:02:35Z` — Requested by: user — Change: improve integrations, Lightspeed, LLM, MCP, and AI —
+  Synopsis: Added the reviewed qualification, policy, grounded-knowledge, and governed-AO improvement direction.

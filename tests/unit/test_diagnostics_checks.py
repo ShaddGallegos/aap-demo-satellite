@@ -32,6 +32,7 @@ def _register_healthy_cluster(
     disk_use: int = 1,
     disk_size: int = 100,
     topolvm_ok: bool = True,
+    default_storage_class: str = "",
     nfs_sc_ok: bool = True,
     nfs_ready_replicas: str = "1",
     crb_stdout: str = (
@@ -62,6 +63,11 @@ def _register_healthy_cluster(
         fake_runner.ok(["kubectl", "get", "sc", "topolvm-provisioner"], stdout="ok")
     else:
         fake_runner.fail(["kubectl", "get", "sc", "topolvm-provisioner"])
+        default_storage_command = diagnose_checks.DEFAULT_STORAGE_CLASS_COMMAND
+        if default_storage_class:
+            fake_runner.ok(default_storage_command, stdout=default_storage_class)
+        else:
+            fake_runner.fail(default_storage_command)
 
     if nfs_sc_ok:
         fake_runner.ok(["kubectl", "get", "sc", "nfs-local-rwx"], stdout="ok")
@@ -212,6 +218,25 @@ def test_fully_healthy_cluster_reports_no_issues_or_warnings(fake_runner: FakeRu
         "AAP Deployment",
         "DNS",
     ]
+
+
+def test_non_topolvm_default_storage_class_is_healthy(fake_runner: FakeRunner) -> None:
+    _register_healthy_cluster(
+        fake_runner,
+        topolvm_ok=False,
+        default_storage_class="crc-csi-hostpath-provisioner",
+    )
+
+    report = diagnose_checks.run(fake_runner, NAMESPACE)
+
+    storage = next(section for section in report.sections if section.name == "Storage")
+    assert any(
+        check.level == "pass"
+        and "crc-csi-hostpath-provisioner StorageClass" in check.message
+        and "TopoLVM not required" in check.message
+        for check in storage.checks
+    )
+    assert report.warnings == 0
 
 
 def test_missing_sccs_is_a_failure_with_fix_hints(fake_runner: FakeRunner) -> None:

@@ -299,6 +299,9 @@ def _bash_delegation_env(tmp_path: Path) -> tuple[dict[str, str], Path]:
     env["AAP_DEMO_RECORD"] = str(record)
     env["CI"] = "true"
     env["QUIET"] = "true"
+    # Delegation tests must never leave a background dashboard bound to the
+    # shared developer port with this temporary test configuration.
+    env["AAP_DEMO_DASHBOARD_AUTOSTART"] = "false"
     return env, record
 
 
@@ -337,6 +340,7 @@ def test_bash_disable_fleet_kube_native_delegates_to_python(tmp_path: Path) -> N
 @pytest.mark.skipif(sys.platform == "win32", reason="aap-demo.sh requires a POSIX Bash environment")
 def test_bash_enable_fleet_kube_native_forwards_no_import(tmp_path: Path) -> None:
     env, record = _bash_delegation_env(tmp_path)
+    assert env["AAP_DEMO_DASHBOARD_AUTOSTART"] == "false"
     result = subprocess.run(
         [
             "bash",

@@ -15,6 +15,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install test prerequisites
         run: brew install jq rsync shellcheck
+      - name: Install encrypted-settings test dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/aap-demo-ci-venv"
+          "$RUNNER_TEMP/aap-demo-ci-venv/bin/python" -m pip install ansible-core PyYAML
+          echo "$RUNNER_TEMP/aap-demo-ci-venv/bin" >> "$GITHUB_PATH"
       - name: Validate macOS scripts without a live CRC VM
         shell: bash
         run: |
@@ -33,7 +38,9 @@ jobs:
         shell: powershell
         run: |
           $failed = $false
-          Get-ChildItem powershell,test -Recurse -Include *.ps1,*.psm1 | ForEach-Object {
+          Get-ChildItem powershell,test -Recurse -File | Where-Object {
+            $_.Extension -in '.ps1', '.psm1'
+          } | ForEach-Object {
             $tokens = $null
             $errors = $null
             [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors) | Out-Null
@@ -83,7 +90,7 @@ jobs:
       - name: Install cold-state test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y jq qemu-utils rsync libxml2-utils
+          sudo apt-get install -y ansible-core jq qemu-utils ripgrep rsync libxml2-utils
 
       - name: Install kubectl
         run: |
@@ -137,15 +144,14 @@ jobs:
       - name: Check executable bits
         run: |
           EXIT_CODE=0
-          # Find shell scripts with shebangs
-          while read -r script; do
-            if head -n 1 "$script" | grep -q '^#!'; then
-              if [ ! -x "$script" ]; then
-                echo "::error file=$script::Script has shebang but is not executable"
-                EXIT_CODE=1
-              fi
+          # Entrypoints are executed directly. Source-only helpers and tests are
+          # intentionally invoked through bash and do not need an executable bit.
+          for script in aap-demo.sh install.sh; do
+            if [ ! -x "$script" ]; then
+              echo "::error file=$script::Direct command entrypoint is not executable"
+              EXIT_CODE=1
             fi
-          done < <(find . -name "*.sh" -type f)
+          done
           exit $EXIT_CODE
 
   powershell-tests:

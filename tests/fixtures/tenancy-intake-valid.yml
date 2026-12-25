@@ -1,0 +1,14 @@
+tenancy_request_kind: customer
+tenancy_identifier: acme-platform
+tenancy_display_name: Acme platform boundary
+tenancy_scenario: aas
+tenancy_data_classification: customer-metadata
+tenancy_retention_days: 30
+tenancy_identity_source_reference: IDM-DEC-42
+tenancy_rbac_matrix_reference: RBAC-DEC-17
+tenancy_data_lifecycle_reference: DATA-DEC-09
+tenancy_support_boundary_reference: SUPPORT-DEC-08
+tenancy_administrator_identity_reference: IDP-REQ-66
+tenancy_administrator_role: tenant-administrator
+tenancy_change_reference: CHG-1234
+tenancy_acknowledged: yes — validate this non-secret tenancy plan only; do not create a tenant or change a service

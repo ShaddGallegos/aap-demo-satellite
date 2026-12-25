@@ -25,7 +25,7 @@ entry is not an error until its feature is enabled.
 
 | Feature | Vault entries |
 | --- | --- |
-| Red Hat and Fleet | `aap_demo.redhat.offline_token`, `aap_demo.redhat.cdn_username`, `aap_demo.redhat.cdn_password`, `aap_demo.redhat.account_number`, `aap_demo.redhat.aap_subscription_id` |
+| Red Hat, Fleet, and RHOKP (profile-dependent) | `aap_demo.redhat.offline_token`, `aap_demo.redhat.cdn_username`, `aap_demo.redhat.cdn_password`, `aap_demo.redhat.account_number`, `aap_demo.redhat.aap_subscription_id` |
 | OpenShift and Satellite mirroring | `aap_demo.redhat.pull_secret`, `aap_demo.redhat.registry_username`, `aap_demo.redhat.registry_token` |
 | Automation Hub | `ah_offline_token` |
 | Private Automation Hub | `aap_demo.pah.username`, `aap_demo.pah.password`, `aap_demo.pah.token` |
@@ -36,7 +36,8 @@ entry is not an error until its feature is enabled.
 | Satellite lab | `aap_demo.satellite.admin_password`, `aap_demo.satellite.root_password`, `aap_demo.satellite.provisioning_root_password` |
 | Automation Orchestrator | `aap_demo.ao.initial_admin_password` |
 | Optional GitHub integration | `aap_demo.github.token` |
-| Scenario intake | `aap_demo.scenario.<scenario>.intake.*` for every interactive intake value, plus `aap_demo.scenario.<scenario>.git_credential` and `aap_demo.scenario.<scenario>.telemetry_credential` for a separately approved adapter |
+| Scenario intake | `aap_demo.scenario.<scenario>.intake.*` for every interactive intake value, including its intake-schema version, plus `aap_demo.scenario.<scenario>.git_credential` and `aap_demo.scenario.<scenario>.telemetry_credential` for a separately approved adapter |
+| Local roadmap approval metadata | `aap_demo.approvals.rm_auto_01.*` for the version, exact roadmap/scenario/boundary, affirmative decision, issued/expiry times, and `external_actions: false`; it is non-secret scoped metadata retained for 24 hours |
 | Safety acknowledgement metadata | `aap_demo.safety.feature_consents` (non-secret, saved only after an interactive scoped acknowledgement and reused by profile or standalone retries) |
 | One-time installer choices | `aap_demo.install.crc_cpus`, `aap_demo.install.crc_memory_mb`, `aap_demo.install.crc_disk`, `aap_demo.install.crc_pv_size`, `aap_demo.install.temp_swap_enabled`, `aap_demo.install.temp_swap_size_gb`, `aap_demo.install.ollama_storage_size` |
 | Future cloud adapters | Reserved `aap_demo.cloud.<provider>.*` namespace; no cloud secret is collected by the current planning command |
@@ -52,6 +53,22 @@ retry can reuse one-time choices without stopping behind a later add-on prompt.
 Use the owning interactive command and its documented environment override to
 change a preference; do not decrypt or hand-edit the Vault.
 
+## Variable ownership contract
+
+The typed configuration schema classifies every saved setting as non-secret and
+stores it in `~/.config/aap-demo/config.yaml`. Its complete setting catalog is
+in [Settings reference](reference/settings.md#saved-setting-reference) and is
+checked in CI. A value that authenticates, authorizes, identifies a private key,
+or can grant access belongs to this encrypted Vault instead. Do not work around
+that boundary by putting it in a generic add-on option, playbook variable,
+environment file, dashboard form, or command argument.
+
+The Vault has no catch-all free-form configuration namespace: each managed
+secret or retained intake value must be named in the table above and owned by a
+specific command or scenario. This keeps replacement idempotent—rerunning the
+owner updates the same key while preserving unrelated Vault entries—and makes
+unknown values a review item rather than silent state.
+
 ## Safe setup and review
 
 Use the feature that owns a credential:
@@ -66,6 +83,13 @@ Satellite and Lightwell generate their lab-specific secrets during their
 managed preparation. Their values remain encrypted and are supplied to child
 processes through protected temporary files or standard input, not command-line
 arguments.
+
+When an interactive local create has neither a pull secret nor a Red Hat
+offline token, it prompts for the Customer Portal offline token without echoing
+it. The command stores the token in `aap_demo.redhat.offline_token`, retrieves
+the pull secret through Red Hat's authenticated API, validates its `auths`
+mapping, and stores it as `aap_demo.redhat.pull_secret`. Noninteractive runs
+fail closed until one of those existing Vault values is available.
 
 Run the repository-only guardrail review without reading Vault values:
 
@@ -136,3 +160,15 @@ identity fail closed; they do not qualify a customer integration.
 - `2026-12-15T19:04:58Z` — Requested by: user — Change: prompt for missing scenario setup details on the fly — Synopsis: Declared the Vault-owned Git and telemetry credential references used by the interactive scenario intake without collecting secret values.
 <!-- markdownlint-disable-next-line MD013 -->
 - `2026-12-15T19:14:46Z` — Requested by: user — Change: store every prompted value in the encrypted Vault — Synopsis: Declared the scenario-intake namespace for all confirmed interactive values and retained local references only.
+- `2026-12-18T04:32:29Z` — Requested by: user — Change: automate approvals with an agnostic,
+  idempotent survey — Synopsis: Declared the versioned non-secret scenario-intake metadata stored
+  through the encrypted Vault boundary.
+- `2026-12-18T04:39:54Z` — Requested by: user — Change: normalize project variables,
+  automation, and idempotency — Synopsis: Defined the tested configuration-versus-encrypted-Vault
+  storage contract and prohibited generic secret retention paths.
+- `2026-12-18T14:51:14Z` — Requested by: user — Change: Proceed with RM-AUTO-01 —
+  Synopsis: Declared the short-lived, non-secret, exact-scope roadmap-approval metadata namespace.
+- `2026-12-23T19:18:24Z` — Requested by: user — Change: enable Vault-backed RHOKP credential use —
+  Synopsis: Declared RHOKP's reuse of existing profile-dependent Red Hat Vault credentials without a new secret key.
+- `2026-12-24T17:03:17Z` — Requested by: user — Change: retrieve a missing initial pull secret —
+  Synopsis: Documented the hidden-token interactive bootstrap and encrypted, validated pull-secret retrieval behavior.

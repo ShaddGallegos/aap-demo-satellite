@@ -14,7 +14,7 @@ import pytest
 #: The only programs a unit test may really run. Anything else could change the
 #: machine. ``crc``, for one, shells out to ``/usr/bin/security``, and on macOS
 #: that can raise a Keychain dialog.
-_ALLOWED = frozenset({"bash", "git", "openssl", Path(sys.executable).name})
+_ALLOWED = frozenset({"bash", "bash.exe", "git", "openssl", Path(sys.executable).name})
 
 #: Stand-ins that fail, ahead of the real tools on PATH. They stop what an allowed
 #: program, such as a bash script under test, starts on its own.

@@ -14,7 +14,7 @@ from typing import Dict, Iterator, List, Tuple
 import jsonschema
 import pytest
 
-from aap_demo.cli._schema_args import CLI_ONLY_OPTIONS
+from aap_demo.cli._schema_args import CLI_ONLY_OPTION_REASONS, CLI_ONLY_OPTIONS
 from aap_demo.cli.main import build_parser
 from aap_demo.core import config as config_mod
 from aap_demo.core import schema
@@ -120,6 +120,28 @@ def test_config_paths_are_unique() -> None:
     assert len(paths) == len(set(paths))
 
 
+def test_config_write_is_idempotent(tmp_path) -> None:
+    """Writing an unchanged resolved configuration produces the same file."""
+    config = config_mod.resolve(env={})
+    target = tmp_path / "config.yaml"
+    config.save(target)
+    first = target.read_text(encoding="utf-8")
+    config.save(target)
+    assert target.read_text(encoding="utf-8") == first
+
+
+@pytest.mark.parametrize(
+    ("section_name", "key", "prop"),
+    [pytest.param(s, k, p, id=f"{s}.{k}") for s, k, p in PROPERTIES],
+)
+def test_every_setting_has_one_nonsecret_config_storage_boundary(
+    section_name: str, key: str, prop: dict
+) -> None:
+    """Plain config remains safe to inspect; secrets never enter this schema."""
+    assert prop["x-storage"] == schema.CONFIG_STORAGE
+    assert prop["x-sensitivity"] == schema.NON_SENSITIVE_SENSITIVITY
+
+
 @pytest.mark.parametrize(
     ("section_name", "key", "prop"),
     [pytest.param(s, k, p, id=f"{s}.{k}") for s, k, p in PROPERTIES],
@@ -177,6 +199,13 @@ def test_no_hand_written_arguments_outside_the_allowlist(
         "these argparse options are neither schema-derived nor on the CLI-only "
         f"allowlist: {offenders}"
     )
+
+
+def test_cli_only_option_registry_is_a_reviewable_complete_allowlist() -> None:
+    """Every exception has a reason and the derived allowlist cannot drift."""
+    assert CLI_ONLY_OPTIONS == frozenset(CLI_ONLY_OPTION_REASONS)
+    assert all(reason.strip() for reason in CLI_ONLY_OPTION_REASONS.values())
+    assert {"--port", "--no-open", "--record", "--kind", "--file"} <= CLI_ONLY_OPTIONS
 
 
 def test_schema_only_properties_have_no_flag(all_options: Dict[str, List[argparse.Action]]) -> None:

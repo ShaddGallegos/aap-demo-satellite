@@ -16,6 +16,8 @@ properties:
     x-env: AAP_DEMO_NAMESPACE
     x-env-legacy: NAMESPACE
     x-config: core.namespace
+    x-storage: config-file
+    x-sensitivity: nonsensitive
     x-gui: {group: core, widget: text}
     x-order: 10
 
@@ -28,6 +30,8 @@ properties:
     x-cli: false
     x-env: INFRA
     x-config: core.infra
+    x-storage: config-file
+    x-sensitivity: nonsensitive
     x-gui: {group: core, widget: select}
     x-order: 20
 
@@ -44,6 +48,8 @@ properties:
     x-cli: false
     x-env: AAP_DEMO_OUTPUT
     x-config: core.output
+    x-storage: config-file
+    x-sensitivity: nonsensitive
     x-gui: {group: core, widget: select}
     x-order: 30
 
@@ -55,5 +61,7 @@ properties:
     x-cli: false
     x-env: QUIET
     x-config: core.quiet
+    x-storage: config-file
+    x-sensitivity: nonsensitive
     x-gui: {group: core, widget: switch}
     x-order: 40

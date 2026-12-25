@@ -78,7 +78,9 @@ jobs:
         run: python -m ruff format --check src tests
 
       - name: Mypy
-        run: python -m mypy src
+        # Runtime compatibility is covered by the Python 3.9 matrix. Type
+        # checking uses the current interpreter for third-party stub syntax.
+        run: python -m mypy --python-version 3.13 src
 
   package-quality:
     name: Coverage and isolated package smoke test

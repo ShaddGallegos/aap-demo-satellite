@@ -5,11 +5,11 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORTING = ROOT / "fleet-reporting" / "reporting" / "fleet_reporting.py"
@@ -19,6 +19,16 @@ CATALOG = ROOT / "config" / "addons-dashboard.json"
 TELEMETRY_PROFILE = ROOT / "fleet-reporting" / "observability" / "telemetry-profile.example.json"
 TELEMETRY_VALIDATOR = ROOT / "fleet-reporting" / "observability" / "validate_telemetry_profile.py"
 SBOM_GENERATOR = ROOT / "fleet-reporting" / "supply-chain" / "generate-sbom.py"
+
+
+def bash_command() -> str | None:
+    """Avoid the Windows WSL launcher when this Linux shell fixture is tested."""
+    if os.name != "nt":
+        return "bash"
+    candidate = (
+        Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Git" / "bin" / "bash.exe"
+    )
+    return str(candidate) if candidate.is_file() else None
 
 
 def load_module(name: str, path: Path):
@@ -77,13 +87,17 @@ with tempfile.TemporaryDirectory() as directory:
     assert result.returncode == 0, result.stderr
     assert json.loads(sbom.read_text(encoding="utf-8"))["bomFormat"] == "CycloneDX"
 
-result = subprocess.run(
-    ["bash", str(ROOT / "addons" / "fleet-reporting" / "deploy.sh")],
-    capture_output=True,
-    check=False,
-    text=True,
-)
-assert result.returncode == 0, result.stderr
-assert "No RHEL node" in result.stdout
+bash = bash_command()
+if bash is None:
+    print("SKIP: Git Bash is unavailable for the Linux Fleet Reporting shell fixture")
+else:
+    result = subprocess.run(
+        [bash, str(ROOT / "addons" / "fleet-reporting" / "deploy.sh")],
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "No RHEL node" in result.stdout
 
 print("PASS: Fleet Reporting assets remain local-only, contract-backed, and parseable")
