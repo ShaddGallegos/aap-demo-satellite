@@ -10,6 +10,15 @@ attempts are omitted unless they explain a requirement of the final fix.
 
 ## Unreleased - cumulative changes since `39564b5`
 
+### Grafana zero-reset SSH-key recovery
+
+Grafana zero-reset cleanup now safely stops the verified, owned Grafana VM and
+reconciles its managed `admin` SSH public key from the current Vault-held Fleet
+key before starting the VM for cleanup. This recovers a retained VM after the
+reset rotates that key, while retaining strict guest host-key validation and
+verifying the existing guest SELinux file context. It does not alter host or
+guest firewall or SELinux policy, adopt another VM, or change any other key.
+
 ### Gitea automation asset library
 
 Provisioning or reconciling the managed local Gitea service now creates or
@@ -3015,6 +3024,7 @@ the replayed patch as complete.
 
 ## Edit history
 
+- `2026-12-25T04:11:55Z` — Requested by: user — Change: repair Grafana zero-reset cleanup SSH authentication — Synopsis: Reconciled the verified retained Grafana VM's owned admin key before cleanup after Fleet-key rotation, with focused regression coverage and no security-policy relaxation.
 - `2026-12-17T17:28:51Z` — Requested by: user — Change: reorganize and add product improvements to the roadmap in order of precedence and impact — Synopsis: Recorded the scenario-dashboard design and the reordered open-work policy in the unreleased changelog.
 - `2026-12-17T17:41:11Z` — Requested by: user — Change: create a skill and agent to cycle roadmap
   items with testing and failure logging — Synopsis: Recorded the delivered bounded executor, agent,

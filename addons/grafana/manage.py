@@ -331,7 +331,14 @@ def deploy(root: Path, state: dict, key: str) -> None:
 
 def purge_data(root: Path, state: dict, key: str) -> None:
     check_domain(virsh("dumpxml", DOMAIN), state)
-    if virsh("domstate", DOMAIN) != "running": virsh("start", DOMAIN)
+    # A zero reset rotates the Vault-held Fleet key before reaching this
+    # retained VM. Reconcile only this verified VM's owned admin key offline
+    # before attempting cleanup over SSH; the helper preserves its SELinux
+    # label and does not relax host or guest network policy.
+    print("Reconciling the owned Grafana SSH key after credential reset...", flush=True)
+    stop_for_ssh_key_recovery()
+    reconcile_guest_ssh_key(root, state, key)
+    virsh("start", DOMAIN)
     address = wait_for_ssh(root, state)
     guest = Guest(root, address, key)
     guest.ssh("sudo cloud-init status --wait >/dev/null")

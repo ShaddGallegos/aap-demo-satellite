@@ -109,6 +109,71 @@ def test_zero_reset_replaces_only_the_owned_guest_authorized_key(
     ]
 
 
+def test_zero_reset_recovers_the_owned_ssh_key_before_grafana_cleanup(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    manage = _grafana_manage()
+    calls: list[str] = []
+    state = {
+        "uuid": "db2b9c36-1e9b-4dd7-84a8-5d4162f9bde9",
+        "mac": "52:54:00:f9:bd:e9",
+        "provisioned": True,
+        "url": "https://192.0.2.10:3000",
+        "ip": "192.0.2.10",
+        "ssh_host_key": "ssh-ed25519 example",
+        "os": "Fedora 45",
+    }
+
+    monkeypatch.setattr(manage, "check_domain", lambda _xml, _state: calls.append("ownership"))
+    monkeypatch.setattr(
+        manage,
+        "virsh",
+        lambda *args: calls.append(f"virsh:{' '.join(args)}") or "",
+    )
+    monkeypatch.setattr(
+        manage, "stop_for_ssh_key_recovery", lambda: calls.append("stop-for-key-recovery")
+    )
+    monkeypatch.setattr(
+        manage,
+        "reconcile_guest_ssh_key",
+        lambda _root, _state, _key: calls.append("reconcile-owned-key"),
+    )
+    monkeypatch.setattr(
+        manage,
+        "wait_for_ssh",
+        lambda _root, _state: calls.append("wait-for-ssh") or "192.0.2.10",
+    )
+    monkeypatch.setattr(
+        manage,
+        "trust_ca",
+        lambda _root, remove=False: calls.append(f"trust-ca:{remove}"),
+    )
+    monkeypatch.setattr(manage, "save_state", lambda _root, _state: calls.append("save-state"))
+
+    class FakeGuest:
+        def __init__(self, _root: Path, _address: str, _key: str) -> None:
+            calls.append("guest")
+
+        def ssh(self, _command: str) -> str:
+            calls.append("guest-ssh")
+            return ""
+
+    monkeypatch.setattr(manage, "Guest", FakeGuest)
+
+    manage.purge_data(tmp_path, state, "/managed/fleet-key")
+
+    assert calls.index("ownership") < calls.index("stop-for-key-recovery")
+    assert calls.index("stop-for-key-recovery") < calls.index("reconcile-owned-key")
+    assert calls.index("reconcile-owned-key") < calls.index(f"virsh:start {manage.DOMAIN}")
+    assert calls.index(f"virsh:start {manage.DOMAIN}") < calls.index("wait-for-ssh")
+    assert calls.index("wait-for-ssh") < calls.index("guest-ssh")
+    assert state == {
+        "uuid": "db2b9c36-1e9b-4dd7-84a8-5d4162f9bde9",
+        "mac": "52:54:00:f9:bd:e9",
+        "provisioned": False,
+    }
+
+
 def test_grafana_configuration_resets_only_its_failed_unit_and_scopes_ingress() -> None:
     script = (ROOT / "addons/grafana/configure.sh").read_text(encoding="utf-8")
 
