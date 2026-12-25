@@ -32,6 +32,35 @@ non-live action boundary. Every answer accepted by the interactive intake is
 written to the encrypted shared Ansible Vault at `~/.ansible/conf/env.yml`.
 The state file is mode `0600` and moves with `XDG_STATE_HOME` or `AAP_DEMO_DIR`.
 
+## Tenant, RBAC, and customer-data boundary
+
+Multiple scenarios in one environment must not become a shared-security domain.
+The planned control plane will bind every request and retained record to an
+authoritative tenant, scenario, and workspace identity, then enforce membership
+and role permissions on the server/API boundary. Dashboard navigation, hidden
+buttons, or a client-selected scenario are never authorization controls.
+
+This applies uniformly to Demo, PoC, Consulting, AAS, RHIS, and Education:
+scenario state, plans, catalog requests, evidence, logs, notifications,
+credential references, repositories, observability sources, and exports must
+remain tenant-scoped. RHIS environment plans and deployment evidence require
+the same tenant and workspace checks as every other scenario. Customer data is
+rejected until its classification, purpose, access roles, retention, export,
+deletion, and any support/break-glass boundary are explicitly approved.
+
+The current profiles do **not** implement this multi-tenant control plane. They
+remain local, non-live planning records. The required implementation contract
+and negative authorization evidence are tracked as `RM-TENANCY-01` in the
+[remaining roadmap](ROADMAP.md).
+
+The AAS scenario now includes a bounded [TENANCY intake](tenancy-intake.md): an
+Ansible validation role, AAP survey, and AO human-review workflow for one
+customer, project, or user planning request. It records only non-secret
+decision references, including the required initial tenant-administrator
+identity reference and tenant-local role. It cannot create a tenant, identity,
+or permission grant. It is an intake prerequisite, not an implementation of
+tenant isolation.
+
 ## Phase-1 commands
 
 ```bash
@@ -140,6 +169,28 @@ The RHIS overview presents the same next lifecycle stage next to its reviewed
 catalog and scoped local approval. These indicators are derived from local
 scenario state only and neither save a new value nor contact a system.
 
+## Dashboard task navigation
+
+The dashboard now adapts its primary navigation to the recorded scenario so an
+operator begins with the work that belongs to that profile. Optional engineering
+surfaces remain available under **More tools** when the profile permits them;
+the disclosure is a native keyboard-operable control and does not change state.
+
+| Profile | Primary dashboard tasks | Next-safe-action card |
+| --- | --- | --- |
+| Demo | Overview, Demos, How To, readiness, observability, services, notifications | Check local readiness before selecting a guided demo. |
+| PoC | Overview, platform plans, How To, readiness, observability, services, notifications | Review the bounded local plan before recording evaluation evidence. |
+| Consulting | Overview, platform plans, How To, observability, services, notifications | Record local assessment intent before requesting customer connectivity or credentials. |
+| AAS | Overview, platform plans, observability, services, notifications | Review observed service evidence before proposing tenant work. |
+| RHIS | Overview, Install, observability, notifications | Choose compatible systems and prepare one non-secret RHIS environment plan. |
+| Education | Overview, How To, readiness, observability, notifications | Open guided material before a lab exercise. |
+
+The overview card labels the current local state, first reported readiness
+blocker, evidence timestamp when present, and one next safe action. It is a
+guide to the dashboard, not an approval or executor: opening a view, expanding
+**More tools**, or following the card never pulls a container, contacts a
+target, resolves a credential, or launches an installation.
+
 ## Candidates, not supported profiles
 
 Keep the current six profiles: each has a distinct audience, outcome, and
@@ -193,3 +244,12 @@ evidence requirements remain in the [roadmap](ROADMAP.md).
 - `2026-12-18T15:19:10Z` — Requested by: user — Change: replace ESD with RHIS —
   Synopsis: Replaced the public profile name with Red Hat Infrastructure Standard and documented
   the `rhis` CLI selection.
+- `2026-12-21T18:22:21Z` — Requested by: user — Change: improve dashboards — Synopsis:
+  Documented the scenario-specific primary navigation, advanced-tools disclosure, and local-only
+  next-safe-action card without expanding scenario authority.
+- `2026-12-22T16:08:07Z` — Requested by: user — Change: require RBAC and multi-tenancy across scenarios —
+  Synopsis: Documented the planned server-enforced tenant, workspace, customer-data, and RHIS isolation
+  boundary without claiming it is implemented.
+- `2026-12-22T17:00:00Z` — Requested by: user — Change: add a TENANCY role, AAP survey, AO review workflow,
+  AAS placement, and tenant-administrator bootstrap requirement — Synopsis: Linked the planning-only intake
+  assets while preserving the open server-side tenancy enforcement contract.

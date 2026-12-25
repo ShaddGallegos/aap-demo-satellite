@@ -109,7 +109,7 @@ for detail in \
   --no-import local-cache portal-operator ao-pr-testing apme-eap eda \
   product-demo-satellite product-demo-infrastructure product-demo-eda AAP_DEMO_ALLOW_REMOTE_KUBECONFIG \
   AAP_PERSISTENT_IMAGE_STORE AAP_IMAGE_STORE_DISK must-gather.local \
-  'pull-secret.txt'; do
+  'Red Hat Customer Portal offline token'; do
   if ! grep -q -- "$detail" <<<"$help_output"; then
     echo "  missing detail: $detail"
     help_ok=false

@@ -35,6 +35,9 @@ Red Hat documentation and subscription.
 | Open Policy Agent (OPA) | Policy decision service. | An open-source policy engine that evaluates declarative rules. | Optional policy integration that can add policy checks to AAP-related workflows. |
 | OpenShift Local / CRC | Local OpenShift runtime. | The single-node OpenShift environment used for the local learning cluster. | Hosts AAP and optional in-cluster services on the operator workstation. |
 | Credential Vault | Encrypted local secret store. | The project-managed Ansible Vault file at `~/.ansible/conf/env.yml`. | Stores secrets and references outside the repository; the dashboard never returns secret values. |
+| Role-based access control (RBAC) | Permission model based on an assigned role. | A model that permits actions through a reviewed role, scoped membership, and server-side policy rather than a browser control. | The planned cross-product model combines role, tenant, scenario, workspace, resource, and action checks; it does not create permissions today. |
+| Tenant administrator | Tenant-local access manager. | A future role that manages approved users, memberships, and tenant-local roles for exactly one tenant. | Cannot access another tenant or act as a platform administrator. |
+| Break-glass access | Exceptional, temporary incident access. | A time-bound, approved support path with a reason, scoped authority, audit trail, and post-use review. | Is never standing administrator access and is not implemented by the local planning assets. |
 | Cloud or VMware profile | Non-secret deployment plan. | A mode-0600 JSON planning file with ownership, network, identity-reference, and node-plan information. | Supports read-only provider preflight only; it does not create provider resources. |
 
 ## Exit status and workflow outcomes
@@ -69,6 +72,8 @@ each learning scenario.
 <!-- markdownlint-disable MD013 -->
 
 ## Edit history
+
+- `2026-12-23T17:48:25Z` — Requested by: user — Change: proceed with all RBAC recommendations — Synopsis: Added plain-language RBAC, tenant-administrator, and break-glass definitions with their planning-only boundary.
 
 - `2026-12-08T17:39:26Z` — Requested by: user — Change: add Red Hat and project exit codes to the glossary — Synopsis: Added the documented aap-demo workflow signals, shell and DNF codes, and safe interpretation boundaries for Satellite, Hammer, OpenShift, and Ansible outcomes.
 - `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Wrapped the public reference links and preserved the complete audit trail without weakening content linting.

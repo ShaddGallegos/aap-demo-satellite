@@ -1,0 +1,62 @@
+{
+  "schema_version": "2.0.0",
+  "name": "TENANCY | Intake and contract review",
+  "description": "Starts a governed, planning-only tenancy intake. The AAP survey validates non-secret decision references and the required initial tenant-administrator identity reference; AO then requires a human review. This workflow never creates a tenant, AAP organization, team, user, credential, inventory, project, repository, connection, or customer-data store.",
+  "triggers": [
+    {
+      "id": "trigger_tenancy_intake",
+      "name": "Start TENANCY intake",
+      "type": "manual_trigger",
+      "position": {"x": 0, "y": 160},
+      "parameters": {}
+    }
+  ],
+  "nodes": [
+    {
+      "id": "validate_tenancy_intake",
+      "name": "Validate non-secret tenancy plan",
+      "type": "aap_job_template",
+      "position": {"x": 340, "y": 160},
+      "parameters": {
+        "credential_id": "REPLACE_WITH_AAP_CREDENTIAL_ID",
+        "job_template_name": "TENANCY | Validate intake",
+        "organization_name": "REPLACE_WITH_AAP_ORGANIZATION"
+      }
+    },
+    {
+      "id": "approve_tenancy_contract_review",
+      "name": "Approve separate tenancy implementation review",
+      "type": "approval",
+      "position": {"x": 720, "y": 160},
+      "parameters": {}
+    },
+    {
+      "id": "record_approved_boundary",
+      "name": "Record approval boundary",
+      "type": "script",
+      "position": {"x": 1080, "y": 80},
+      "parameters": {
+        "language": "python",
+        "code": "print('TENANCY plan approved for separately reviewed implementation. No tenant or service was created.')",
+        "environment": {}
+      }
+    },
+    {
+      "id": "record_rejected_boundary",
+      "name": "Record rejection boundary",
+      "type": "script",
+      "position": {"x": 1080, "y": 310},
+      "parameters": {
+        "language": "python",
+        "code": "print('TENANCY plan was not approved. No tenant or service was created.')",
+        "environment": {}
+      }
+    }
+  ],
+  "edges": [
+    {"from": "trigger_tenancy_intake", "to": "validate_tenancy_intake"},
+    {"from": "validate_tenancy_intake", "to": "approve_tenancy_contract_review"},
+    {"from": "approve_tenancy_contract_review", "to": "record_approved_boundary", "from_port": "approved"},
+    {"from": "approve_tenancy_contract_review", "to": "record_rejected_boundary", "from_port": "rejected"}
+  ]
+}

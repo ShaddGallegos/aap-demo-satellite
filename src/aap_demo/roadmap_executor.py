@@ -33,7 +33,23 @@ _ASSIGNMENT_KEYS = {
     "development_fixture",
     "development_components",
     "development_component",
+    "demo_data",
+    "demo_services",
+    "synthetic_data",
+    "service_adapters",
 }
+_SERVICE_ADAPTER_CONTRACTS = {
+    "aap": ("organization", "project", "inventory", "job_template", "credential"),
+    "ao": ("workflow", "approval", "integration_binding"),
+    "satellite": ("organization", "content_view", "activation_key", "host_collection"),
+    "gitea": ("organization", "repository", "team", "webhook"),
+    "grafana": ("folder", "dashboard", "data_source", "service_account"),
+}
+_SERVICE_ADAPTER_GATES = (
+    "approved_target",
+    "named_encrypted_vault_credential_reference",
+    "service_owner_boundary",
+)
 _SECRET_LIKE = re.compile(
     r"(?:password|secret|token|credential|private[ _-]?key|pull[ _-]?secret)", re.I
 )
@@ -50,6 +66,10 @@ class ExecutorRequest:
     changelog_item: str
     development_fixture: Optional[str]
     development_components: tuple[str, ...]
+    demo_data: bool
+    demo_services: tuple[str, ...]
+    synthetic_data: bool
+    service_adapters: tuple[str, ...]
 
 
 def parse_request(assignments: Sequence[str]) -> ExecutorRequest:
@@ -127,6 +147,39 @@ def parse_request(assignments: Sequence[str]) -> ExecutorRequest:
             hint="Add --poc, --rhis, or --development_fixture=poc before selecting components.",
         )
 
+    demo_data = boolean("demo_data", False)
+    synthetic_data = demo_data or boolean("synthetic_data", False)
+    if "demo_services" in values and "service_adapters" in values:
+        raise UsageError("use either demo_services or service_adapters, not both")
+    raw_services = values.get("service_adapters", values.get("demo_services", ""))
+    if raw_services:
+        service_adapters = tuple(
+            sorted({item.strip().lower() for item in raw_services.split(",") if item.strip()})
+        )
+        unknown_services = sorted(set(service_adapters) - set(_SERVICE_ADAPTER_CONTRACTS))
+        if unknown_services:
+            raise UsageError(
+                f"unknown service adapter: {', '.join(unknown_services)}",
+                hint=f"Choose one or more of: {', '.join(_SERVICE_ADAPTER_CONTRACTS)}.",
+            )
+    else:
+        service_adapters = tuple(_SERVICE_ADAPTER_CONTRACTS) if synthetic_data else ()
+    if demo_data and development_fixture != "demo":
+        raise UsageError(
+            "demo_data=true requires the Demo synthetic fixture",
+            hint="Add --demo or development_fixture=demo before requesting generated demo data.",
+        )
+    if synthetic_data and not development_fixture:
+        raise UsageError(
+            "synthetic_data=true requires one scenario fixture",
+            hint="Add --demo, --poc, --consulting, --aas, --rhis, or --education.",
+        )
+    if service_adapters and not synthetic_data:
+        raise UsageError(
+            "service_adapters requires synthetic_data=true",
+            hint="Use --synthetic-data with one scenario to generate a local synthetic harness.",
+        )
+
     return ExecutorRequest(
         item_limit=item_limit,
         continue_on_failure=boolean("continue_on_failure", True),
@@ -134,6 +187,10 @@ def parse_request(assignments: Sequence[str]) -> ExecutorRequest:
         changelog_item=changelog_item,
         development_fixture=development_fixture,
         development_components=development_components,
+        demo_data=demo_data,
+        demo_services=service_adapters if demo_data else (),
+        synthetic_data=synthetic_data,
+        service_adapters=service_adapters,
     )
 
 
@@ -183,6 +240,10 @@ def authorization_record(
         "total_admin_override": total_admin_override,
         "development_fixture": request.development_fixture,
         "development_components": list(request.development_components),
+        "demo_data": request.demo_data,
+        "demo_services": list(request.demo_services),
+        "synthetic_data": request.synthetic_data,
+        "service_adapters": list(request.service_adapters),
         "authority_boundary": (
             "Total Admin Override: the invoking user requested that the roadmap "
             "workflow not stop for additional approval prompts. It cannot bypass "
@@ -210,6 +271,10 @@ def note_text(record: Mapping[str, Any]) -> str:
             f"stop_for_approval: {str(record['stop_for_approval']).lower()}",
             f"development_fixture: {record['development_fixture'] or 'none'}",
             f"development_components: {','.join(record['development_components']) or 'none'}",
+            f"demo_data: {str(record['demo_data']).lower()}",
+            f"demo_services: {','.join(record['demo_services']) or 'none'}",
+            f"synthetic_data: {str(record['synthetic_data']).lower()}",
+            f"service_adapters: {','.join(record['service_adapters']) or 'none'}",
             f"request_id: {record['request_id']}",
             "authority: local request only; item-specific safety and external approvals "
             "remain required.",
@@ -243,6 +308,12 @@ def _authorization_line(record: Mapping[str, Any]) -> str:
                 f"{', '.join(record['development_components'])}` (synthetic plan only)."
                 if record["development_components"]
                 else "  Development components: `none`."
+            ),
+            (
+                "  Synthetic scenario harness: local data and offline adapter contracts for `"
+                f"{', '.join(record['service_adapters'])}`."
+                if record["synthetic_data"]
+                else "  Synthetic scenario harness: `none`."
             ),
         )
     )
@@ -302,6 +373,87 @@ def _write_request_state(state_dir: Path, record: Mapping[str, Any]) -> Path:
     return destination
 
 
+def _write_synthetic_scenario_harness(state_dir: Path, record: Mapping[str, Any]) -> Path:
+    """Write deterministic local-only scenario artifacts; never contact a service."""
+    scenario = str(record["development_fixture"])
+    harness_name = "demo-harness" if record["demo_data"] else "scenario-harness"
+    destination = state_dir / "roadmap-executor" / harness_name / str(record["request_id"])
+    roles = destination / "roles" / "scenario_synthetic_validation" / "tasks"
+    playbooks = destination / "playbooks"
+    roles.mkdir(parents=True, exist_ok=True)
+    playbooks.mkdir(parents=True, exist_ok=True)
+    services = list(record["service_adapters"])
+    payload = {
+        "schema_version": 1,
+        "scenario": scenario,
+        "external_actions": False,
+        "data_classification": "synthetic-non-secret",
+        "retention_days": 1,
+        "service_adapter_contracts": [
+            {
+                "service": service,
+                "state": "non-live-contract",
+                "allowed_object_types": _SERVICE_ADAPTER_CONTRACTS[service],
+                "required_live_gates": _SERVICE_ADAPTER_GATES,
+                "credential_reference": f"aap_demo.synthetic.{scenario}.{service}",
+                "credential_materialized": False,
+                "live_mutation_allowed": False,
+            }
+            for service in services
+        ],
+        "synthetic_records": [
+            {"id": f"{scenario}-record-001", "severity": "low", "status": "resolved"},
+            {"id": f"{scenario}-record-002", "severity": "medium", "status": "open"},
+            {"id": f"{scenario}-record-003", "severity": "high", "status": "acknowledged"},
+        ],
+    }
+    (destination / f"synthetic-{scenario}-data.json").write_text(
+        json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    (roles / "main.yml").write_text(
+        "---\n"
+        "- name: Assert the synthetic scenario boundary\n"
+        "  ansible.builtin.assert:\n"
+        "    that:\n"
+        "      - synthetic_harness_external_actions == false\n"
+        "  no_log: true\n\n"
+        "- name: Report synthetic scenario verification\n"
+        "  ansible.builtin.debug:\n"
+        "    msg:\n"
+        "      status: verified-synthetic-local-only\n"
+        f"      scenario: {scenario}\n"
+        f"      services: {json.dumps(services)}\n"
+        "      outcome: No AAP, AO, Satellite, Gitea, Grafana, credential, or target changed.\n",
+        encoding="utf-8",
+    )
+    (playbooks / "validate-synthetic-scenario.yml").write_text(
+        "---\n"
+        "- name: Validate generated synthetic scenario artifacts\n"
+        "  hosts: localhost\n"
+        "  connection: local\n"
+        "  gather_facts: false\n"
+        "  vars:\n"
+        "    synthetic_harness_external_actions: false\n"
+        "  tasks:\n"
+        "    - name: Load the generated synthetic scenario role\n"
+        "      ansible.builtin.include_role:\n"
+        '        name: "{{ playbook_dir }}/../roles/scenario_synthetic_validation"\n',
+        encoding="utf-8",
+    )
+    for path in destination.rglob("*"):
+        if path.is_file():
+            path.chmod(0o600)
+    for path in (
+        destination,
+        destination / "roles",
+        destination / "roles" / "scenario_synthetic_validation",
+        roles,
+        playbooks,
+    ):
+        path.chmod(0o700)
+    return destination
+
+
 def record_local_request(
     ctx: Any, request: ExecutorRequest, *, start: Optional[Path] = None
 ) -> dict[str, Any]:
@@ -338,6 +490,11 @@ def record_local_request(
         )
         fixture_path = scenarios.write_state(ctx, fixture)
         record["development_fixture_state_path"] = str(fixture_path)
+    if request.synthetic_data:
+        harness_path = _write_synthetic_scenario_harness(ctx.paths.state_dir, record)
+        record["synthetic_harness_path"] = str(harness_path)
+        if request.demo_data:
+            record["demo_harness_path"] = str(harness_path)
     state_path = _write_request_state(ctx.paths.state_dir, record)
     record["repository"] = root.name
     record["state_path"] = str(state_path)
@@ -375,12 +532,23 @@ def _human_summary(record: Mapping[str, Any]) -> str:
         if record["development_fixture"]
         else "Development fixture: none (add --development_fixture=rhis for a local test path).\n"
     )
+    harness_line = (
+        "Synthetic scenario harness: generated local-only scaffolds for "
+        f"{', '.join(record['service_adapters'])}; run the generated playbook to validate them.\n"
+        f"Synthetic scenario harness path: {record['synthetic_harness_path']}\n"
+        if record["synthetic_data"]
+        else (
+            "Synthetic scenario harness: none "
+            "(add --synthetic-data with one scenario to generate one).\n"
+        )
+    )
     return (
         "Recorded local roadmap-executor request; no roadmap item, target, or service ran.\n"
         f"User: {record['actor']}\n"
         f"Requested items: {record['item_limit']}\n"
         f"Git note: {record['git_note_ref']} (push this ref separately when sharing notes)\n"
         f"{fixture_line}"
+        f"{harness_line}"
         "TAO requests bypass of roadmap approval prompts only; technical and external controls "
         "remain enforced."
     )

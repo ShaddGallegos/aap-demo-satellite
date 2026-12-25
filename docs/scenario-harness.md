@@ -114,6 +114,52 @@ component, contact a service, or turn fixture evidence into production
 evidence. The reviewed executor workflow can use the fixture while it develops
 and tests the bounded item.
 
+### Generate a synthetic scenario service harness
+
+For deterministic fake records plus offline Ansible scaffolds, use any scenario
+fixture with `--synthetic-data`. It generates a private local directory under
+the executor state path containing synthetic records, a reference-only service
+adapter manifest, one validation playbook, and one validation role.
+
+```console
+aap-demo aap-roadmap-executor --items=1 --rhis --synthetic-data \
+  --service-adapters=aap,ao,satellite,gitea,grafana
+aap-demo scenario test
+ansible-playbook -i localhost, \
+  <printed-harness-path>/playbooks/validate-synthetic-scenario.yml
+```
+
+`--synthetic-data` works with `--demo`, `--poc`, `--consulting`, `--aas`,
+`--rhis`, and `--education`. The optional `--service-adapters=` list is limited
+to `aap`, `ao`, `satellite`, `gitea`, and `grafana`; when omitted, the harness
+includes all five. `--demo --demo-data` remains a Demo-specific shorthand. The
+generated data is deterministic, non-secret, retained locally for one day, and
+declares `external_actions: false`. It does not create service objects or
+credentials. Its entries are only named `aap_demo.synthetic.<scenario>.*`
+references marked `credential_materialized: false`; they cannot access a real
+system.
+
+Every generated service adapter records the object types it may eventually
+materialize and the same mandatory live gates:
+
+| Service | Allow-listed future object types |
+| --- | --- |
+| AAP | Organization, project, inventory, job template, credential |
+| AO | Workflow, approval, integration binding |
+| Satellite | Organization, content view, activation key, host collection |
+| Gitea | Organization, repository, team, webhook |
+| Grafana | Folder, dashboard, data source, service account |
+
+All adapters remain `live_mutation_allowed: false` until an approved target,
+named encrypted-Vault credential reference, and service-owner boundary exist.
+The manifest captures those gates but cannot satisfy them or bypass them.
+
+Use this harness to test parsing, dashboard rendering, local playbook/role
+shape, and failure handling as code changes. It cannot prove AAP, AO, Satellite,
+Gitea, Grafana, or any target works. Live materialization needs a separately
+approved adapter, a named owned environment, a service owner, and encrypted
+Vault-backed credentials.
+
 ### Development simulation contract
 
 For a roadmap item to be exercised during development, document these fields in
@@ -146,3 +192,6 @@ its separate real approval and live-evidence requirements are met.
   the v2 CLI — Synopsis: Clarified the fixture-to-dashboard local-only path and evidence boundary.
 - `2026-12-20T20:04:33Z` — Requested by: user — Change: give each scenario its own dashboard
   port — Synopsis: Documented stable PoC, RHIS, and other scenario workspace ports for fixture review.
+- `2026-12-22T17:24:49Z` — Requested by: user — Change: extend synthetic scenario data and service-adapter
+  contracts to every scenario — Synopsis: Documented the generic `--synthetic-data` harness, explicit
+  adapter contracts, and immutable live-mutation gates.

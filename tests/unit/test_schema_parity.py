@@ -14,7 +14,7 @@ from typing import Dict, Iterator, List, Tuple
 import jsonschema
 import pytest
 
-from aap_demo.cli._schema_args import CLI_ONLY_OPTIONS
+from aap_demo.cli._schema_args import CLI_ONLY_OPTION_REASONS, CLI_ONLY_OPTIONS
 from aap_demo.cli.main import build_parser
 from aap_demo.core import config as config_mod
 from aap_demo.core import schema
@@ -199,6 +199,13 @@ def test_no_hand_written_arguments_outside_the_allowlist(
         "these argparse options are neither schema-derived nor on the CLI-only "
         f"allowlist: {offenders}"
     )
+
+
+def test_cli_only_option_registry_is_a_reviewable_complete_allowlist() -> None:
+    """Every exception has a reason and the derived allowlist cannot drift."""
+    assert CLI_ONLY_OPTIONS == frozenset(CLI_ONLY_OPTION_REASONS)
+    assert all(reason.strip() for reason in CLI_ONLY_OPTION_REASONS.values())
+    assert {"--port", "--no-open", "--record", "--kind", "--file"} <= CLI_ONLY_OPTIONS
 
 
 def test_schema_only_properties_have_no_flag(all_options: Dict[str, List[argparse.Action]]) -> None:

@@ -39,16 +39,27 @@ dependency phase and only the RHIS release profiles that claim to support it:
 the upstream 2.5 mutable-tag reference, the upstream inventory's tested AAP
 2.6 profile, and the experimental AAP 2.7 adapter profile.
 
-After the user selects an approval and an install or configure intent,
-**Create environment file** opens a secondary dialog. The dialog offers a
-release dropdown and catalog-defined non-secret values: constrained text or
-hostname inputs, numeric limits, single-select radio/select controls, and
-multi-select checkboxes. Saving validates the complete request server-side and
-writes a `0600` local `rhis-environments/<name>.env.yml` planning document.
-The document is JSON-compatible YAML and contains only typed choices,
-dependencies, release metadata, and a statement that external actions and
-image pulls are disabled. Re-saving identical content is idempotent; a
-different request cannot overwrite an existing environment name.
+One current scoped local RHIS approval covers the entire non-executing catalog;
+the dashboard does not ask for a separate approval for each component. The
+operator then selects one or more systems and chooses **Configure selected
+systems**. The planning dialog provides a compatible release, install or
+configure intent, shared target/network/DNS/domain/account metadata, and a
+topology section for every selected system. A component can be planned as a
+single node or a multi-node cluster; the latter requires at least three nodes.
+Each component records its hostname prefix, first planned IPv4 address, address
+assignment approach, and catalog-defined variables. The dialog offers only
+connections that are meaningful for the chosen systems, such as IdM → Satellite
+or Satellite → AAP Controller.
+
+Secret values are not dashboard inputs. SSH and service authentication fields
+accept only validated `aap_demo.*` Vault-reference names; their secret values
+belong in the encrypted shared Ansible Vault. Saving validates the complete
+request server-side and writes a `0600` local
+`rhis-environments/<name>.env.yml` planning document. The document is
+JSON-compatible YAML and contains only typed choices, Vault references,
+dependencies, release metadata, connection intents, and a statement that
+external actions and image pulls are disabled. Re-saving identical content is
+idempotent; a different request cannot overwrite an existing environment name.
 
 ### RHIS infrastructure overview
 
@@ -455,3 +466,6 @@ product-owner acceptance before it can expand scope.
 - `2026-12-18T19:07:52Z` — Requested by: user — Change: automate RHIS catalog approval during
   create — Synopsis: Documented the up-front, local-only approval record, dashboard restart
   hydration, expiry behavior, and the unchanged no-external-action boundary.
+- `2026-12-21T17:41:28Z` — Requested by: user — Change: plan one RHIS environment across multiple
+  systems — Synopsis: Documented the single scoped approval, multi-system topology, network, connection,
+  and Vault-reference planning contract without authorizing image, container, target, or secret actions.

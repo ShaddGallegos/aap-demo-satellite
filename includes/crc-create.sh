@@ -720,18 +720,8 @@ fi
 # ---------------------------------------------------------------------------
 # Find pull secret
 # ---------------------------------------------------------------------------
-PULL_SECRET_VALUE=$(aap_demo_pull_secret_get 2>/dev/null || true)
-if [ -z "$PULL_SECRET_VALUE" ] \
-  && aap_demo_vault_get "aap_demo.redhat.offline_token" >/dev/null 2>&1; then
-  printf "${_BLUE}▸${_NC} Retrieving OpenShift pull secret from Red Hat...\n"
-  PULL_SECRET_VALUE=$(aap_demo_pull_secret_fetch_redhat) || exit 1
-  printf "  ${_GREEN}✓${_NC} Pull secret saved to encrypted Vault\n"
-fi
-if [ -z "$PULL_SECRET_VALUE" ]; then
-  printf "${_RED}▸${_NC} Pull secret not found\n"
-  echo ""
-  echo "  Download from: https://console.redhat.com/openshift/install/pull-secret"
-  echo "  Import with: PULL_SECRET_PATH=/path/to/pull-secret.txt aap-demo create"
+if ! PULL_SECRET_VALUE=$(aap_demo_pull_secret_ensure); then
+  printf "${_RED}▸${_NC} Pull secret could not be retrieved\n"
   exit 1
 fi
 

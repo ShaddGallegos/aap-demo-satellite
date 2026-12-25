@@ -1,5 +1,8 @@
 "use strict";
 
+const DASHBOARD_PREFERENCES_KEY = "aap-demo-dashboard-preferences-v1";
+const DEFAULT_DASHBOARD_PREFERENCES = Object.freeze({density: "comfortable", homeView: "overview"});
+
 const state = {
   sessionToken: "",
   payload: null,
@@ -30,11 +33,20 @@ const state = {
   draggingBlueprintAddon: null,
   esdCatalogDecisions: {},
   rhisCatalogPlans: {},
-  rhisPlanItem: null,
+  rhisSelectedComponents: [],
+  rhisRequestedAction: "install",
+  rhisPlanComponents: [],
   lastBackgroundRefreshAt: 0,
   esdImageDecision: "",
   scenarioApproval: null,
+  dashboardPreferences: {...DEFAULT_DASHBOARD_PREFERENCES},
+  visibleViews: new Set(["overview", "platform-plans", "demos", "howto", "rhokp", "patch-labs", "readiness", "observability", "install", "addons", "capabilities", "access", "mail"]),
 };
+
+const dashboardViews = [
+  "overview", "platform-plans", "demos", "howto", "rhokp", "patch-labs", "readiness",
+  "observability", "install", "addons", "capabilities", "access", "mail",
+];
 
 const elements = {
   alert: document.querySelector("#alert"),
@@ -87,6 +99,12 @@ const elements = {
   demoMenu: document.querySelector("#demo-menu"),
   demoContent: document.querySelector("#demo-content"),
   viewMenu: document.querySelector("#view-menu"),
+  advancedTools: document.querySelector("#advanced-tools"),
+  dashboardDensity: document.querySelector("#dashboard-density"),
+  dashboardHomeView: document.querySelector("#dashboard-home-view"),
+  dashboardPreferences: document.querySelector("#dashboard-preferences"),
+  dashboardPreferencesReset: document.querySelector("#dashboard-preferences-reset"),
+  rhokpPanel: document.querySelector("#rhokp-view"),
   workbookMenu: document.querySelector("#workbook-menu"),
   workbookContent: document.querySelector("#workbook-content"),
   patchLabMenu: document.querySelector("#patch-lab-menu"),
@@ -373,6 +391,136 @@ function renderSummary(inventory) {
   ].join("");
 }
 
+const scenarioNavigation = {
+  default: {
+    primary: ["overview", "platform-plans", "demos", "howto", "rhokp", "readiness", "observability", "access", "mail"],
+    advanced: ["patch-labs", "addons", "capabilities"],
+  },
+  demo: {
+    primary: ["overview", "demos", "howto", "rhokp", "readiness", "observability", "access", "mail"],
+    advanced: ["platform-plans", "patch-labs", "addons", "capabilities"],
+  },
+  poc: {
+    primary: ["overview", "platform-plans", "howto", "rhokp", "readiness", "observability", "access", "mail"],
+    advanced: ["demos", "patch-labs", "addons", "capabilities"],
+  },
+  consulting: {
+    primary: ["overview", "platform-plans", "howto", "rhokp", "observability", "access", "mail"],
+    advanced: ["readiness", "patch-labs", "addons", "capabilities"],
+  },
+  aas: {
+    primary: ["overview", "platform-plans", "rhokp", "observability", "access", "mail"],
+    advanced: ["howto", "readiness", "addons", "capabilities"],
+  },
+  esd: {
+    primary: ["overview", "install", "rhokp", "observability", "mail"],
+    advanced: [],
+  },
+  education: {
+    primary: ["overview", "howto", "rhokp", "readiness", "observability", "mail"],
+    advanced: ["platform-plans", "demos", "patch-labs", "addons", "capabilities", "access"],
+  },
+};
+
+const scenarioFocus = {
+  demo: {
+    title: "Demo next step",
+    message: "Review readiness before opening a guided product demonstration.",
+    actions: [["readiness", "Check readiness"]],
+  },
+  poc: {
+    title: "PoC next step",
+    message: "Review the bounded local platform plan before recording evaluation evidence.",
+    actions: [["platform-plans", "Review the plan"]],
+  },
+  consulting: {
+    title: "Consulting next step",
+    message: "Record the local assessment plan before seeking customer connectivity or credentials.",
+    actions: [["platform-plans", "Review the plan"]],
+  },
+  aas: {
+    title: "Service next step",
+    message: "Review observed service evidence before proposing any tenant or connectivity work.",
+    actions: [["observability", "Review observability"]],
+  },
+  esd: {
+    title: "RHIS next step",
+    message: "Choose compatible RHIS systems and prepare one non-secret environment plan.",
+    actions: [["install", "Plan RHIS systems"]],
+  },
+  education: {
+    title: "Education next step",
+    message: "Begin with the guided learning material and verify local readiness before a lab exercise.",
+    actions: [["howto", "Open learning guidance"]],
+  },
+};
+
+function scenarioNavigationProfile(scenario) {
+  return scenarioNavigation[scenario?.id] || scenarioNavigation.default;
+}
+
+function renderScenarioNavigation(scenario) {
+  const navigation = scenarioNavigationProfile(scenario);
+  const visible = new Set([...navigation.primary, ...navigation.advanced]);
+  state.visibleViews = visible;
+  document.body.classList.toggle("scenario-dashboard", Boolean(scenario));
+  elements.viewMenu.querySelectorAll("button[data-view]").forEach((button) => {
+    button.hidden = !visible.has(button.dataset.view);
+  });
+  elements.advancedTools.hidden = navigation.advanced.length === 0;
+  if (navigation.advanced.length === 0) collapseAdvancedTools();
+  if (!visible.has(state.activeView)) selectView("overview");
+}
+
+function collapseAdvancedTools({restoreFocus = false} = {}) {
+  if (!elements.advancedTools?.open) return;
+  elements.advancedTools.open = false;
+  if (restoreFocus) elements.advancedTools.querySelector("summary")?.focus?.();
+}
+
+function readDashboardPreferences() {
+  try {
+    const value = JSON.parse(window.localStorage?.getItem(DASHBOARD_PREFERENCES_KEY) || "{}");
+    return {
+      density: value?.density === "compact" ? "compact" : "comfortable",
+      homeView: dashboardViews.includes(value?.homeView) ? value.homeView : "overview",
+    };
+  } catch (_) {
+    return {...DEFAULT_DASHBOARD_PREFERENCES};
+  }
+}
+
+function applyDashboardPreferences(preferences) {
+  state.dashboardPreferences = preferences;
+  document.body.classList.toggle("compact-density", preferences.density === "compact");
+  elements.dashboardDensity.value = preferences.density;
+  elements.dashboardHomeView.value = preferences.homeView;
+}
+
+function saveDashboardPreferences() {
+  const preferences = {
+    density: elements.dashboardDensity.value === "compact" ? "compact" : "comfortable",
+    homeView: dashboardViews.includes(elements.dashboardHomeView.value)
+      ? elements.dashboardHomeView.value : "overview",
+  };
+  try {
+    window.localStorage?.setItem(DASHBOARD_PREFERENCES_KEY, JSON.stringify(preferences));
+  } catch (_) {
+    showAlert("Display options could not be saved in this browser. They remain active for this page.");
+  }
+  applyDashboardPreferences(preferences);
+}
+
+function resetDashboardPreferences() {
+  try {
+    window.localStorage?.removeItem(DASHBOARD_PREFERENCES_KEY);
+  } catch (_) {
+    // The in-memory reset still gives the user a predictable safe result.
+  }
+  applyDashboardPreferences({...DEFAULT_DASHBOARD_PREFERENCES});
+  elements.dashboardPreferences.open = false;
+}
+
 const roleFocus = {
   operator: {
     title: "Operator workspace",
@@ -392,9 +540,18 @@ const roleFocus = {
 };
 
 function renderRoleFocus() {
-  const role = roleFocus[state.activeRole] || roleFocus.operator;
+  const scenario = state.payload?.scenario;
+  const scenarioGuide = scenarioFocus[scenario?.id];
+  const role = scenarioGuide || roleFocus[state.activeRole] || roleFocus.operator;
+  const collectedAt = state.payload?.observation?.collected_at;
+  const blocker = (scenario?.workspace?.readiness || []).find(
+    (item) => !["ready", "complete"].includes(item.state),
+  );
+  const evidence = scenarioGuide
+    ? ` Current state: ${String(scenario.phase || "planned").replace(/-/g, " ")}. Blocker: ${blocker ? `${blocker.label}: ${blocker.detail}` : "none reported by local evidence"}. ${collectedAt ? `Local evidence recorded ${collectedAt}.` : "Local evidence time is not available yet."}`
+    : "";
   elements.roleFocusHeading.textContent = role.title;
-  elements.roleFocusMessage.textContent = role.message;
+  elements.roleFocusMessage.textContent = `${role.message}${evidence}`;
   elements.roleFocusActions.innerHTML = role.actions.map(([view, label]) =>
     `<button class="button secondary" type="button" data-role-view="${escapeHtml(view)}">${escapeHtml(label)}</button>`,
   ).join("");
@@ -1110,7 +1267,7 @@ function renderCategories(addons) {
 }
 
 function selectView(view) {
-  if (!["overview", "platform-plans", "demos", "howto", "patch-labs", "readiness", "observability", "install", "addons", "capabilities", "access", "mail"].includes(view)) {
+  if (!dashboardViews.includes(view) || !state.visibleViews.has(view)) {
     return;
   }
   state.activeView = view;
@@ -1412,8 +1569,14 @@ function renderLearningGuidance(guidance) {
 
 function renderWorkbooks() {
   if (!workbooks.some((workbook) => workbook.id === state.activeWorkbook)) state.activeWorkbook = workbooks[0].id;
-  elements.workbookMenu.innerHTML = workbooks.map((workbook) => `<button class="filter-button ${workbook.id === state.activeWorkbook ? "active" : ""}" type="button" data-workbook="${escapeHtml(workbook.id)}" aria-pressed="${workbook.id === state.activeWorkbook}">${escapeHtml(workbook.title)}</button>`).join("");
-  elements.workbookMenu.querySelectorAll("button[data-workbook]").forEach((button) => button.addEventListener("click", () => { state.activeWorkbook = button.dataset.workbook; renderWorkbooks(); }));
+  elements.workbookMenu.innerHTML = workbooks.map((workbook) =>
+    `<option value="${escapeHtml(workbook.id)}" ${workbook.id === state.activeWorkbook ? "selected" : ""}>${escapeHtml(workbook.title)}</option>`,
+  ).join("");
+  elements.workbookMenu.value = state.activeWorkbook;
+  elements.workbookMenu.onchange = () => {
+    state.activeWorkbook = elements.workbookMenu.value;
+    renderWorkbooks();
+  };
   const workbook = workbooks.find((item) => item.id === state.activeWorkbook);
   if (workbook.type === "glossary") {
     elements.workbookContent.innerHTML = renderGlossary(workbook);
@@ -1440,11 +1603,14 @@ const patchLabs = [
 
 function renderPatchLabs() {
   if (!patchLabs.some((lab) => lab.id === state.activePatchLab)) state.activePatchLab = patchLabs[0].id;
-  elements.patchLabMenu.innerHTML = patchLabs.map((lab) => `<button class="filter-button ${lab.id === state.activePatchLab ? "active" : ""}" type="button" data-patch-lab="${escapeHtml(lab.id)}" aria-pressed="${lab.id === state.activePatchLab}">${escapeHtml(lab.title)}</button>`).join("");
-  elements.patchLabMenu.querySelectorAll("button[data-patch-lab]").forEach((button) => button.addEventListener("click", () => {
-    state.activePatchLab = button.dataset.patchLab;
+  elements.patchLabMenu.innerHTML = patchLabs.map((lab) =>
+    `<option value="${escapeHtml(lab.id)}" ${lab.id === state.activePatchLab ? "selected" : ""}>${escapeHtml(lab.title)}</option>`,
+  ).join("");
+  elements.patchLabMenu.value = state.activePatchLab;
+  elements.patchLabMenu.onchange = () => {
+    state.activePatchLab = elements.patchLabMenu.value;
     renderPatchLabs();
-  }));
+  };
   const lab = patchLabs.find((item) => item.id === state.activePatchLab);
   elements.patchLabContent.innerHTML = `<h3>${escapeHtml(lab.title)} patch lab</h3><div class="patch-lab-grid"><section><h4>Content authority</h4><p>${escapeHtml(lab.authority)}</p></section><section><h4>Secure connection</h4><p>${escapeHtml(lab.transport)}</p></section><section><h4>Satellite relationship</h4><p>${escapeHtml(lab.satellite)}</p></section><section><h4>Plan it first</h4><p><code>${escapeHtml(lab.next)}</code></p><p class="muted">Create a private, reference-only plan: <code>aap-demo patch-lab profile init ${escapeHtml(lab.id)} ~/.aap-demo/patch-labs/${escapeHtml(lab.id)}.json</code></p></section></div><section class="patch-lab-caveat"><h4>Boundary</h4><p>${escapeHtml(lab.caveat)}</p><p>After review, explicitly set <code>satellite.enabled</code> in the profile and run <code>aap-demo patch-lab prepare ~/.aap-demo/patch-labs/${escapeHtml(lab.id)}.json --apply</code> to create only an owned Satellite content catalog.</p><p>Secrets belong in the encrypted Vault at <code>~/.ansible/conf/env.yml</code>, never in the dashboard, profile, survey, or Git repository.</p></section><p class="muted">Read <code>docs/platform-patch-labs.md</code> before any future prepare or execution step. Selection does not change the lab.</p>`;
 }
@@ -1746,16 +1912,13 @@ function renderDemos(payload) {
     state.activeDemo = demos[0]?.id;
   }
   elements.demoMenu.innerHTML = demos.map((demo) =>
-    `<button class="filter-button ${demo.id === state.activeDemo ? "active" : ""}" type="button" ` +
-    `data-demo="${escapeHtml(demo.id)}" aria-controls="demo-content" ` +
-    `aria-pressed="${demo.id === state.activeDemo}">${escapeHtml(demo.name)}</button>`,
+    `<option value="${escapeHtml(demo.id)}" ${demo.id === state.activeDemo ? "selected" : ""}>${escapeHtml(demo.name)}</option>`,
   ).join("");
-  elements.demoMenu.querySelectorAll("button[data-demo]").forEach((button) => {
-    button.addEventListener("click", () => {
-      state.activeDemo = button.dataset.demo;
-      renderDemos(state.payload);
-    });
-  });
+  elements.demoMenu.value = state.activeDemo || "";
+  elements.demoMenu.onchange = () => {
+    state.activeDemo = elements.demoMenu.value;
+    renderDemos(state.payload);
+  };
   const demo = demos.find((addon) => addon.id === state.activeDemo);
   if (!demo) {
     elements.demoContent.innerHTML = '<p class="empty-state">No demos are available in this checkout.</p>';
@@ -2332,14 +2495,9 @@ function renderEsdWorkspace(scenario, catalog = {}, approval = {}) {
   }));
 }
 
-function rhisPlanValues(item) {
-  const saved = state.rhisCatalogPlans[item.id]?.values || {};
-  return Object.fromEntries((item.configuration || []).map((field) => [field.id, saved[field.id] ?? field.default ?? ""]));
-}
-
-function rhisPlanFieldMarkup(field, value) {
+function rhisPlanFieldMarkup(field, value, key) {
   const label = escapeHtml(field.label);
-  const fieldId = escapeHtml(field.id);
+  const fieldId = escapeHtml(key);
   if (field.type === "select") {
     const options = (field.options || []).map((option) => {
       const optionValue = escapeHtml(option.value);
@@ -2357,23 +2515,57 @@ function rhisPlanFieldMarkup(field, value) {
   if (field.type === "number") {
     return `<label>${label}<input data-rhis-plan-field="${fieldId}" type="number" inputmode="numeric" min="${escapeHtml(field.minimum)}" max="${escapeHtml(field.maximum)}" value="${escapeHtml(value)}" required></label>`;
   }
-  const pattern = field.type === "hostname" ? "[A-Za-z0-9][A-Za-z0-9.-]{0,251}" : "[A-Za-z0-9][A-Za-z0-9-]{0,62}";
-  return `<label>${label}<input data-rhis-plan-field="${fieldId}" type="text" autocomplete="off" maxlength="253" pattern="${pattern}" value="${escapeHtml(value)}" required></label>`;
+  const patterns = {
+    hostname: "[A-Za-z0-9][A-Za-z0-9.-]{0,251}", domain: "[A-Za-z0-9.-]{3,253}",
+    ipv4: "[0-9.]{7,15}", cidr: "[0-9./]{9,18}", "ipv4-list": "[0-9., ]{7,95}",
+    reference: "aap_demo[.a-z0-9_]+", text: "[A-Za-z0-9][A-Za-z0-9-]{0,62}",
+  };
+  return `<label>${label}<input data-rhis-plan-field="${fieldId}" type="text" autocomplete="off" maxlength="253" pattern="${patterns[field.type] || patterns.text}" value="${escapeHtml(value)}" required></label>`;
 }
 
-function openRhisPlan(item) {
-  if (!item?.id) return;
-  state.rhisPlanItem = item;
-  elements.rhisPlanTitle.textContent = `Configure ${item.title}`;
-  elements.rhisPlanMessage.textContent = "Choose a compatible release and enter only allow-listed, non-secret values. Saving creates a local environment file; it does not pull or run a container.";
+function rhisPlanValue(field, key) {
+  const controls = Array.from(elements.rhisPlanFields.querySelectorAll(`[data-rhis-plan-field="${key}"]`));
+  if (field.type === "multiselect") return controls.filter((control) => control.checked).map((control) => control.value);
+  return String(controls.find((control) => control.checked || control.type !== "radio")?.value || "").trim();
+}
+
+function rhisPlanDefaults(fields, saved = {}) {
+  return Object.fromEntries(fields.map((field) => [field.id, saved[field.id] ?? field.default ?? ""]));
+}
+
+function rhisPlanComponentMarkup(item, topologyFields) {
+  const saved = state.rhisCatalogPlans[item.id]?.values || {};
+  const fields = [...topologyFields, ...(item.configuration || [])];
+  return `<fieldset class="rhis-component-plan"><legend>${escapeHtml(item.title)}</legend><p class="muted">${escapeHtml(item.summary)}</p>${fields.map((field) => rhisPlanFieldMarkup(field, rhisPlanDefaults(fields, saved)[field.id], `${item.id}-${field.id}`)).join("")}</fieldset>`;
+}
+
+function rhisConnectionChoices(items) {
+  const ids = new Set(items.map((item) => item.id));
+  const candidates = [
+    ["identity-to-satellite", "Identity management → Satellite", "identity", "satellite"],
+    ["satellite-to-aap-controller", "Satellite → AAP controller", "satellite", "aap-controller"],
+    ["satellite-to-aap-hub", "Satellite → Private automation hub", "satellite", "aap-hub"],
+    ["satellite-to-fleet", "Satellite → managed host fleet", "satellite", "fleet"],
+    ["aap-controller-to-hub", "AAP controller → Private automation hub", "aap-controller", "aap-hub"],
+    ["aap-controller-to-fleet", "AAP controller → managed host fleet", "aap-controller", "fleet"],
+  ];
+  return candidates.filter(([, , source, target]) => ids.has(source) && ids.has(target));
+}
+
+function openRhisPlan(items) {
+  if (!items?.length) return;
+  state.rhisPlanComponents = items;
+  elements.rhisPlanTitle.textContent = "Configure RHIS systems";
+  elements.rhisPlanMessage.textContent = "Plan the selected RHIS systems together. Enter only non-secret topology, network, and account metadata; Vault references name credentials without exposing them. Saving creates a local plan only.";
   elements.rhisPlanStatus.textContent = "Plan only";
   elements.rhisPlanValidation.hidden = true;
-  const values = rhisPlanValues(item);
-  const releases = (state.payload?.rhis_catalog?.releases || []).filter((release) => (item.release_ids || []).includes(release.id));
-  const saved = state.rhisCatalogPlans[item.id] || {};
-  const releaseOptions = releases.map((release) => `<option value="${escapeHtml(release.id)}" ${release.id === (saved.release_id || item.release_ids?.[0]) ? "selected" : ""}>${escapeHtml(release.label)} — ${escapeHtml(release.maturity)}</option>`).join("");
-  elements.rhisPlanFields.innerHTML = `<label>Environment name<input data-rhis-environment-name type="text" autocomplete="off" maxlength="63" pattern="[a-z][a-z0-9-]{0,62}" value="${escapeHtml(saved.environment_name || `${item.id}-lab`)}" required></label><label>RHIS release<select data-rhis-release aria-label="RHIS release">${releaseOptions}</select></label>` + (item.configuration || []).map((field) => rhisPlanFieldMarkup(field, values[field.id])).join("")
-    || "<p class=\"muted\">No configurable planning values are available for this catalog item.</p>";
+  const catalog = state.payload?.rhis_catalog || {};
+  const releases = (catalog.releases || []).filter((release) => items.every((item) => (item.release_ids || []).includes(release.id)));
+  const releaseOptions = releases.map((release) => `<option value="${escapeHtml(release.id)}">${escapeHtml(release.label)} — ${escapeHtml(release.maturity)}</option>`).join("");
+  const sharedFields = catalog.environment_fields || [];
+  const topologyFields = catalog.component_topology_fields || [];
+  const connections = rhisConnectionChoices(items);
+  elements.rhisPlanFields.innerHTML = `<label>Environment name<input data-rhis-environment-name type="text" autocomplete="off" maxlength="63" pattern="[a-z][a-z0-9-]{0,62}" value="${escapeHtml(`${items[0].id}-environment`)}" required></label><label>RHIS release<select data-rhis-release aria-label="RHIS release">${releaseOptions}</select></label><fieldset class="rhis-choice-group"><legend>Requested action</legend><label><input data-rhis-plan-action type="radio" name="rhis-action" value="install" ${state.rhisRequestedAction === "install" ? "checked" : ""}> Install after future evidence review</label><label><input data-rhis-plan-action type="radio" name="rhis-action" value="configure" ${state.rhisRequestedAction === "configure" ? "checked" : ""}> Configure plan only</label></fieldset><fieldset class="rhis-component-plan"><legend>Shared environment</legend>${sharedFields.map((field) => rhisPlanFieldMarkup(field, field.default, `shared-${field.id}`)).join("")}</fieldset>${items.map((item) => rhisPlanComponentMarkup(item, topologyFields)).join("")}${connections.length ? `<fieldset class="rhis-choice-group"><legend>Connections to configure</legend><p class="muted">These are non-executing wiring intents for the later approved adapter.</p>${connections.map(([id, label]) => `<label><input data-rhis-connection type="checkbox" value="${escapeHtml(id)}" checked> ${escapeHtml(label)}</label>`).join("")}</fieldset>` : ""}`;
   if (typeof elements.rhisPlanDialog.showModal === "function") {
     elements.rhisPlanDialog.showModal();
   } else {
@@ -2402,33 +2594,47 @@ function validateRhisPlanValue(field, value) {
 }
 
 async function saveRhisPlan() {
-  const item = state.rhisPlanItem;
-  if (!item) return;
+  const items = state.rhisPlanComponents;
+  if (!items?.length) return;
   const environmentName = String(elements.rhisPlanFields.querySelector("[data-rhis-environment-name]")?.value || "").trim();
   const releaseId = String(elements.rhisPlanFields.querySelector("[data-rhis-release]")?.value || "");
-  if (!/^[a-z][a-z0-9-]{0,62}$/.test(environmentName) || !(item.release_ids || []).includes(releaseId)) {
+  const catalog = state.payload?.rhis_catalog || {};
+  if (!/^[a-z][a-z0-9-]{0,62}$/.test(environmentName) || !(catalog.releases || []).some((release) => release.id === releaseId)) {
     elements.rhisPlanValidation.textContent = "Choose a compatible RHIS release and a lowercase environment name.";
     elements.rhisPlanValidation.hidden = false;
     return;
   }
-  const values = {};
-  for (const field of item.configuration || []) {
-    const controls = Array.from(elements.rhisPlanFields.querySelectorAll(`[data-rhis-plan-field="${field.id}"]`));
-    const value = field.type === "multiselect"
-      ? controls.filter((control) => control.checked).map((control) => control.value)
-      : String(controls.find((control) => control.checked || control.type !== "radio")?.value || "").trim();
+  const sharedValues = {};
+  for (const field of catalog.environment_fields || []) {
+    const value = rhisPlanValue(field, `shared-${field.id}`);
     const message = validateRhisPlanValue(field, value);
     if (message) {
       elements.rhisPlanValidation.textContent = message;
       elements.rhisPlanValidation.hidden = false;
-      controls[0]?.focus();
       return;
     }
-    values[field.id] = value;
+    sharedValues[field.id] = value;
   }
+  const componentValues = {};
+  for (const item of items) {
+    componentValues[item.id] = {};
+    for (const field of [...(catalog.component_topology_fields || []), ...(item.configuration || [])]) {
+      const value = rhisPlanValue(field, `${item.id}-${field.id}`);
+      const message = validateRhisPlanValue(field, value);
+      if (message) {
+        elements.rhisPlanValidation.textContent = `${item.title}: ${message}`;
+        elements.rhisPlanValidation.hidden = false;
+        return;
+      }
+      componentValues[item.id][field.id] = value;
+    }
+  }
+  const action = String(elements.rhisPlanFields.querySelector("[data-rhis-plan-action]:checked")?.value || "");
+  const connections = Array.from(elements.rhisPlanFields.querySelectorAll("[data-rhis-connection]:checked")).map((control) => control.value);
   try {
-    const saved = await api("/api/rhis-environments", {method: "POST", body: JSON.stringify({environment_name: environmentName, item_id: item.id, release_id: releaseId, values})});
-    state.rhisCatalogPlans[item.id] = {values, environment_name: environmentName, release_id: releaseId, saved: saved.id};
+    const saved = await api("/api/rhis-environments", {method: "POST", body: JSON.stringify({environment_name: environmentName, release_id: releaseId, requested_action: action, component_ids: items.map((item) => item.id), shared_values: sharedValues, component_values: componentValues, connections})});
+    state.rhisRequestedAction = action;
+    items.forEach((item) => { state.rhisCatalogPlans[item.id] = {values: componentValues[item.id], environment_name: environmentName, release_id: releaseId, saved: saved.id}; });
     elements.rhisPlanStatus.textContent = saved.reused ? "Existing environment reused" : "Environment file saved";
   } catch (error) {
     elements.rhisPlanValidation.textContent = error.message;
@@ -2457,27 +2663,33 @@ function renderEsdCatalog(scenario, catalog = {}, approval = {}) {
   }
   elements.esdCatalogStatus.textContent = catalog.installed ? "Image ready" : "Planning catalog";
   elements.esdCatalogMessage.textContent = catalog.message || "RHIS release profiles are unavailable.";
-  elements.esdCatalogGrid.innerHTML = (catalog.items || []).map((item) => {
-    const decision = state.esdCatalogDecisions[item.id] || {};
+  const items = catalog.items || [];
+  const selected = new Set(state.rhisSelectedComponents.filter((id) => items.some((item) => item.id === id)));
+  const selectedItems = items.filter((item) => selected.has(item.id));
+  const missingDependencies = selectedItems.flatMap((item) => (item.dependencies || []).filter((dependency) => !selected.has(dependency)).map((dependency) => `${item.title} requires ${items.find((candidate) => candidate.id === dependency)?.title || dependency}`));
+  const selectionMessage = !selectedItems.length
+    ? "Select one or more systems. Related systems can be planned in one environment file."
+    : missingDependencies.length
+      ? `Select required systems before continuing: ${missingDependencies.join("; ")}.`
+      : `${selectedItems.length} system${selectedItems.length === 1 ? "" : "s"} selected. The next step collects topology, nodes, network, DNS, account, Vault-reference, and connection planning values.`;
+  const composer = `<section class="rhis-plan-composer" aria-labelledby="rhis-plan-composer-heading"><div><p class="eyebrow">One RHIS approval · multi-system plan</p><h3 id="rhis-plan-composer-heading">Choose systems to install or configure</h3><p class="muted">The scenario approval above covers this local planning session. It does not authorize a container pull, remote connection, credential lookup, or install.</p></div><div><button class="button primary" type="button" data-rhis-open-plan ${selectedItems.length && !missingDependencies.length ? "" : "disabled"}>Configure selected systems</button><p class="muted" data-rhis-selection-status>${escapeHtml(selectionMessage)}</p></div></section>`;
+  elements.esdCatalogGrid.innerHTML = composer + items.map((item) => {
     const plan = state.rhisCatalogPlans[item.id];
     const itemId = escapeHtml(item.id);
-    const configured = plan ? ` Local plan configured with ${Object.keys(plan.values).length} value${Object.keys(plan.values).length === 1 ? "" : "s"}.` : "";
-    const readyToConfigure = decision.approval === "approved" && Boolean(decision.action);
+    const configured = plan ? ` Prepared in ${plan.environment_name}.` : "";
     const releases = (catalog.releases || []).filter((release) => (item.release_ids || []).includes(release.id));
     const releaseSummary = releases.map((release) => `${release.label}: ${release.image_status}`).join(" · ");
-    const dependencies = item.dependencies?.length ? `Depends on: ${item.dependencies.join(", ")}.` : "No RHIS component dependency.";
-    return `<article class="esd-catalog-item"><p class="eyebrow">${escapeHtml(item.phase || "Planned phase")}</p><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.summary)}</p><p class="muted"><code>${escapeHtml(item.script)}</code><br>${escapeHtml(dependencies)}<br>${escapeHtml(releaseSummary)}</p><div class="rhis-button-group" role="group" aria-label="Approval decision for ${escapeHtml(item.title)}"><span class="rhis-button-group-label">Approval decision</span><button class="button rhis-choice-button ${decision.approval === "approved" ? "is-selected" : ""}" type="button" data-esd-item="${itemId}" data-esd-decision="approval" data-esd-choice="approved" aria-pressed="${decision.approval === "approved"}">Approve</button><button class="button rhis-choice-button ${decision.approval === "disapproved" ? "is-selected" : ""}" type="button" data-esd-item="${itemId}" data-esd-decision="approval" data-esd-choice="disapproved" aria-pressed="${decision.approval === "disapproved"}">Disapprove</button></div><div class="rhis-button-group" role="group" aria-label="Requested action for ${escapeHtml(item.title)}"><span class="rhis-button-group-label">Requested action</span><button class="button rhis-choice-button ${decision.action === "install" ? "is-selected" : ""}" type="button" data-esd-item="${itemId}" data-esd-decision="action" data-esd-choice="install" aria-pressed="${decision.action === "install"}">Install</button><button class="button rhis-choice-button ${decision.action === "configure" ? "is-selected" : ""}" type="button" data-esd-item="${itemId}" data-esd-decision="action" data-esd-choice="configure" aria-pressed="${decision.action === "configure"}">Configure</button></div><button class="button secondary rhis-plan-button" type="button" data-rhis-configure="${itemId}" ${readyToConfigure ? "" : "disabled"}>Create environment file</button><p class="muted" data-esd-selection-status="${itemId}">${decision.approval && decision.action ? `${escapeHtml(decision.approval)}; ${escapeHtml(decision.action)} selected. Container pull and execution remain blocked pending release evidence.${configured}` : "Choose approval and install or configure before creating this environment file."}</p></article>`;
+    const dependencies = item.dependencies?.length ? `Requires: ${item.dependencies.map((dependency) => items.find((candidate) => candidate.id === dependency)?.title || dependency).join(", ")}.` : "No RHIS component dependency.";
+    return `<article class="esd-catalog-item"><label class="rhis-component-selector"><input type="checkbox" data-rhis-component="${itemId}" ${selected.has(item.id) ? "checked" : ""}> <span>Include in this RHIS environment</span></label><p class="eyebrow">${escapeHtml(item.phase || "Planned phase")}</p><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.summary)}</p><p class="muted"><code>${escapeHtml(item.script)}</code><br>${escapeHtml(dependencies)}<br>${escapeHtml(releaseSummary)}${escapeHtml(configured)}</p></article>`;
   }).join("");
-  elements.esdCatalogGrid.querySelectorAll("[data-esd-decision]").forEach((button) => button.addEventListener("click", () => {
-    const itemId = button.dataset.esdItem;
-    const decision = button.dataset.esdDecision;
-    state.esdCatalogDecisions[itemId] = {...(state.esdCatalogDecisions[itemId] || {}), [decision]: button.dataset.esdChoice};
-    renderEsdCatalog(scenario, catalog);
+  elements.esdCatalogGrid.querySelectorAll("[data-rhis-component]").forEach((control) => control.addEventListener("change", () => {
+    const componentId = control.dataset.rhisComponent;
+    state.rhisSelectedComponents = control.checked
+      ? [...new Set([...state.rhisSelectedComponents, componentId])]
+      : state.rhisSelectedComponents.filter((id) => id !== componentId);
+    renderEsdCatalog(scenario, catalog, approval);
   }));
-  elements.esdCatalogGrid.querySelectorAll("[data-rhis-configure]").forEach((button) => button.addEventListener("click", () => {
-    const item = (catalog.items || []).find((candidate) => candidate.id === button.dataset.rhisConfigure);
-    openRhisPlan(item);
-  }));
+  elements.esdCatalogGrid.querySelector("[data-rhis-open-plan]")?.addEventListener("click", () => openRhisPlan(selectedItems));
 }
 
 function renderScenario(scenario, catalog, approval) {
@@ -2501,6 +2713,7 @@ function renderScenario(scenario, catalog, approval) {
 
 function render(payload) {
   state.payload = payload;
+  renderScenarioNavigation(payload.scenario);
   const rhisScenario = isEsdScenario(payload.scenario);
   const visibleServices = rhisScenario ? rhisRelevantServices(payload.services || []) : (payload.services || []);
   const visibleRoutes = rhisScenario ? rhisRelevantRoutes(payload.inventory.routes || []) : payload.inventory.routes;
@@ -2898,7 +3111,21 @@ function clearAITriageConsole() {
 }
 
 elements.viewMenu.querySelectorAll("button[data-view]").forEach((button) => {
-  button.addEventListener("click", () => selectView(button.dataset.view));
+  button.addEventListener("click", () => {
+    const isAdvancedTool = elements.advancedTools?.contains?.(button);
+    selectView(button.dataset.view);
+    if (isAdvancedTool) collapseAdvancedTools({restoreFocus: true});
+  });
+});
+
+elements.advancedTools?.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !elements.advancedTools.open) return;
+  event.preventDefault();
+  collapseAdvancedTools({restoreFocus: true});
+});
+
+elements.rhokpPanel?.querySelectorAll("button[data-rhokp-view]").forEach((button) => {
+  button.addEventListener("click", () => selectView(button.dataset.rhokpView));
 });
 
 document.querySelectorAll("button[data-role]").forEach((button) => {
@@ -2932,7 +3159,8 @@ function startOperationPolling() {
 
 async function initialize() {
   const requestedView = new URLSearchParams(window.location?.search || "").get("view");
-  if (requestedView) selectView(requestedView);
+  applyDashboardPreferences(readDashboardPreferences());
+  selectView(requestedView || state.dashboardPreferences.homeView);
   // Workbooks and patch-lab guidance are local, static learning material. Render
   // them before any live-status request so a slow cluster probe cannot leave
   // the How To screen looking empty while the dashboard is loading.
@@ -2978,6 +3206,9 @@ async function initialize() {
 }
 
 elements.refreshButton.addEventListener("click", () => refresh(true));
+elements.dashboardDensity.addEventListener("change", saveDashboardPreferences);
+elements.dashboardHomeView.addEventListener("change", saveDashboardPreferences);
+elements.dashboardPreferencesReset.addEventListener("click", resetDashboardPreferences);
 elements.restartButton.addEventListener("click", restartDashboard);
 elements.logsRefresh.addEventListener("click", () => refreshLogs(true));
 elements.logsExport.addEventListener("click", exportVisibleLogs);

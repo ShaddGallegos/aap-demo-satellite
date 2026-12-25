@@ -25,7 +25,7 @@ entry is not an error until its feature is enabled.
 
 | Feature | Vault entries |
 | --- | --- |
-| Red Hat and Fleet | `aap_demo.redhat.offline_token`, `aap_demo.redhat.cdn_username`, `aap_demo.redhat.cdn_password`, `aap_demo.redhat.account_number`, `aap_demo.redhat.aap_subscription_id` |
+| Red Hat, Fleet, and RHOKP (profile-dependent) | `aap_demo.redhat.offline_token`, `aap_demo.redhat.cdn_username`, `aap_demo.redhat.cdn_password`, `aap_demo.redhat.account_number`, `aap_demo.redhat.aap_subscription_id` |
 | OpenShift and Satellite mirroring | `aap_demo.redhat.pull_secret`, `aap_demo.redhat.registry_username`, `aap_demo.redhat.registry_token` |
 | Automation Hub | `ah_offline_token` |
 | Private Automation Hub | `aap_demo.pah.username`, `aap_demo.pah.password`, `aap_demo.pah.token` |
@@ -83,6 +83,13 @@ Satellite and Lightwell generate their lab-specific secrets during their
 managed preparation. Their values remain encrypted and are supplied to child
 processes through protected temporary files or standard input, not command-line
 arguments.
+
+When an interactive local create has neither a pull secret nor a Red Hat
+offline token, it prompts for the Customer Portal offline token without echoing
+it. The command stores the token in `aap_demo.redhat.offline_token`, retrieves
+the pull secret through Red Hat's authenticated API, validates its `auths`
+mapping, and stores it as `aap_demo.redhat.pull_secret`. Noninteractive runs
+fail closed until one of those existing Vault values is available.
 
 Run the repository-only guardrail review without reading Vault values:
 
@@ -161,3 +168,7 @@ identity fail closed; they do not qualify a customer integration.
   storage contract and prohibited generic secret retention paths.
 - `2026-12-18T14:51:14Z` — Requested by: user — Change: Proceed with RM-AUTO-01 —
   Synopsis: Declared the short-lived, non-secret, exact-scope roadmap-approval metadata namespace.
+- `2026-12-23T19:18:24Z` — Requested by: user — Change: enable Vault-backed RHOKP credential use —
+  Synopsis: Declared RHOKP's reuse of existing profile-dependent Red Hat Vault credentials without a new secret key.
+- `2026-12-24T17:03:17Z` — Requested by: user — Change: retrieve a missing initial pull secret —
+  Synopsis: Documented the hidden-token interactive bootstrap and encrypted, validated pull-secret retrieval behavior.

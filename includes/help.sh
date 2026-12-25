@@ -474,6 +474,8 @@ Requirements
 
   For all deployments:
   - kubectl
-  - Pull secret at ~/.aap-demo/pull-secret.txt (from console.redhat.com)
+  - On first interactive create, enter a Red Hat Customer Portal offline token
+    when prompted; aap-demo retrieves and stores the pull secret in the encrypted Vault.
+    Noninteractive create requires an existing Vault pull secret or offline token.
 EOF
 }

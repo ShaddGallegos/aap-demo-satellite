@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List
 
+from aap_demo import operation_contracts as contracts_mod
 from aap_demo import roadmap_executor as roadmap_executor_mod
 from aap_demo import scenarios as scenarios_mod
 from aap_demo.cluster import kubeconfig as kubeconfig_mod
@@ -61,6 +62,39 @@ def version(ctx: AppContext, args: argparse.Namespace) -> int:
 def roadmap_executor(ctx: AppContext, args: argparse.Namespace) -> int:
     """Record a hidden, local executor-control request without running work."""
     return roadmap_executor_mod.execute(ctx, args.executor_options)
+
+
+def contract(ctx: AppContext, args: argparse.Namespace) -> int:
+    """Describe or validate a planning-only decision contract."""
+    action = getattr(args, "contract_action", None)
+    if action in (None, "list"):
+        data = {
+            "schema_version": contracts_mod.SCHEMA_VERSION,
+            "contracts": [contracts_mod.describe(kind) for kind in contracts_mod.names()],
+            "external_actions": False,
+            "boundary": (
+                "Decision contracts are local planning records only. They cannot approve, "
+                "connect to, install on, configure, reset, or monitor a target."
+            ),
+        }
+    elif action == "describe":
+        data = contracts_mod.describe(args.kind)
+    elif action == "fixture":
+        data = contracts_mod.fixture(args.kind)
+    elif action == "validate":
+        record = contracts_mod.load_and_validate(args.file, args.kind)
+        data = {
+            "schema_version": contracts_mod.SCHEMA_VERSION,
+            "kind": args.kind,
+            "valid": True,
+            "field_count": len(record),
+            "external_actions": False,
+            "boundary": "Validated locally only; no value was stored and no external action ran.",
+        }
+    else:
+        raise UsageError("contract action is required")
+    output.render(ctx.console, data, output=ctx.output if is_structured(ctx.output) else "yaml")
+    return 0
 
 
 def dashboard(ctx: AppContext, args: argparse.Namespace) -> int:

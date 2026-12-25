@@ -30,7 +30,13 @@ cd aap-demo
 
 `./install.sh` links `~/.local/bin/aap-demo` to `aap-demo.sh`.
 
-The pull secret for this command goes here:
+On a first interactive `create`, the command can prompt for a Red Hat Customer
+Portal offline token, retrieve a fresh OpenShift pull secret through Red Hat,
+and store both only in the encrypted Vault. This is the simplest path after a
+clean install or `maintenance uninstall --apply --zero`; the prompt hides the
+token and does not put it in shell history.
+
+If you already downloaded a pull secret, the command also imports it from:
 
 ```bash
 mkdir -p ~/.aap-demo
@@ -39,6 +45,10 @@ cp ~/Downloads/pull-secret.txt ~/.aap-demo/pull-secret.txt
 
 Its kubeconfig is `~/.aap-demo/kubeconfig.microshift`. Unlike the new command, that file is not copied into
 `~/.kube/config`. Updating this command is `git pull` and `./install.sh` again.
+
+Noninteractive workflows cannot prompt for a token. Configure the encrypted
+Vault interactively first, then use an existing pull secret or offline token;
+do not put either secret in an environment variable, command line, or Git.
 
 ## Use both commands
 
@@ -412,3 +422,5 @@ moves, its own page will say the new way to run it.
   local learning and observability bundle and its explicit safety boundaries.
 - `2026-12-08T17:56:25Z` — Requested by: user — Change: make Satellite Demo staging more idempotent — Synopsis: Documented first-run overlay-project creation, active-sync reuse, and the longer bounded transient staging recovery.
 - `2026-12-09T17:09:28Z` — Requested by: user — Change: review the project for problems, issues, or blockers and fix them — Synopsis: Preserved the complete audit trail while exempting its verbatim records from line-length linting.
+- `2026-12-24T17:03:17Z` — Requested by: user — Change: retrieve a missing initial pull secret —
+  Synopsis: Documented the interactive offline-token bootstrap and encrypted pull-secret retrieval path.

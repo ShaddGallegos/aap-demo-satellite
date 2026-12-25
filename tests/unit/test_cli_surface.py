@@ -49,7 +49,7 @@ BASH_ALIASES = {"rh-status": "redhat-status", "deploy-all": "deploy"}
 
 #: New supported commands in the rewrite. Unimplemented placeholders are kept
 #: out of this list and the parser's normal help until they have behavior.
-NEW_COMMANDS = ["oc", "fleet", "dashboard"]
+NEW_COMMANDS = ["oc", "fleet", "dashboard", "contract"]
 
 
 @pytest.fixture(scope="module")
@@ -207,6 +207,42 @@ def test_hidden_roadmap_executor_accepts_human_scenario_and_component_shortcuts(
     ]
 
 
+def test_hidden_roadmap_executor_accepts_the_synthetic_demo_harness_shortcuts() -> None:
+    args = build_parser().parse_args(
+        _rewrite_hidden_executor(
+            ["aap-roadmap-executor", "--items=1", "--demo", "--demo-data", "--demo-services=aap,ao"]
+        )
+    )
+
+    assert args.executor_options == [
+        "item=1",
+        "development_fixture=demo",
+        "demo_data=true",
+        "demo_services=aap,ao",
+    ]
+
+
+def test_hidden_roadmap_executor_accepts_a_generic_synthetic_scenario_harness() -> None:
+    args = build_parser().parse_args(
+        _rewrite_hidden_executor(
+            [
+                "aap-roadmap-executor",
+                "--items=1",
+                "--aas",
+                "--synthetic-data",
+                "--service-adapters=aap,ao",
+            ]
+        )
+    )
+
+    assert args.executor_options == [
+        "item=1",
+        "development_fixture=aas",
+        "synthetic_data=true",
+        "service_adapters=aap,ao",
+    ]
+
+
 def test_status_accepts_the_explicit_interactive_secret_opt_in() -> None:
     args = build_parser().parse_args(["status", "--show-secrets"])
     assert args.show_secrets is True
@@ -217,6 +253,30 @@ def test_dashboard_accepts_a_port_and_browser_opt_out() -> None:
 
     assert args.port == 9876
     assert args.no_open is True
+
+
+def test_contract_surface_requires_one_allowlisted_non_live_contract() -> None:
+    parser = build_parser()
+    args = parser.parse_args(["contract", "fixture", "--kind", "scenario-isolation"])
+
+    assert args.contract_action == "fixture"
+    assert args.kind == "scenario-isolation"
+    with pytest.raises(SystemExit):
+        parser.parse_args(
+            ["contract", "validate", "--kind", "not-a-contract", "--file", "PLAN.yml"]
+        )
+
+
+def test_help_separates_current_installers_from_compatibility_profiles() -> None:
+    parser = build_parser()
+
+    root_help = parser.format_help()
+    command_action = next(action for action in parser._actions if action.dest == "command")
+    create_help = command_action.choices["create"].format_help()
+
+    assert "CURRENT V2 INSTALL EXAMPLES:" in root_help
+    assert "aap-demo-v1 create --rhis" in root_help
+    assert "does not accept v1 product-profile flags" in create_help
 
 
 def test_scenario_help_and_describe_expose_profile_selection_guidance() -> None:

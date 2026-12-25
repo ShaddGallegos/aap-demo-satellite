@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from aap_demo import operation_contracts as contracts_mod
 from aap_demo import scenarios as scenarios_mod
 from aap_demo.cli import addons as addons_cli
 from aap_demo.cli import lifecycle, observe, ops
@@ -43,16 +44,42 @@ ENVIRONMENT:
     AAP_DEMO_SKIP_MIGRATION Skip the one-time legacy-config migration
     NAMESPACE, QUIET, FORCE Legacy equivalents of --namespace, --quiet, --force
 
-EXAMPLES:
-    aap-demo create                  # Create OpenShift Local cluster
-    aap-demo deploy                  # Deploy AAP 2.7
-    aap-demo status                  # Show cluster and AAP status
-    aap-demo scenario list           # Compare non-live scenario profiles
-    aap-demo enable product-demos    # Install Ansible product demos
-    aap-demo stop                    # Stop cluster
-    aap-demo start                   # Start stopped cluster
-    aap-demo ssh                     # SSH into cluster node
-    aap-demo oc cluster-info         # oc against the aap-demo kubeconfig
+CURRENT V2 INSTALL EXAMPLES:
+    aap-demo create --preset microshift
+        Create the local cluster. `create --help` lists CPU, memory, disk,
+        pull-secret, and AAP deployment settings.
+    aap-demo deploy --cr controller --channel stable-2.7
+        Install the controller-only AAP topology after the cluster is ready.
+    aap-demo enable fleet
+        Install the supported practice-node capability.
+    aap-demo enable product-demos
+        Install the supported Ansible product demo capability.
+    aap-demo status && aap-demo dashboard --no-open
+        Verify local status, then start the localhost dashboard without opening a browser.
+
+NON-LIVE SCENARIO EXAMPLES:
+    aap-demo scenario list
+    aap-demo scenario describe --scenario rhis
+    aap-demo scenario plan --scenario poc --product aap,satellite --openshift sno
+    aap-demo scenario fixture --scenario rhis --record --yes
+    aap-demo scenario test
+        Scenario commands render, record, or validate local planning state only.
+        They do not install products or connect to a target.
+
+COMMON OPERATIONS:
+    aap-demo status
+    aap-demo stop
+    aap-demo start
+    aap-demo ssh
+    aap-demo oc cluster-info
+
+COMPATIBILITY PROFILE EXAMPLES:
+    aap-demo-v1 create --satellite
+    aap-demo-v1 create --ansible --satellite --sno
+    aap-demo-v1 create --rhis
+    aap-demo-v1 create --lightwell --sno
+        These wider profile switches are not implemented by v2 yet. Run
+        `aap-demo-v1 --help` first to review its supported flags and prerequisites.
 
 REQUIREMENTS:
     - OpenShift Local - https://console.redhat.com/openshift/create/local
@@ -192,6 +219,16 @@ def build_parser(
     add_schema_arguments(p, "crc", resolved=values.get("crc", {}), suppress=suppress)
     add_schema_arguments(p, "deploy", resolved=values.get("deploy", {}), suppress=suppress)
     add_schema_arguments(p, "trust", resolved=values.get("trust", {}), suppress=suppress)
+    p.epilog = """\
+CREATE EXAMPLES:
+    aap-demo create --preset microshift
+    aap-demo create --cpus 8 --memory 24576 --disk 120 --pv-size 80
+    aap-demo create --pull-secret ~/.config/aap-demo/pull-secret.txt
+
+`create` creates the local cluster. It does not accept v1 product-profile flags
+such as --rhis, --satellite, or --lightwell. Use `aap-demo-v1 --help` for those
+compatibility profiles, or use `aap-demo scenario plan` for a non-live plan.
+"""
     p.set_defaults(func=lifecycle.create)
 
     p = add("destroy", "Delete local cluster (--reset also clears config)")
@@ -211,6 +248,16 @@ def build_parser(
     # -- AAP lifecycle ------------------------------------------------------
     p = add("deploy", "Deploy AAP 2.7 (operator + CR)", aliases=["deploy-all"])
     add_schema_arguments(p, "deploy", resolved=values.get("deploy", {}), suppress=suppress)
+    p.epilog = """\
+DEPLOY EXAMPLES:
+    aap-demo deploy --cr controller --channel stable-2.7
+    aap-demo deploy --pull-secret ~/.config/aap-demo/pull-secret.txt
+    aap-demo deploy --manifest ~/Downloads/manifest.zip --auto-license
+
+`--auto-license` uses subscription capacity and is off by default. Review the
+manifest and subscription authority before using it. `deploy --help` lists each
+supported AAP topology; it does not install a scenario profile.
+"""
     p.set_defaults(func=lifecycle.deploy)
 
     add("clean", "Remove AAP deployment").set_defaults(func=lifecycle.clean)
@@ -282,7 +329,8 @@ def build_parser(
             "Record a local roadmap-executor request and Git-note provenance. "
             "Use --items=NUMBER|all, --continue_on_failure=true|false, and "
             "--stop_for_approval=true|false. Add --development_fixture=SCENARIO "
-            "or a scenario shortcut such as --poc to save one synthetic, local-only test fixture."
+            "or a scenario shortcut such as --poc to save one synthetic, local-only test fixture. "
+            "Use --synthetic-data with a scenario to generate a local-only test harness."
         ),
         parents=[globals_parser],
         formatter_class=_Formatter,
@@ -296,7 +344,9 @@ def build_parser(
 SCENARIO QUICK START:
     aap-demo scenario list
     aap-demo scenario describe --scenario rhis
-    aap-demo scenario plan --scenario poc
+    aap-demo scenario plan --scenario poc --product aap,satellite --openshift sno
+    aap-demo scenario fixture --scenario rhis --record --yes
+    aap-demo scenario test
     aap-demo scenario configure
 
 All scenario commands are non-live: they do not contact a target, create
@@ -441,6 +491,46 @@ only local scenario state and requires --yes. A fixture is not deployment eviden
         scenario_parser.set_defaults(func=ops.scenario)
     p.set_defaults(func=ops.scenario)
 
+    # -- decision contracts ------------------------------------------------
+    p = add(
+        "contract",
+        "Describe or validate a non-secret local decision contract",
+    )
+    p.epilog = """\
+CONTRACT QUICK START:
+    aap-demo contract list
+    aap-demo contract describe --kind scenario-isolation
+    aap-demo contract fixture --kind rhis-artifact-evidence --output yaml > PLAN.yml
+    aap-demo contract validate --kind rhis-artifact-evidence --file PLAN.yml
+
+Contracts turn deferred decisions into a reviewable local plan. They reject
+credential material and always require external_actions: false. They cannot
+approve, pull, connect to, install on, configure, reset, or monitor a target.
+"""
+    contract_sub = p.add_subparsers(dest="contract_action", metavar="<ACTION>")
+    contract_sub.add_parser(
+        "list",
+        help="List local decision-contract kinds",
+        parents=[globals_parser],
+        formatter_class=_Formatter,
+    ).set_defaults(func=ops.contract)
+    for action, help_text in (
+        ("describe", "Show fields and safe next commands for one contract"),
+        ("fixture", "Render deterministic non-secret planning input"),
+        ("validate", "Validate one local planning file without storing or acting"),
+    ):
+        contract_parser = contract_sub.add_parser(
+            action,
+            help=help_text,
+            parents=[globals_parser],
+            formatter_class=_Formatter,
+        )
+        contract_parser.add_argument("--kind", choices=contracts_mod.names(), required=True)
+        if action == "validate":
+            contract_parser.add_argument("--file", type=Path, required=True, metavar="PLAN.yml")
+        contract_parser.set_defaults(func=ops.contract)
+    p.set_defaults(func=ops.contract)
+
     _add_config_command(add, sub)
 
     # -- addons -------------------------------------------------------------
@@ -451,6 +541,17 @@ only local scenario state and requires --yes. A fixture is not deployment eviden
         "--refresh-catalog", action="store_true", help="Refresh the operator catalog first"
     )
     p.add_argument("--no-import", action="store_true", help="Skip registering fleet nodes in AAP")
+    p.epilog = """\
+CAPABILITY EXAMPLES:
+    aap-demo enable
+    aap-demo enable fleet
+    aap-demo enable fleet --no-import
+    aap-demo enable product-demos
+
+Only the capabilities listed by `aap-demo enable` are implemented in v2.
+Satellite, RHIS, Lightwell, and other broad installer profiles remain on the
+compatibility command; use `aap-demo-v1 --help` before selecting one.
+"""
     p.set_defaults(func=addons_cli.enable)
 
     p = add("disable", "Disable an addon")
@@ -644,6 +745,11 @@ def _rewrite_hidden_executor(argv: Sequence[str]) -> List[str]:
         "--changelog_item": "changelog_item",
         "--development_fixture": "development_fixture",
         "--development_components": "development_components",
+        "--demo-data": "demo_data",
+        "--demo-services": "demo_services",
+        "--demo_services": "demo_services",
+        "--synthetic-data": "synthetic_data",
+        "--service-adapters": "service_adapters",
     }
     scenario_shortcuts = {f"--{name}": name for name in scenarios_mod.public_scenario_names()}
     component_shortcuts = {f"--{name}": name for name in scenarios_mod.KNOWN_PRODUCTS}
@@ -658,6 +764,12 @@ def _rewrite_hidden_executor(argv: Sequence[str]) -> List[str]:
         )
     rewritten: List[str] = ["_roadmap-executor"]
     for token in tokens[1:]:
+        if token == "--demo-data":
+            rewritten.append("demo_data=true")
+            continue
+        if token == "--synthetic-data":
+            rewritten.append("synthetic_data=true")
+            continue
         if token in scenario_shortcuts:
             rewritten.append(f"development_fixture={scenario_shortcuts[token]}")
             continue

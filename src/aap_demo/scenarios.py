@@ -71,7 +71,7 @@ SCENARIOS: Dict[str, Dict[str, Any]] = {
         "security_model": "Tenant isolation, named ownership, and approval-gated connectivity",
         "dashboard": "Tenant NOC/SOC command center",
         "capabilities": [
-            "Tenant onboarding and offboarding plan",
+            "TENANCY intake and tenant-administrator onboarding/offboarding plan",
             "Isolation and service-level-objective checks",
             "Usage, chargeback, and operations-runbook evidence",
         ],

@@ -13,6 +13,21 @@ assert.match(dashboardMarkup, /data-role="operator"/);
 assert.match(dashboardMarkup, /id="services-list"/);
 assert.match(dashboardMarkup, /data-view="capabilities"/);
 assert.match(dashboardMarkup, /data-view="install"/);
+assert.match(dashboardMarkup, /id="advanced-tools"/);
+assert.match(dashboardMarkup, /<summary>More tools<\/summary>/);
+assert.match(dashboardMarkup, /Access and services/);
+assert.match(dashboardMarkup, /Roles and tenant scope/);
+assert.match(dashboardMarkup, /This dashboard does not grant access/);
+assert.match(dashboardMarkup, /cross-product-rbac/);
+assert.match(dashboardMarkup, /<select id="demo-menu"/);
+assert.match(dashboardMarkup, /<select id="workbook-menu"/);
+assert.match(dashboardMarkup, /<select id="patch-lab-menu"/);
+assert.match(dashboardMarkup, /data-view="rhokp"/);
+assert.match(dashboardMarkup, /id="rhokp-view"/);
+assert.match(dashboardMarkup, /Content bundle not installed/);
+assert.match(dashboardMarkup, /This page never downloads, imports, or displays external Red Hat content on its own/);
+assert.match(dashboardMarkup, /id="dashboard-preferences"/);
+assert.match(dashboardMarkup, /Saved only in this browser/);
 assert.match(dashboardMarkup, /id="esd-overview-panel"/);
 assert.match(dashboardMarkup, /id="esd-catalog-grid"/);
 assert.match(dashboardMarkup, /id="rhis-plan-dialog"/);
@@ -45,10 +60,23 @@ assert.match(dashboardStyles, /\.capability-content \{[\s\S]*overflow: visible;/
 assert.match(dashboardStyles, /Operational data frequently contains long route names/);
 assert.match(dashboardStyles, /\.service-item > span:first-child/);
 assert.match(dashboardStyles, /body\.esd-dashboard/);
+assert.match(dashboardStyles, /\.advanced-tools-menu/);
+assert.match(dashboardStyles, /\.advanced-tools summary:hover/);
+assert.match(dashboardStyles, /@media \(max-width: 680px\)[\s\S]*\.advanced-tools-menu \{[\s\S]*position: static;/);
+assert.match(dashboardStyles, /\.scenario-dashboard \.role-switcher/);
+assert.match(dashboardStyles, /\.access-role-grid \{[\s\S]*grid-template-columns: repeat\(auto-fit, minmax\(14rem, 1fr\)\);/);
+assert.match(dashboardStyles, /\.selection-control \{[\s\S]*width: min\(100%, 28rem\);/);
+assert.match(dashboardStyles, /\.selection-control select \{[\s\S]*width: 100%;[\s\S]*min-width: 0;/);
+assert.match(dashboardStyles, /#category-filter \{[\s\S]*overflow-x: auto;/);
+assert.match(dashboardStyles, /\.dashboard-preferences-menu \{[\s\S]*z-index: 30;/);
+assert.match(dashboardStyles, /body\.compact-density \.panel/);
+assert.match(dashboardStyles, /\.rhokp-grid \{[\s\S]*minmax\(min\(100%, 16rem\), 1fr\)/);
 assert.match(dashboardStyles, /\.route-row a \{[\s\S]*overflow-wrap: anywhere;[\s\S]*white-space: normal;/);
 assert.match(dashboardStyles, /\.view-menu \{[\s\S]*flex-wrap: wrap;[\s\S]*overflow-x: visible;/);
 assert.match(dashboardStyles, /\.role-switcher \{[\s\S]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/);
 assert.match(dashboardStyles, /\.service-item \.pill \{[\s\S]*white-space: nowrap;/);
+assert.match(fs.readFileSync(path.join(__dirname, "../dashboard/static/app.js"), "utf8"), /function collapseAdvancedTools/);
+assert.match(fs.readFileSync(path.join(__dirname, "../dashboard/static/app.js"), "utf8"), /event\.key !== "Escape"/);
 console.log("PASS: dashboard applies local Red Hat/PatternFly-style tokens without external assets");
 
 const elements = new Map();
@@ -61,7 +89,7 @@ function element() {
     classList: {toggle() {}, add() {}, remove() {}},
   };
 }
-const viewPanels = ["overview", "demos", "howto", "readiness", "logs", "addons", "access", "mail"].map((name) => ({
+const viewPanels = ["overview", "demos", "howto", "rhokp", "readiness", "logs", "addons", "access", "mail"].map((name) => ({
   dataset: {viewPanel: name}, hidden: name !== "overview",
 }));
 const document = {
@@ -84,6 +112,51 @@ const context = vm.createContext({
   fetch: () => new Promise(() => {}),
 });
 vm.runInContext(fs.readFileSync(path.join(__dirname, "../dashboard/static/app.js"), "utf8"), context);
+
+assert.deepEqual(
+  JSON.parse(vm.runInContext("JSON.stringify(scenarioNavigationProfile({id: 'esd'}))", context)),
+  {primary: ["overview", "install", "rhokp", "observability", "mail"], advanced: []},
+);
+assert.deepEqual(
+  JSON.parse(vm.runInContext("JSON.stringify(scenarioNavigationProfile({id: 'poc'}))", context)),
+  {
+    primary: ["overview", "platform-plans", "howto", "rhokp", "readiness", "observability", "access", "mail"],
+    advanced: ["demos", "patch-labs", "addons", "capabilities"],
+  },
+);
+context.renderScenarioNavigation({id: "esd"});
+assert.equal(elements.get("#advanced-tools").hidden, true);
+assert.deepEqual(
+  JSON.parse(vm.runInContext("JSON.stringify([...state.visibleViews])", context)),
+  ["overview", "install", "rhokp", "observability", "mail"],
+);
+vm.runInContext(`state.payload = {
+  scenario: {
+    id: "poc",
+    phase: "synthetic-fixture",
+    workspace: {readiness: [{label: "Target adapter", state: "blocked", detail: "No target action is available."}]}
+  },
+  observation: {collected_at: "2026-12-21T18:30:00Z"}
+};`, context);
+context.renderRoleFocus();
+assert.equal(elements.get("#role-focus-heading").textContent, "PoC next step");
+assert.match(elements.get("#role-focus-message").textContent, /Blocker: Target adapter/);
+assert.match(elements.get("#role-focus-actions").innerHTML, /Review the plan/);
+context.renderScenarioNavigation(null);
+console.log("PASS: scenario navigation exposes focused primary tasks and an advanced-tools disclosure");
+
+context.window.localStorage = {getItem: () => JSON.stringify({density: "compact", homeView: "observability"})};
+assert.deepEqual(JSON.parse(vm.runInContext("JSON.stringify(readDashboardPreferences())", context)), {density: "compact", homeView: "observability"});
+context.applyDashboardPreferences({density: "compact", homeView: "overview"});
+assert.equal(elements.get("#dashboard-density").value, "compact");
+assert.equal(elements.get("#dashboard-home-view").value, "overview");
+
+context.renderWorkbooks();
+assert.match(elements.get("#workbook-menu").innerHTML, /<option value="demo-maps"/);
+assert.equal(elements.get("#workbook-menu").value, "getting-started");
+context.renderPatchLabs();
+assert.match(elements.get("#patch-lab-menu").innerHTML, /<option value="rhel-leapp"/);
+assert.equal(elements.get("#patch-lab-menu").value, "windows");
 
 const esdCatalog = {
   installed: false,
@@ -116,10 +189,11 @@ context.renderScenario({id: "esd"}, esdCatalog, {
   current: {decision: "approved", scenario: "esd", boundary: "local", expires_at: "2026-12-19T00:00:00Z"},
 });
 assert.match(elements.get("#esd-catalog-grid").innerHTML, /AAP controller/);
-assert.match(elements.get("#esd-catalog-grid").innerHTML, /Create environment file/);
+assert.match(elements.get("#esd-catalog-grid").innerHTML, /One RHIS approval · multi-system plan/);
+assert.match(elements.get("#esd-catalog-grid").innerHTML, /Configure selected systems/);
+assert.match(elements.get("#esd-catalog-grid").innerHTML, /data-rhis-component="aap-controller"/);
 assert.match(elements.get("#esd-catalog-grid").innerHTML, /RHIS inventory \/ AAP 2\.6/);
-assert.match(elements.get("#esd-catalog-grid").innerHTML, /data-esd-choice="install"/);
-assert.match(elements.get("#esd-catalog-grid").innerHTML, /aria-pressed="false"/);
+assert.doesNotMatch(elements.get("#esd-catalog-grid").innerHTML, /Approval decision for/);
 const rhisCatalogRenderer = fs.readFileSync(path.join(__dirname, "../dashboard/static/app.js"), "utf8")
   .slice(
     fs.readFileSync(path.join(__dirname, "../dashboard/static/app.js"), "utf8").indexOf("function renderEsdCatalog"),
@@ -158,7 +232,7 @@ assert.deepEqual(
   ]).map((service) => service.id))`, context)),
   ["local-cluster", "fleet-1"],
 );
-context.openRhisPlan(esdCatalog.items[0]);
+context.openRhisPlan([esdCatalog.items[0]]);
 assert.match(elements.get("#rhis-plan-fields").innerHTML, /Controller topology/);
 assert.match(fs.readFileSync(path.join(__dirname, "../dashboard/static/app.js"), "utf8"), /"\/api\/rhis-environments"/);
 assert.match(vm.runInContext(`rhisPlanFieldMarkup({id: "target", label: "Target", type: "radio", default: "virtual", options: [{value: "virtual", label: "Virtual"}]}, "virtual")`, context), /type="radio"/);
@@ -298,9 +372,11 @@ assert.match(demoHtml, /Prepare managed local lab/);
 assert.match(demoHtml, /opens a demo PR for manual review and merge/);
 assert.doesNotMatch(demoHtml, /Admitted|data-launch/);
 context.selectView("demos");
-assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, false, true, true, true, true, true, true]);
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, false, true, true, true, true, true, true, true]);
 context.selectView("howto");
-assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, false, true, true, true, true, true]);
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, false, true, true, true, true, true, true]);
+context.selectView("rhokp");
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, false, true, true, true, true, true]);
 context.renderWorkbooks();
 const workbookHtml = elements.get("#workbook-content").innerHTML;
 assert.match(elements.get("#workbook-menu").innerHTML, /1\. Demo system maps.*2\. Start here: verify the learning lab.*7\. RHEL Leapp.*8\. Windows operations.*9\. Windows recovery.*10\. Infrastructure template/s);
@@ -351,9 +427,9 @@ assert.match(pqcWorkbookHtml, /never changes cryptography/);
 assert.match(pqcWorkbookHtml, /read-only PQC discovery/);
 console.log("PASS: dashboard provides a scoped PQC readiness workbook");
 context.selectView("readiness");
-assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, false, true, true, true, true]);
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, false, true, true, true, true]);
 context.selectView("untrusted-command");
-assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, false, true, true, true, true]);
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, false, true, true, true, true]);
 context.renderLogs({
   scope: "Redacted local evidence only.",
   records: [
@@ -383,7 +459,7 @@ vm.runInContext('state.logs = {records: [{timestamp: "fixture", source: "Cluster
 assert.match(elements.get("#logs-list").innerHTML, /Pending/);
 assert.doesNotMatch(elements.get("#logs-list").innerHTML, /Error/);
 context.selectView("mail");
-assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, true, true, true, false]);
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, true, true, true, true, false]);
 console.log("PASS: dashboard renders redacted local diagnostics with distinct warning, error, and failure states");
 context.renderSecurityStatus({
   state: "review", version: "2.7", support_phase: "Full Support", last_updated: "2026-12-07T20:44:09Z",
@@ -401,9 +477,9 @@ context.renderSecurityStatus({state: "not_checked", version: "2.7", scope: "No p
 assert.equal(elements.get("#security-status-badge").textContent, "Not checked");
 console.log("PASS: dashboard presents an explicit, non-invasive AAP security update review");
 context.selectView("access");
-assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, true, true, false, true]);
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, true, true, true, false, true]);
 context.selectView("mail");
-assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, true, true, true, false]);
+assert.deepEqual(viewPanels.map((panel) => panel.hidden), [true, true, true, true, true, true, true, true, false]);
 context.renderWorkflow({workflow: "full-demo", status: "running", current_phase: {name: "setup-pah"}, completed_phases: 3, total_phases: 9, planned_total: 16, next_phases: ["product-demos", "satellite", "satellite-demo", "lightwell"]});
 assert.match(elements.get("#workflow-grid").innerHTML, /setup-pah/);
 assert.match(elements.get("#workflow-grid").innerHTML, /Satellite/);

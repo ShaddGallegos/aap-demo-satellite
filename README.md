@@ -151,10 +151,10 @@ RHEL_LEAPP_UPGRADE_PREPARE=true aap-demo enable rhel-leapp-upgrade # Prepare Lea
 aap-demo enable pqc-readiness # Prepare read-only PQC readiness assets; no host cryptography is changed
 aap-demo enable fleet-reporting # Prepare reporting, dashboard, triage, and simulator assets; no host is changed
 
-# Satellite lab
-aap-demo enable satellite-manifest   # Attach eligible subscriptions, create + download a manifest
+# Satellite lab (compatibility command)
+aap-demo-v1 enable satellite-manifest   # Attach eligible subscriptions, create + download a manifest
                                      # via the RHSM API (for satellite-lab/03-content-hammer.sh)
-aap-demo fleet satellite-register    # Register running Fleet nodes to the Satellite lab
+aap-demo-v1 fleet satellite-register # Register running Fleet nodes to the Satellite lab
                                      # (content from local Pulp; hosts appear in the Satellite inventory)
 aap-demo disable addon_name  # Disables addon
 ```
@@ -162,16 +162,21 @@ aap-demo disable addon_name  # Disables addon
 ### Common commands
 
 ```bash
-# Deployment
+# Deployment with the current v2 command
 aap-demo deploy              # Deploy AAP 2.7
-aap-demo create --ansible    # AAP + Ollama/AO/MCP + three RHEL 9 Fleet nodes + boot recovery + dashboard
-aap-demo create --satellite  # Builds and configures only the local Satellite lab
-aap-demo create --ansible --satellite  # AAP demo plus Satellite and Satellite Demo content
-aap-demo create --rhis                 # Local RHIS foundation; collects known approvals/credentials first
-aap-demo create --lightspeed # Includes --ansible, then enables local-model Lightspeed
-aap-demo create --lightwell  # Includes Ansible, Satellite, Lightspeed, and local Gitea prerequisites
-aap-demo --gitea             # Start only the retained local Gitea VM outside CRC
-aap-demo gpu status          # Check whether an NVIDIA GPU is exposed to MicroShift
+aap-demo create --preset microshift # Create the local MicroShift cluster
+aap-demo enable fleet         # Add the supported practice-node capability
+aap-demo enable product-demos # Install the supported Product Demos capability
+
+# Compatibility installer profiles: run `aap-demo-v1 --help` first
+aap-demo-v1 create --ansible    # AAP + Ollama/AO/MCP + Fleet nodes + dashboard
+aap-demo-v1 create --satellite  # Builds and configures only the local Satellite lab
+aap-demo-v1 create --ansible --satellite  # AAP demo plus Satellite and Satellite Demo content
+aap-demo-v1 create --rhis                 # Local RHIS foundation; collects known approvals/credentials first
+aap-demo-v1 create --lightspeed # Includes --ansible, then enables local-model Lightspeed
+aap-demo-v1 create --lightwell  # Includes Ansible, Satellite, Lightspeed, and local Gitea prerequisites
+aap-demo-v1 --gitea             # Start only the retained local Gitea VM outside CRC
+aap-demo-v1 gpu status          # Check whether an NVIDIA GPU is exposed to MicroShift
 
 # Cluster management
 aap-demo status              # Show cluster status and routes; secrets stay hidden
@@ -289,9 +294,9 @@ and asks for a y/n confirmation. For hands-free runs, pass `--sno` or
 the unmet requirements when the host is too small):
 
 ```bash
-aap-demo create --ansible --satellite --sno        # hands-free SNO plus Satellite Demo
-aap-demo create --lightwell --sno                  # Lightwell, Satellite, Lightspeed, Gitea, and local Grafana on SNO
-aap-demo create --ansible --satellite --microshift # hands-free MicroShift plus Satellite Demo
+aap-demo-v1 create --ansible --satellite --sno        # hands-free SNO plus Satellite Demo
+aap-demo-v1 create --lightwell --sno                  # Lightwell, Satellite, Lightspeed, Gitea, and local Grafana on SNO
+aap-demo-v1 create --ansible --satellite --microshift # hands-free MicroShift plus Satellite Demo
 ```
 
 ### Automatic boot recovery
@@ -380,3 +385,5 @@ for retention, security, recovery and disabling instructions.
   Synopsis: Documented the local ESD create profile and its upfront Vault-backed intake.
 - `2026-12-18T15:19:10Z` — Requested by: user — Change: replace ESD with RHIS —
   Synopsis: Updated the quick-start display label to Red Hat Infrastructure Standard.
+- `2026-12-23T19:18:24Z` — Requested by: user — Change: improve CLI install switches and examples —
+  Synopsis: Distinguished current v2 installer commands from compatibility-only profile switches in the quick reference.

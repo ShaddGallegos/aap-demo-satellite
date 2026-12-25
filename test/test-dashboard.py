@@ -214,6 +214,90 @@ class DashboardUnitTests(unittest.TestCase):
         with patch.object(dashboard, "RHIS_CATALOG_ITEMS", (unsafe_item,)):
             self.assertIsNone(dashboard.browser_safe_rhis_catalog_items())
 
+    def test_dashboard_saves_a_multi_system_rhis_environment_with_vault_references(self) -> None:
+        shared_values = {
+            "target_mode": "create-new",
+            "dns_domain": "lab.example.test",
+            "dns_servers": "192.0.2.53,192.0.2.54",
+            "network_cidr": "192.0.2.0/24",
+            "gateway_ipv4": "192.0.2.1",
+            "admin_user": "rhis-admin",
+            "ssh_user": "rhis-admin",
+            "ssh_vault_reference": "aap_demo.rhis.ssh",
+            "service_user": "rhis-svc",
+            "service_vault_reference": "aap_demo.rhis.service",
+        }
+        generic = {
+            "component_topology": "single-node",
+            "component_node_count": "1",
+            "node_addressing": "static",
+        }
+        request = {
+            "environment_name": "automation-lab",
+            "release_id": "aap-2-6",
+            "requested_action": "install",
+            "component_ids": ["identity", "satellite", "aap-controller"],
+            "shared_values": shared_values,
+            "component_values": {
+                "identity": {
+                    **generic,
+                    "node_hostname_prefix": "idm",
+                    "first_node_ipv4": "192.0.2.10",
+                    "hostname": "idm.lab.example.test",
+                    "replica_plan": "primary-only",
+                },
+                "satellite": {
+                    **generic,
+                    "node_hostname_prefix": "satellite",
+                    "first_node_ipv4": "192.0.2.20",
+                    "hostname": "satellite.lab.example.test",
+                    "content_mode": "connected",
+                },
+                "aap-controller": {
+                    **generic,
+                    "node_hostname_prefix": "aap",
+                    "first_node_ipv4": "192.0.2.30",
+                    "topology": "single-node",
+                    "hostname": "controller.lab.example.test",
+                },
+            },
+            "connections": ["identity-to-satellite", "satellite-to-aap-controller"],
+        }
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict(os.environ, {"AAP_DEMO_DIR": directory}),
+        ):
+            app = dashboard.DashboardApp(REPO_ROOT, 0)
+            saved = app.save_rhis_environment(request)
+            document = json.loads(
+                (Path(directory) / "rhis-environments" / "automation-lab.env.yml").read_text(
+                    encoding="utf-8"
+                )
+            )
+            self.assertEqual(saved["component_ids"], request["component_ids"])
+            self.assertEqual(document["schema_version"], 2)
+            self.assertEqual(document["requested_action"], "install")
+            self.assertEqual(
+                document["shared_variables"]["ssh_vault_reference"],
+                "aap_demo.rhis.ssh",
+            )
+            self.assertEqual(
+                [component["id"] for component in document["components"]],
+                request["component_ids"],
+            )
+            self.assertFalse(document["governance"]["external_actions_allowed"])
+            with self.assertRaisesRegex(ValueError, "Vault reference"):
+                app.save_rhis_environment(
+                    {
+                        **request,
+                        "environment_name": "unsafe-reference",
+                        "shared_values": {
+                            **shared_values,
+                            "ssh_vault_reference": "private-key-value",
+                        },
+                    }
+                )
+
     def test_dashboard_persists_only_a_valid_local_scenario_approval(self) -> None:
         app = dashboard.DashboardApp(REPO_ROOT, 0)
         completed = subprocess.CompletedProcess(["bash"], 0, "", "")
@@ -1553,6 +1637,8 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertIn('id="restart-button"', markup)
         self.assertIn('data-view="platform-plans"', markup)
         self.assertIn('data-view="install"', markup)
+        self.assertIn('id="advanced-tools"', markup)
+        self.assertIn("More tools", markup)
         self.assertIn('id="esd-overview-panel"', markup)
         self.assertIn('id="esd-catalog-grid"', markup)
         self.assertIn('id="enterprise-status"', markup)
@@ -1561,8 +1647,10 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertIn("esd-approval-pending", script)
         self.assertIn("rhis-button-group", script)
         self.assertIn('aria-pressed="${approved}"', script)
-        self.assertIn("Approval decision", script)
-        self.assertIn("Requested action", script)
+        self.assertIn("One RHIS approval · multi-system plan", script)
+        self.assertIn("Configure selected systems", script)
+        self.assertIn("data-rhis-component", script)
+        self.assertIn("Vault references name credentials without exposing them", script)
         self.assertIn('id="blueprint-builder"', markup)
         self.assertIn('id="open-blueprint-builder"', markup)
         self.assertIn('data-blueprint-profile="${escapeHtml(item.id)}" aria-pressed="${item.id === profile.id}"', script)
@@ -1572,6 +1660,9 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertIn("workbooks, glossary, and connection maps", markup)
         self.assertIn("Host OS:", script)
         self.assertIn("isEsdScenario", script)
+        self.assertIn("const scenarioNavigation", script)
+        self.assertIn("function renderScenarioNavigation", script)
+        self.assertIn("Blocker:", script)
         self.assertIn("CRC guest OS:", script)
         self.assertIn("AAP subscription:", script)
         self.assertIn('api("/api/restart"', script)

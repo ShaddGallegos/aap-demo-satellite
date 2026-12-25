@@ -1,0 +1,43 @@
+---
+# This role intentionally validates an intake record only.  It must never
+# create an AAP organization, team, user, credential, inventory, project,
+# repository, network connection, or customer-data store.
+tenancy_mode: plan
+tenancy_request_kind: ''
+tenancy_identifier: ''
+tenancy_display_name: ''
+tenancy_scenario: aas
+tenancy_data_classification: ''
+tenancy_retention_days: 0
+tenancy_identity_source_reference: ''
+tenancy_rbac_matrix_reference: ''
+tenancy_data_lifecycle_reference: ''
+tenancy_support_boundary_reference: ''
+tenancy_administrator_identity_reference: ''
+tenancy_administrator_role: tenant-administrator
+tenancy_change_reference: ''
+tenancy_acknowledged: ''
+tenancy_external_actions: false
+
+tenancy_allowed_request_kinds:
+  - customer
+  - project
+  - user
+tenancy_allowed_scenarios:
+  - aas
+  - consulting
+  - rhis
+tenancy_allowed_data_classifications:
+  - synthetic
+  - customer-metadata
+  - customer-restricted
+tenancy_allowed_administrator_roles:
+  - tenant-administrator
+tenancy_allowed_retention_days:
+  - 1
+  - 7
+  - 30
+  - 90
+  - 365
+tenancy_disallowed_survey_pattern: >-
+  (?i)(password|token|secret|private[ _-]?key|authorization|://|@[A-Za-z0-9._-]+:)

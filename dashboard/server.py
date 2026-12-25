@@ -8,6 +8,7 @@ import base64
 import email
 import errno
 import http.client
+import ipaddress
 import json
 import os
 import platform
@@ -80,7 +81,19 @@ SCENARIO_APPROVAL_CACHE_SECONDS = 60
 RHIS_CATALOG_FIELD_ID = re.compile(r"[a-z][a-z0-9_]{0,63}$")
 RHIS_ENVIRONMENT_NAME = re.compile(r"[a-z][a-z0-9-]{0,62}$")
 RHIS_CATALOG_SAFE_FIELD_TYPES = frozenset(
-    {"hostname", "number", "radio", "select", "multiselect", "text"}
+    {
+        "hostname",
+        "number",
+        "radio",
+        "select",
+        "multiselect",
+        "text",
+        "domain",
+        "ipv4",
+        "cidr",
+        "ipv4-list",
+        "reference",
+    }
 )
 RHIS_CATALOG_SECRET_MARKER = re.compile(
     r"credential|key|password|private|secret|token", re.IGNORECASE
@@ -356,6 +369,120 @@ RHIS_EXTENDED_CATALOG_ITEMS: tuple[dict[str, Any], ...] = (
         "release_ids": ("aap-2-6", "aap-2-7-adapter"),
     },
 )
+
+# These fields describe a non-secret remote-environment plan.  They deliberately
+# retain only account names, network metadata, and encrypted-Vault *references*;
+# passwords, private keys, tokens, pull secrets, and their values never reach
+# the browser or a saved RHIS planning document.
+RHIS_SHARED_ENVIRONMENT_FIELDS: tuple[dict[str, Any], ...] = (
+    {
+        "id": "target_mode",
+        "label": "Target source",
+        "type": "select",
+        "default": "create-new",
+        "options": (
+            {"value": "create-new", "label": "Create new RHIS nodes"},
+            {"value": "connect-existing", "label": "Connect existing nodes"},
+        ),
+    },
+    {
+        "id": "dns_domain",
+        "label": "DNS domain",
+        "type": "domain",
+        "default": "example.test",
+    },
+    {
+        "id": "dns_servers",
+        "label": "DNS servers",
+        "type": "ipv4-list",
+        "default": "192.0.2.53",
+    },
+    {
+        "id": "network_cidr",
+        "label": "Management network CIDR",
+        "type": "cidr",
+        "default": "192.0.2.0/24",
+    },
+    {
+        "id": "gateway_ipv4",
+        "label": "Management gateway",
+        "type": "ipv4",
+        "default": "192.0.2.1",
+    },
+    {
+        "id": "admin_user",
+        "label": "Administrator account name",
+        "type": "text",
+        "default": "rhis-admin",
+    },
+    {
+        "id": "ssh_user",
+        "label": "SSH account name",
+        "type": "text",
+        "default": "rhis-admin",
+    },
+    {
+        "id": "ssh_vault_reference",
+        "label": "Vault reference for SSH authentication",
+        "type": "reference",
+        "default": "aap_demo.rhis.ssh",
+    },
+    {
+        "id": "service_user",
+        "label": "Service account name",
+        "type": "text",
+        "default": "rhis-svc",
+    },
+    {
+        "id": "service_vault_reference",
+        "label": "Vault reference for service authentication",
+        "type": "reference",
+        "default": "aap_demo.rhis.service",
+    },
+)
+RHIS_COMPONENT_TOPOLOGY_FIELDS: tuple[dict[str, Any], ...] = (
+    {
+        "id": "component_topology",
+        "label": "Component topology",
+        "type": "select",
+        "default": "single-node",
+        "options": (
+            {"value": "single-node", "label": "Single node"},
+            {"value": "multi-node-cluster", "label": "Multi-node cluster"},
+        ),
+    },
+    {
+        "id": "component_node_count",
+        "label": "Cluster node count",
+        "type": "number",
+        "default": "1",
+        "minimum": 1,
+        "maximum": 99,
+    },
+    {
+        "id": "node_hostname_prefix",
+        "label": "Node hostname prefix",
+        "type": "text",
+        "default": "rhis-node",
+    },
+    {
+        "id": "node_addressing",
+        "label": "Node address assignment",
+        "type": "select",
+        "default": "static",
+        "options": (
+            {"value": "static", "label": "Static IPv4 plan"},
+            {"value": "dhcp", "label": "DHCP reservation"},
+        ),
+    },
+    {
+        "id": "first_node_ipv4",
+        "label": "First node IPv4 address",
+        "type": "ipv4",
+        "default": "192.0.2.10",
+    },
+)
+RHIS_REFERENCE = re.compile(r"aap_demo(?:\.[a-z][a-z0-9_]*){1,8}$")
 AI_TRIAGE_DEFAULT_MODEL = "qwen2.5:3b"
 AI_TRIAGE_MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}")
 WORKFLOW_TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
@@ -1136,6 +1263,35 @@ def rhis_environments() -> list[dict[str, str]]:
             release = document.get("release") if isinstance(document, dict) else None
             catalog_item = document.get("catalog_item") if isinstance(document, dict) else None
             environment = document.get("environment") if isinstance(document, dict) else None
+            components = document.get("components") if isinstance(document, dict) else None
+            if (
+                isinstance(document, dict)
+                and document.get("kind") == "aap-demo-rhis-environment"
+                and document.get("schema_version") == 2
+                and isinstance(environment, str)
+                and RHIS_ENVIRONMENT_NAME.fullmatch(environment)
+                and isinstance(release, dict)
+                and isinstance(release.get("id"), str)
+                and isinstance(release.get("aap_version"), str)
+                and isinstance(components, list)
+            ):
+                for component in components:
+                    if not (
+                        isinstance(component, dict)
+                        and isinstance(component.get("id"), str)
+                        and isinstance(component.get("phase"), str)
+                    ):
+                        continue
+                    summaries.append(
+                        {
+                            "environment": environment,
+                            "item_id": component["id"][:64],
+                            "phase": component["phase"][:120],
+                            "release_id": release["id"][:64],
+                            "aap_version": release["aap_version"][:24],
+                        }
+                    )
+                continue
             if not (
                 isinstance(document, dict)
                 and document.get("kind") == "aap-demo-rhis-environment"
@@ -1590,11 +1746,12 @@ def browser_safe_rhis_catalog_items() -> list[dict[str, Any]] | None:
             field_type = config_field.get("type")
             default = config_field.get("default")
             multi_select = field_type == "multiselect"
+            reference = field_type == "reference"
             if (
                 not isinstance(field_id, str)
                 or not RHIS_CATALOG_FIELD_ID.fullmatch(field_id)
                 or not isinstance(label, str)
-                or RHIS_CATALOG_SECRET_MARKER.search(f"{field_id} {label}")
+                or (not reference and RHIS_CATALOG_SECRET_MARKER.search(f"{field_id} {label}"))
                 or field_type not in RHIS_CATALOG_SAFE_FIELD_TYPES
                 or (not multi_select and not isinstance(default, str))
                 or (
@@ -1605,7 +1762,12 @@ def browser_safe_rhis_catalog_items() -> list[dict[str, Any]] | None:
                         or any(not isinstance(value, str) for value in default)
                     )
                 )
-                or RHIS_CATALOG_SECRET_MARKER.search(" ".join(default) if multi_select else default)
+                or (
+                    not reference
+                    and RHIS_CATALOG_SECRET_MARKER.search(
+                        " ".join(default) if multi_select else default
+                    )
+                )
             ):
                 return None
             safe_field: dict[str, Any] = {
@@ -1673,6 +1835,8 @@ def rhis_catalog() -> dict[str, Any]:
         "image": "",
         "releases": [dict(release) for release in RHIS_RELEASES],
         "items": items,
+        "environment_fields": [dict(field) for field in RHIS_SHARED_ENVIRONMENT_FIELDS],
+        "component_topology_fields": [dict(field) for field in RHIS_COMPONENT_TOPOLOGY_FIELDS],
         "message": "Release-aware planning catalog loaded. No RHIS image may be pulled until its immutable digest, signature, SBOM, scan disposition, compatibility decision, and local approval are recorded.",
     }
 
@@ -2028,8 +2192,294 @@ class DashboardApp:
     def _rhis_plans_root() -> Path:
         return Path(os.environ.get("AAP_DEMO_DIR", Path.home() / ".aap-demo")) / "rhis-environments"
 
+    @staticmethod
+    def _rhis_connection_options(component_ids: set[str]) -> list[dict[str, str]]:
+        """Return only meaningful non-secret connection intents for a plan."""
+        candidates = (
+            ("identity-to-satellite", "Identity management → Satellite", "identity", "satellite"),
+            (
+                "satellite-to-aap-controller",
+                "Satellite → AAP controller",
+                "satellite",
+                "aap-controller",
+            ),
+            (
+                "satellite-to-aap-hub",
+                "Satellite → Private automation hub",
+                "satellite",
+                "aap-hub",
+            ),
+            ("satellite-to-fleet", "Satellite → managed host fleet", "satellite", "fleet"),
+            (
+                "aap-controller-to-hub",
+                "AAP controller → Private automation hub",
+                "aap-controller",
+                "aap-hub",
+            ),
+            (
+                "aap-controller-to-fleet",
+                "AAP controller → managed host fleet",
+                "aap-controller",
+                "fleet",
+            ),
+        )
+        return [
+            {"id": identifier, "label": label}
+            for identifier, label, source, target in candidates
+            if {source, target}.issubset(component_ids)
+        ]
+
+    @staticmethod
+    def _normalize_rhis_values(
+        fields: tuple[dict[str, Any], ...] | list[dict[str, Any]], values: Any
+    ) -> dict[str, str | list[str]]:
+        """Validate typed plan metadata without accepting secret material."""
+        if not isinstance(values, dict) or set(values) != {
+            definition["id"] for definition in fields
+        }:
+            raise ValueError("RHIS environment values do not match the selected plan fields")
+        normalized: dict[str, str | list[str]] = {}
+        for definition in fields:
+            value = values[definition["id"]]
+            field_type = definition["type"]
+            options = {option["value"] for option in definition.get("options", [])}
+            if field_type == "multiselect":
+                if (
+                    not isinstance(value, list)
+                    or not value
+                    or len(value) != len(set(value))
+                    or not all(isinstance(entry, str) and entry in options for entry in value)
+                ):
+                    raise ValueError(f"{definition['label']} must use one or more listed options")
+                normalized[definition["id"]] = sorted(value)
+                continue
+            if not isinstance(value, str) or not value:
+                raise ValueError(f"{definition['label']} must be provided")
+            if field_type != "reference" and RHIS_CATALOG_SECRET_MARKER.search(value):
+                raise ValueError(f"{definition['label']} must be a non-secret value")
+            if field_type in {"select", "radio"} and value not in options:
+                raise ValueError(f"{definition['label']} must use a listed option")
+            if field_type == "number" and (
+                not value.isdigit()
+                or not definition["minimum"] <= int(value) <= definition["maximum"]
+            ):
+                raise ValueError(f"{definition['label']} is outside its allowed range")
+            if field_type == "hostname" and not re.fullmatch(
+                r"[A-Za-z0-9][A-Za-z0-9.-]{0,251}", value
+            ):
+                raise ValueError(f"{definition['label']} must be a hostname")
+            if field_type == "domain" and not re.fullmatch(
+                r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+",
+                value,
+            ):
+                raise ValueError(f"{definition['label']} must be a DNS domain")
+            if field_type == "ipv4":
+                try:
+                    if ipaddress.ip_address(value).version != 4:
+                        raise ValueError
+                except ValueError as error:
+                    raise ValueError(f"{definition['label']} must be an IPv4 address") from error
+            if field_type == "cidr":
+                try:
+                    if ipaddress.ip_network(value, strict=False).version != 4:
+                        raise ValueError
+                except ValueError as error:
+                    raise ValueError(f"{definition['label']} must be an IPv4 CIDR") from error
+            if field_type == "ipv4-list":
+                entries = [entry.strip() for entry in value.split(",") if entry.strip()]
+                try:
+                    if not entries or len(entries) > 6 or any(
+                        ipaddress.ip_address(entry).version != 4 for entry in entries
+                    ):
+                        raise ValueError
+                except ValueError as error:
+                    raise ValueError(
+                        f"{definition['label']} must be up to six comma-separated IPv4 addresses"
+                    ) from error
+                value = ",".join(entries)
+            if field_type == "reference" and not RHIS_REFERENCE.fullmatch(value):
+                raise ValueError(
+                    f"{definition['label']} must name an aap_demo Vault reference, "
+                    "not a secret value"
+                )
+            if field_type == "text" and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,62}", value):
+                raise ValueError(f"{definition['label']} contains unsupported characters")
+            normalized[definition["id"]] = value
+        return normalized
+
+    def _write_rhis_environment(
+        self, name: str, document: dict[str, Any], response: dict[str, Any]
+    ) -> dict[str, Any]:
+        root = self._rhis_plans_root()
+        if root.is_symlink():
+            raise RuntimeError("RHIS environment directory must not be a symbolic link")
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(root, 0o700)
+        path = root / f"{name}.env.yml"
+        rendered = json.dumps(document, indent=2) + "\n"
+        if path.exists():
+            if path.is_symlink() or not path.is_file():
+                raise RuntimeError("RHIS environment file is not safe")
+            if path.read_text(encoding="utf-8") == rendered:
+                return {**response, "saved": True, "reused": True, "id": name}
+            raise RuntimeError(
+                "An RHIS environment with this name already exists; choose another name"
+            )
+        descriptor, temporary_name = tempfile.mkstemp(prefix=".rhis-environment.", dir=root)
+        temporary = Path(temporary_name)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                stream.write(rendered)
+            os.chmod(temporary, 0o600)
+            os.link(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+        return {**response, "saved": True, "reused": False, "id": name}
+
+    def _save_rhis_system_environment(self, body: dict[str, Any]) -> dict[str, Any]:
+        name = body["environment_name"]
+        release_id = body["release_id"]
+        action = body["requested_action"]
+        component_ids = body["component_ids"]
+        shared_values = body["shared_values"]
+        component_values = body["component_values"]
+        if not isinstance(name, str) or not RHIS_ENVIRONMENT_NAME.fullmatch(name):
+            raise ValueError("Environment name must use lowercase letters, numbers, and hyphens")
+        if action not in {"install", "configure"}:
+            raise ValueError("Choose install or configure for the RHIS plan")
+        if (
+            not isinstance(component_ids, list)
+            or not component_ids
+            or len(component_ids) > 12
+            or len(component_ids) != len(set(component_ids))
+            or not all(isinstance(component_id, str) for component_id in component_ids)
+            or not isinstance(component_values, dict)
+        ):
+            raise ValueError("Choose one or more distinct RHIS system components")
+        items = {item["id"]: item for item in browser_safe_rhis_catalog_items() or []}
+        release = next(
+            (candidate for candidate in RHIS_RELEASES if candidate["id"] == release_id),
+            None,
+        )
+        selected = set(component_ids)
+        if release is None or not selected.issubset(items):
+            raise ValueError("Choose a compatible RHIS release and catalog components")
+        missing_dependencies = {
+            component_id: [
+                dependency
+                for dependency in items[component_id]["dependencies"]
+                if dependency not in selected
+            ]
+            for component_id in component_ids
+        }
+        missing_dependencies = {key: value for key, value in missing_dependencies.items() if value}
+        if missing_dependencies:
+            names = "; ".join(
+                f"{items[key]['title']}: "
+                f"{', '.join(items[dependency]['title'] for dependency in value)}"
+                for key, value in missing_dependencies.items()
+            )
+            raise ValueError(f"Select required RHIS dependencies before saving: {names}")
+        if any(
+            release_id not in items[component_id]["release_ids"]
+            for component_id in component_ids
+        ):
+            raise ValueError("The selected RHIS release does not support every selected component")
+        normalized_shared = self._normalize_rhis_values(
+            RHIS_SHARED_ENVIRONMENT_FIELDS, shared_values
+        )
+        if set(component_values) != selected:
+            raise ValueError("Each selected component needs its own topology plan")
+        normalized_components: dict[str, dict[str, str | list[str]]] = {}
+        for component_id in component_ids:
+            fields = (*RHIS_COMPONENT_TOPOLOGY_FIELDS, *items[component_id]["configuration"])
+            values = self._normalize_rhis_values(fields, component_values[component_id])
+            if (
+                values["component_topology"] == "single-node"
+                and values["component_node_count"] != "1"
+            ):
+                raise ValueError(
+                    f"{items[component_id]['title']} single-node topology requires one node"
+                )
+            if (
+                values["component_topology"] == "multi-node-cluster"
+                and int(values["component_node_count"]) < 3
+            ):
+                raise ValueError(
+                    f"{items[component_id]['title']} multi-node topology requires "
+                    "at least three nodes"
+                )
+            normalized_components[component_id] = values
+        connections = body["connections"]
+        available_connections = self._rhis_connection_options(selected)
+        available_connection_ids = {connection["id"] for connection in available_connections}
+        if (
+            not isinstance(connections, list)
+            or len(connections) != len(set(connections))
+            or not all(
+                isinstance(connection, str) and connection in available_connection_ids
+                for connection in connections
+            )
+        ):
+            raise ValueError("RHIS connection selections are not valid for the selected components")
+        document = {
+            "schema_version": 2,
+            "kind": "aap-demo-rhis-environment",
+            "environment": name,
+            "requested_action": action,
+            "release": {
+                "id": release_id,
+                "aap_version": release["aap_version"],
+                "maturity": release["maturity"],
+            },
+            "shared_variables": normalized_shared,
+            "components": [
+                {
+                    "id": component_id,
+                    "script": items[component_id]["script"],
+                    "phase": items[component_id]["phase"],
+                    "dependencies": items[component_id]["dependencies"],
+                    "variables": normalized_components[component_id],
+                }
+                for component_id in component_ids
+            ],
+            "connections": [
+                connection
+                for connection in available_connections
+                if connection["id"] in connections
+            ],
+            "credential_references": (
+                "Vault references only; secret values are configured outside this file"
+            ),
+            "governance": {
+                "external_actions_allowed": False,
+                "image_pull_allowed": False,
+                "approval_required": True,
+            },
+        }
+        return self._write_rhis_environment(
+            name,
+            document,
+            {
+                "release_id": release_id,
+                "component_ids": component_ids,
+                "requested_action": action,
+            },
+        )
+
     def save_rhis_environment(self, body: dict[str, Any]) -> dict[str, Any]:
         """Persist a typed, non-secret RHIS environment request without pulling or running it."""
+        composite_fields = {
+            "environment_name",
+            "release_id",
+            "requested_action",
+            "component_ids",
+            "shared_values",
+            "component_values",
+            "connections",
+        }
+        if set(body) == composite_fields:
+            return self._save_rhis_system_environment(body)
         if set(body) != {"environment_name", "item_id", "release_id", "values"}:
             raise ValueError("RHIS environment request contains unsupported fields")
         name = body.get("environment_name")

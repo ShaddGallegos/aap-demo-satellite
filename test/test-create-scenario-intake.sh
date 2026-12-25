@@ -18,9 +18,7 @@ trap 'rm -rf -- "$test_dir"' EXIT
     printf 'v2:%s\n' "$*" >>"$calls"
     case "$*" in *approval-status*) return 1 ;; esac
   }
-  aap_demo_pull_secret_get() { printf 'pull-secret-fixture'; }
-  aap_demo_vault_get() { return 1; }
-  aap_demo_pull_secret_fetch_redhat() { return 1; }
+  aap_demo_pull_secret_ensure() { printf 'pull-secret-fixture'; }
   eval "$intake"
   _aap_demo_create_scenario_intake
 )
@@ -36,9 +34,7 @@ grep -Fxq 'v2:scenario approve --roadmap-id RM-AUTO-01' "$test_dir/esd.calls"
   _err() { printf 'ERROR: %s\n' "$*" >&2; }
   aap_demo_feature_gate() { printf 'gate:%s:%s\n' "$1" "$2" >>"$calls"; }
   _fleet_delegate_v2() { printf 'v2:%s\n' "$*" >>"$calls"; }
-  aap_demo_pull_secret_get() { printf 'pull-secret-fixture'; }
-  aap_demo_vault_get() { return 1; }
-  aap_demo_pull_secret_fetch_redhat() { return 1; }
+  aap_demo_pull_secret_ensure() { printf 'pull-secret-fixture'; }
   eval "$intake"
   _aap_demo_create_scenario_intake
 )
@@ -59,12 +55,10 @@ fi
     printf 'unexpected-rhis-scenario-call\n' >&2
     return 1
   }
-  aap_demo_pull_secret_get() {
+  aap_demo_pull_secret_ensure() {
     printf 'unexpected-pull-secret-read\n' >&2
     return 1
   }
-  aap_demo_vault_get() { return 1; }
-  aap_demo_pull_secret_fetch_redhat() { return 1; }
   eval "$intake"
   _aap_demo_create_scenario_intake
 )

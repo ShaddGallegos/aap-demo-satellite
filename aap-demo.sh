@@ -2315,14 +2315,7 @@ _aap_demo_create_scenario_intake() {
     fi
   fi
   [ "${SATELLITE_ONLY:-false}" = true ] && return 0
-  pull_secret=$(aap_demo_pull_secret_get 2>/dev/null || true)
-  if [ -z "$pull_secret" ] && aap_demo_vault_get 'aap_demo.redhat.offline_token' >/dev/null 2>&1; then
-    pull_secret=$(aap_demo_pull_secret_fetch_redhat) || return 1
-  fi
-  if [ -z "$pull_secret" ]; then
-    _err "A local create profile requires an OpenShift pull secret before it starts. Import it into the encrypted Vault, then rerun."
-    return 1
-  fi
+  pull_secret=$(aap_demo_pull_secret_ensure) || return 1
   unset pull_secret
 }
 

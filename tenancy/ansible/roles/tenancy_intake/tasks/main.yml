@@ -1,0 +1,67 @@
+---
+- name: Validate a bounded non-secret TENANCY intake
+  ansible.builtin.assert:
+    that:
+      - tenancy_mode == 'plan'
+      - not (tenancy_external_actions | bool)
+      - tenancy_request_kind in tenancy_allowed_request_kinds
+      - tenancy_identifier is match('^[a-z][a-z0-9-]{2,62}$')
+      - tenancy_display_name | length >= 3
+      - tenancy_display_name | length <= 80
+      - tenancy_display_name is not regex(tenancy_disallowed_survey_pattern)
+      - tenancy_scenario in tenancy_allowed_scenarios
+      - tenancy_data_classification in tenancy_allowed_data_classifications
+      - tenancy_retention_days | int in tenancy_allowed_retention_days
+      - tenancy_identity_source_reference | length > 0
+      - tenancy_rbac_matrix_reference | length > 0
+      - tenancy_data_lifecycle_reference | length > 0
+      - tenancy_support_boundary_reference | length > 0
+      - tenancy_administrator_identity_reference | length > 0
+      - tenancy_administrator_role in tenancy_allowed_administrator_roles
+      - tenancy_change_reference | length > 0
+      - >-
+        tenancy_identity_source_reference is not regex(tenancy_disallowed_survey_pattern) and
+        tenancy_rbac_matrix_reference is not regex(tenancy_disallowed_survey_pattern) and
+        tenancy_data_lifecycle_reference is not regex(tenancy_disallowed_survey_pattern) and
+        tenancy_support_boundary_reference is not regex(tenancy_disallowed_survey_pattern) and
+        tenancy_administrator_identity_reference is not regex(tenancy_disallowed_survey_pattern) and
+        tenancy_administrator_identity_reference is not search('@') and
+        tenancy_change_reference is not regex(tenancy_disallowed_survey_pattern)
+      - >-
+        tenancy_acknowledged ==
+        'yes — validate this non-secret tenancy plan only; do not create a tenant or change a service'
+    fail_msg: >-
+      Supply an allowed tenancy type, non-secret references, and the exact planning-only
+      acknowledgement. This role rejects credentials, endpoints, and external actions.
+  no_log: true
+
+- name: Publish redacted non-provisioning TENANCY plan evidence
+  ansible.builtin.set_stats:
+    data:
+      tenancy_intake:
+        status: validated-plan-only
+        request_kind: "{{ tenancy_request_kind }}"
+        scenario: "{{ tenancy_scenario }}"
+        data_classification: "{{ tenancy_data_classification }}"
+        retention_days: "{{ tenancy_retention_days | int }}"
+        tenant_administrator_required: true
+        tenant_administrator_role: "{{ tenancy_administrator_role }}"
+        request_fingerprint: "{{ tenancy_identifier | hash('sha256') }}"
+        outcome: >-
+          No tenant, organization, team, user, credential, inventory, repository, network
+          connection, service, or customer-data store was created or changed.
+  no_log: true
+
+- name: Show the non-provisioning TENANCY boundary
+  ansible.builtin.debug:
+    msg:
+      status: validated-plan-only
+      request_kind: "{{ tenancy_request_kind }}"
+      scenario: "{{ tenancy_scenario }}"
+      data_classification: "{{ tenancy_data_classification }}"
+      retention_days: "{{ tenancy_retention_days | int }}"
+      tenant_administrator_required: true
+      tenant_administrator_role: "{{ tenancy_administrator_role }}"
+      outcome: >-
+        Intake validated. It has not created a tenant or changed AAP, AO, RHIS, a target,
+        an identity provider, or customer data.
