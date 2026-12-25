@@ -364,8 +364,8 @@ rm -f "$LOG_FILE.expected"
 # Satellite Demo content install.
 : >"$LOG_FILE"
 FULL_DEMO_SATELLITE=true SATELLITE_VM_EXISTS=false cmd_full_demo >/dev/null
-cat >"$LOG_FILE.expected" <<'EOF'
-safety batch /home/sgallego/GIT/aap-demo-satellite/addons/satellite-manifest/scenario.json quiet=false
+cat >"$LOG_FILE.expected" <<EOF
+safety batch $REPO_ROOT/addons/satellite-manifest/scenario.json quiet=false
 vault set aap_demo.safety.feature_consents=satellite-manifest
 fleet auth status
 galaxy credentials
