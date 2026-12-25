@@ -11,7 +11,6 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 REPORTING = ROOT / "fleet-reporting" / "reporting" / "fleet_reporting.py"
 TRIAGE = ROOT / "fleet-reporting" / "triage" / "fleet_triage.py"
@@ -26,7 +25,9 @@ def bash_command() -> str | None:
     """Avoid the Windows WSL launcher when this Linux shell fixture is tested."""
     if os.name != "nt":
         return "bash"
-    candidate = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Git" / "bin" / "bash.exe"
+    candidate = (
+        Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Git" / "bin" / "bash.exe"
+    )
     return str(candidate) if candidate.is_file() else None
 
 
