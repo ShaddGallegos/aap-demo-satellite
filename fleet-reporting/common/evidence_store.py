@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-import fcntl
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - exercised by the Windows CI matrix.
+    fcntl = None
 import json
 import os
 import tempfile
@@ -38,7 +41,8 @@ def update_document(path: Path, update: Callable[[Document], Document]) -> Docum
     path.parent.mkdir(parents=True, exist_ok=True)
     lock_path = path.with_name(f"{path.name}.lock")
     with lock_path.open("a+", encoding="utf-8") as lock:
-        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        if fcntl is not None:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
         try:
             updated = update(read_document(path))
             if not isinstance(updated, dict):
@@ -46,4 +50,5 @@ def update_document(path: Path, update: Callable[[Document], Document]) -> Docum
             write_document(path, updated)
             return updated
         finally:
-            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+            if fcntl is not None:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_UN)

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Own one independent libvirt Gitea VM; never delete repository data."""
 
+from __future__ import annotations
+
 import argparse
 import base64
 import fcntl

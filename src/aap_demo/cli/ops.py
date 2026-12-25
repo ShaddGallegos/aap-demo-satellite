@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Mapping
 
 from aap_demo import operation_contracts as contracts_mod
 from aap_demo import roadmap_executor as roadmap_executor_mod
@@ -172,7 +172,7 @@ def scenario(ctx: AppContext, args: argparse.Namespace) -> int:
         )
         return 0
     if action == "describe":
-        data = scenarios_mod.describe(args.scenario)
+        data: Mapping[str, Any] = scenarios_mod.describe(args.scenario)
         output.render(
             ctx.console,
             data,
@@ -312,7 +312,7 @@ def scenario(ctx: AppContext, args: argparse.Namespace) -> int:
     return 0
 
 
-def _fixture_human_summary(data: Dict[str, Any], *, recorded_path: str | None) -> str:
+def _fixture_human_summary(data: Mapping[str, Any], *, recorded_path: str | None) -> str:
     """Explain fixture results and the one safe next step in ordinary CLI output."""
     if data.get("fixture") is True:
         profiles = data.get("profiles", [])

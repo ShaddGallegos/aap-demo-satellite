@@ -102,7 +102,7 @@ if grep -q '^crc setup --show-progressbars$' "$AAP_DEMO_TEST_LOG"; then
   exit 1
 fi
 
-if ! grep -q 'Pull secret not found' "$TEST_DIR/output"; then
+if ! grep -q 'Pull secret could not be retrieved' "$TEST_DIR/output"; then
   echo "CRC create stopped before reaching the missing pull secret check" >&2
   cat "$TEST_DIR/output" >&2
   exit 1

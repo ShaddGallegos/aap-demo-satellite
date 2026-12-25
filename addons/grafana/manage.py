@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Own one independent libvirt Grafana VM and preserve its node across a zero reset."""
 
+from __future__ import annotations
+
 import argparse
 import base64
 import fcntl

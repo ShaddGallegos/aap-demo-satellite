@@ -64,7 +64,11 @@ fi
 echo "PASS: dependency resolution commands are parsed locally"
 
 test_bin=$(mktemp -d)
-ln -s "$(type -P echo)" "$test_bin/python3"
+cat >"$test_bin/python3" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*"
+EOF
+chmod 700 "$test_bin/python3"
 if ! output=$(PATH="$test_bin:$PATH" HOME="$test_home" QUIET=true "$AAP_DEMO_SH" dashboard --port 8766 --no-open 2>&1) \
   || ! grep -Fq -- '--port 8766' <<<"$output"; then
   echo "FAIL: dashboard did not accept an explicit independent port" >&2

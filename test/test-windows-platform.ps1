@@ -50,7 +50,11 @@ Write-Host 'Native Windows PowerShell platform tests'
 # ---------------------------------------------------------------------------
 # Static parsing
 # ---------------------------------------------------------------------------
-$files = @(Get-ChildItem -LiteralPath $PsRoot -Recurse -File -Include '*.ps1', '*.psm1') + @(Get-Item -LiteralPath $PSCommandPath)
+$files = @(
+  Get-ChildItem -LiteralPath $PsRoot -Recurse -File | Where-Object {
+    $_.Extension -in '.ps1', '.psm1'
+  }
+) + @(Get-Item -LiteralPath $PSCommandPath)
 foreach ($f in $files) {
   $tokens = $null; $errors = $null
   [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tokens, [ref]$errors)
