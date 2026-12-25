@@ -171,3 +171,9 @@ Export-ModuleMember -Function *
   foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key]) }
   Remove-Item -LiteralPath $tmp -Recurse -Force
 }
+
+# Windows PowerShell propagates the last native command's exit code when this
+# script is dot-sourced by the GitHub Actions shell. Expected-negative cases
+# above intentionally invoke failing child commands, so clear that residue
+# after every assertion has passed.
+$global:LASTEXITCODE = 0
