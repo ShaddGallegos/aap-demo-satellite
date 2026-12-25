@@ -83,8 +83,16 @@ repos:
       - id: check-shebang-scripts-are-executable
       - id: mixed-line-ending
         args: ['--fix=lf']
-      - id: no-commit-to-branch
-        args: ['--branch', 'main', '--branch', 'master']
+  # Contributors still work on branches. The checkout owner can explicitly
+  # enable direct synchronization, which permits direct commits to main.
+  - repo: local
+    hooks:
+      - id: owner-direct-main-guard
+        name: owner-aware main branch guard
+        entry: scripts/owner-direct-main-guard.sh
+        language: system
+        pass_filenames: false
+        always_run: true
 
   # Commit message linting (uses venv commitizen)
   - repo: local

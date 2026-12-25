@@ -1,7 +1,8 @@
 # Contributing to aap-demo
 
 Thanks for helping. This page is how to set up the project, check your change,
-commit it, and open a pull request.
+commit it, and open a pull request. The project owner also has an explicitly
+enabled direct-sync workflow for their own checkout.
 
 The current command is developed on `main`. The published package on that
 branch is version `2.0.0rc2`. Open pull requests against `main`.
@@ -110,6 +111,16 @@ you saw. A docs-only change can list markdownlint. Save a full cluster
 lifecycle test for a machine you can throw away.
 
 The hooks refuse a commit made directly on `main` or `master`. Use a branch.
+The only exception is the project owner's explicitly enabled local
+[direct-sync workflow](docs/owner-direct-sync.md); it does not apply to normal
+contributors or bypass remote access controls.
+
+## Owner direct sync
+
+The project owner can enable a local post-commit hook that pushes every
+successful commit directly to the same-named branch on `origin`, without a
+pull request. It is disabled by default and preserves local commits when
+GitHub is unavailable. See [Owner direct sync](docs/owner-direct-sync.md).
 
 ## Release
 
@@ -132,6 +143,9 @@ Questions are welcome as a GitHub issue.
 
 ## Edit history
 
+- `2026-12-25T19:26:55Z` — Requested by: user — Change: enable owner direct local/remote
+  synchronization — Synopsis: Documented the owner-only direct-sync exception while retaining the
+  default contributor branch and pull-request workflow.
 - `2026-12-18T16:20:17Z` — Requested by: user — Change: proceed with the project compatibility
   audit — Synopsis: Documented the pinned package-build frontend and the reproducible wheel/sdist
   validation command.

@@ -47,6 +47,8 @@ The [project home page](../README.md) is the short start. These pages are the re
 - [Pause and resume the full lab](guides/older-command.md#pause-for-travel-without-deleting-data) -
   Shut down Fleet, CRC, and Satellite without deleting data.
 - [Assistant skills](guides/assistant-skills.md) - Task-focused validation, recovery, and publication workflows.
+- [Owner direct sync](owner-direct-sync.md) - Opt-in owner-only local commit synchronization to a
+  configured Git remote without pull requests.
 - [Local AI integrations](guides/ai-integrations.md) - MCP, Ollama, and supported product integration paths.
 - [Red Hat Offline Knowledge Portal intake](rhokp.md) - Prepare reviewed offline content using a
   non-secret decision record and an existing Vault-backed authentication profile.
@@ -128,6 +130,7 @@ The [project home page](../README.md) is the short start. These pages are the re
 
 ## Edit history
 
+- `2026-12-25T19:26:55Z` — Requested by: user — Change: enable owner direct local/remote synchronization — Synopsis: Indexed the owner-only direct-sync guide and its retained contributor workflow boundary.
 - `2026-12-14T00:00:00-07:00` — Requested by: user — Change: make Fleet
   Reporting a guarded add-on asset pack — Synopsis: Added lifecycle contract,
   CLI and dashboard catalog entry, local-only validation, and regression tests.

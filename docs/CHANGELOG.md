@@ -10,6 +10,16 @@ attempts are omitted unless they explain a requirement of the final fix.
 
 ## Unreleased - cumulative changes since `39564b5`
 
+### Owner direct local and remote synchronization
+
+An owner can now opt a checkout into direct synchronization with
+`./scripts/enable-owner-direct-sync.sh`. Each successful commit pushes its
+current named branch to the configured remote without a pull request. The
+owner-aware commit guard preserves the normal contributor branch workflow
+unless this local option is enabled. The hook never stages, creates, merges,
+force-pushes, or overwrites a branch; a remote failure retains the local commit
+and records only non-secret synchronization metadata in the Git directory.
+
 ### Grafana zero-reset SSH-key recovery
 
 Grafana zero-reset cleanup now safely stops the verified, owned Grafana VM and
@@ -3024,6 +3034,7 @@ the replayed patch as complete.
 
 ## Edit history
 
+- `2026-12-25T19:26:55Z` — Requested by: user — Change: automatically synchronize owner commits to local and remote repositories — Synopsis: Added the opt-in owner direct-sync hook, matching main-branch guard, local test, and documented no-force-push recovery boundary.
 - `2026-12-25T04:11:55Z` — Requested by: user — Change: repair Grafana zero-reset cleanup SSH authentication — Synopsis: Reconciled the verified retained Grafana VM's owned admin key before cleanup after Fleet-key rotation, with focused regression coverage and no security-policy relaxation.
 - `2026-12-17T17:28:51Z` — Requested by: user — Change: reorganize and add product improvements to the roadmap in order of precedence and impact — Synopsis: Recorded the scenario-dashboard design and the reordered open-work policy in the unreleased changelog.
 - `2026-12-17T17:41:11Z` — Requested by: user — Change: create a skill and agent to cycle roadmap
