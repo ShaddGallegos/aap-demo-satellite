@@ -11,22 +11,20 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def _bash_environment() -> dict[str, str]:
+def _bash_command() -> str:
     """Prefer Git Bash to the Windows WSL launcher for Bash fixture tests."""
-    environment = os.environ.copy()
     if os.name != "nt":
-        return environment
-    git_bash = Path(environment.get("ProgramFiles", r"C:\Program Files")) / "Git" / "bin"
+        return "bash"
+    git_bash = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Git" / "bin"
     if not (git_bash / "bash.exe").is_file():
         pytest.skip("Git Bash is required for Bash feature-gate fixtures on Windows")
-    environment["PATH"] = f"{git_bash}{os.pathsep}{environment.get('PATH', '')}"
-    return environment
+    return str(git_bash / "bash.exe")
 
 
 def test_saved_consent_is_reused_but_environment_consent_is_not_persisted(tmp_path: Path) -> None:
     result = subprocess.run(
         [
-            "bash",
+            _bash_command(),
             "-c",
             r"""
 set -euo pipefail
@@ -46,7 +44,6 @@ test "$AAP_DEMO_FEATURE_CONSENT" = 'portal-operator,satellite-manifest'
             str(tmp_path / "saved-consents"),
         ],
         cwd=ROOT,
-        env=_bash_environment(),
         check=False,
         text=True,
         capture_output=True,
@@ -58,7 +55,7 @@ test "$AAP_DEMO_FEATURE_CONSENT" = 'portal-operator,satellite-manifest'
 def test_invalid_saved_consent_fails_closed() -> None:
     result = subprocess.run(
         [
-            "bash",
+            _bash_command(),
             "-c",
             r"""
 set -euo pipefail
@@ -68,7 +65,6 @@ if aap_demo_feature_consent_restore; then exit 1; fi
 """,
         ],
         cwd=ROOT,
-        env=_bash_environment(),
         check=False,
         text=True,
         capture_output=True,

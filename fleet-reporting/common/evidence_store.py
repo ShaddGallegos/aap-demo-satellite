@@ -9,11 +9,13 @@ except ImportError:  # pragma: no cover - exercised by the Windows CI matrix.
 import json
 import os
 import tempfile
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 Document = dict[str, Any]
+_IN_PROCESS_LOCK = threading.Lock()
 
 
 def read_document(path: Path) -> Document:
@@ -42,7 +44,10 @@ def update_document(path: Path, update: Callable[[Document], Document]) -> Docum
     """Read, transform, and atomically replace one document under an advisory lock."""
     path.parent.mkdir(parents=True, exist_ok=True)
     lock_path = path.with_name(f"{path.name}.lock")
-    with lock_path.open("a+", encoding="utf-8") as lock:
+    # The local service runs on Linux and uses flock across processes. The
+    # in-process lock also serializes Windows test or tooling threads, where
+    # fcntl is unavailable and replacing an open file is forbidden.
+    with _IN_PROCESS_LOCK, lock_path.open("a+", encoding="utf-8") as lock:
         if fcntl is not None:
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
         try:
