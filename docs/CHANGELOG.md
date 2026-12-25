@@ -10,6 +10,17 @@ attempts are omitted unless they explain a requirement of the final fix.
 
 ## Unreleased - cumulative changes since `39564b5`
 
+### Portable Private Automation Hub integration inspection
+
+The read-only Private Automation Hub inspection now removes base64 line wrapping
+from its generated Basic authorization value before handing it to the existing
+stdin-based secure-curl configuration path. This keeps long administrator
+passwords portable across base64 implementations and ensures the authorization
+header remains a single header line rather than a curl process argument.
+
+The focused mock-curl regression test covers long credentials, one-line header
+configuration, and absence of the authorization header from curl arguments.
+
 ### Owner direct local and remote synchronization
 
 An owner can now opt a checkout into direct synchronization with
@@ -3034,6 +3045,7 @@ the replayed patch as complete.
 
 ## Edit history
 
+- `2026-12-25T21:45:17Z` — Requested by: user — Change: audit idempotency, setup tests, and integration wiring — Synopsis: Hardened portable PAH authorization rendering, added a long-header non-disclosure regression test, and recorded the remaining owned-lab qualification and SSH-trust boundaries.
 - `2026-12-25T19:26:55Z` — Requested by: user — Change: automatically synchronize owner commits to local and remote repositories — Synopsis: Added the opt-in owner direct-sync hook, matching main-branch guard, local test, and documented no-force-push recovery boundary.
 - `2026-12-25T04:11:55Z` — Requested by: user — Change: repair Grafana zero-reset cleanup SSH authentication — Synopsis: Reconciled the verified retained Grafana VM's owned admin key before cleanup after Fleet-key rotation, with focused regression coverage and no security-policy relaxation.
 - `2026-12-17T17:28:51Z` — Requested by: user — Change: reorganize and add product improvements to the roadmap in order of precedence and impact — Synopsis: Recorded the scenario-dashboard design and the reordered open-work policy in the unreleased changelog.

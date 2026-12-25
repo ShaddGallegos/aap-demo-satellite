@@ -172,5 +172,39 @@ if grep -qE 'private-token|private-password' <<<"$json_output"; then
   exit 1
 fi
 
+# A long password can cause base64 implementations to wrap at 76 columns.
+# The secure curl wrapper must receive a one-line authorization header via its
+# stdin config, never through the curl process arguments.
+MOCK_CURL_DIR="$TEST_DIR/mock-curl"
+mkdir -p "$MOCK_CURL_DIR"
+# shellcheck disable=SC2016 # These lines are the body of the mock executable.
+printf '%s\n' \
+  '#!/usr/bin/env bash' \
+  'set -euo pipefail' \
+  '[ "$1" = "--config" ] && [ "$2" = "-" ]' \
+  'cat >"$AAP_DEMO_TEST_CURL_CONFIG"' \
+  'printf "%s\\n" "$@" >"$AAP_DEMO_TEST_CURL_ARGS"' \
+  'printf "{}\\n"' >"$MOCK_CURL_DIR/curl"
+chmod 700 "$MOCK_CURL_DIR/curl"
+long_password=$(printf 'x%.0s' {1..128})
+export AAP_DEMO_TEST_CURL_CONFIG="$TEST_DIR/curl-config"
+export AAP_DEMO_TEST_CURL_ARGS="$TEST_DIR/curl-args"
+(
+  unset _AAP_DEMO_INTEGRATION_CHECK_LOADED
+  source "$SCRIPT_DIR/includes/integration-check.sh"
+  unset _AAP_DEMO_SECURE_CURL_LOADED
+  source "$SCRIPT_DIR/includes/secure-curl.sh"
+  PATH="$MOCK_CURL_DIR:$PATH"
+  _integration_aap_route=example.invalid
+  _integration_pah_authorization="Authorization: Basic $(printf 'admin:%s' "$long_password" | base64 | tr -d '\n')"
+  _integration_pah_get 'tasks/?limit=1' >/dev/null
+)
+if [ "$(wc -l <"$AAP_DEMO_TEST_CURL_CONFIG")" -ne 1 ] \
+  || ! grep -Fq 'header = "Authorization: Basic ' "$AAP_DEMO_TEST_CURL_CONFIG" \
+  || grep -Fq 'Authorization: Basic' "$AAP_DEMO_TEST_CURL_ARGS"; then
+  echo 'FAIL: PAH authorization was wrapped or exposed through curl arguments' >&2
+  exit 1
+fi
+
 OUTPUT_JSON=false
 echo "PASS: integration inspection reports enabled, disabled, failed, and incomplete evidence"

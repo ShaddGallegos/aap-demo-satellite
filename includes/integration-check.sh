@@ -176,7 +176,9 @@ cmd_check_integrations() {
   elif [ -z "$_integration_aap_route" ] || [ -z "$_integration_aap_password" ]; then
     _integration_result FAIL PAH-sync "AAP route or authentication is unavailable"
   else
-    _integration_pah_authorization="Authorization: Basic $(printf 'admin:%s' "${_integration_aap_password}" | base64)"
+    # Some base64 implementations wrap long output. An HTTP header must stay
+    # on one line; secure-curl receives it through stdin rather than argv.
+    _integration_pah_authorization="Authorization: Basic $(printf 'admin:%s' "${_integration_aap_password}" | base64 | tr -d '\n')"
     if ! tasks=$(_integration_pah_get 'tasks/?limit=1&ordering=-pulp_created') \
       || ! jq -e '(.results | type) == "array" and (.results | length) == 1 and
         (.results[0].state | type) == "string" and
