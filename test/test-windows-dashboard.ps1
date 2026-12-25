@@ -53,8 +53,10 @@ try {
   Assert-Equal 2 $inventory.pods.Count
   Assert-Equal 1 $inventory.pods[0].ready_containers
   Assert-Equal 1 $inventory.pods[1].total_containers
-  Assert-Equal $true ($inventory.namespaces | Where-Object { $_.name -eq 'aap-operator' }).ready
-  Assert-Equal $false ($inventory.namespaces | Where-Object { $_.name -eq 'pending' }).ready
+  $aapNamespace = @($inventory.namespaces | Where-Object { $_.name -eq 'aap-operator' })[0]
+  $pendingNamespace = @($inventory.namespaces | Where-Object { $_.name -eq 'pending' })[0]
+  Assert-Equal $true $aapNamespace.ready
+  Assert-Equal $false $pendingNamespace.ready
   Assert-Equal $true $inventory.routes[0].admitted
   Assert-Equal 'https://aap.test' $inventory.routes[0].url
   $roundTrip = $inventory | ConvertTo-Json -Depth 20 -Compress | ConvertFrom-Json
