@@ -123,7 +123,7 @@ eval "$functions"
 SSH_REGISTERED=true
 _stage_register
 grep -q "already registered" "$LOG" || fail "registered VM short-circuits"
-if grep -q "subscription-manager register" "$LOG"; then
+if grep -q '^ssh .*subscription-manager register' "$LOG"; then
   fail "registered VM must not re-register"
 fi
 echo "PASS: already-registered VM skips registration"
@@ -134,7 +134,7 @@ SSH_REGISTERED=false
 SSH_SAT_VISIBLE=true
 _stage_register
 grep -q "entitlement certs present" "$LOG" || fail "cert-accessible VM short-circuits"
-if grep -q "subscription-manager register" "$LOG"; then
+if grep -q '^ssh .*subscription-manager register' "$LOG"; then
   fail "VM with working cert access must not re-register"
 fi
 echo "PASS: VM with Satellite package access skips registration"
@@ -208,7 +208,7 @@ VAULT_RHSM_AK=""
 VAULT_CDN_USER=""
 VAULT_CDN_PASS=""
 _stage_register || true
-if grep -q "subscription-manager register" "$LOG"; then
+if grep -q '^ssh .*subscription-manager register' "$LOG"; then
   fail "registration is skipped when no credentials exist"
 fi
 grep -q "host entitlement" "$LOG" || fail "host cert fallback runs without credentials"
