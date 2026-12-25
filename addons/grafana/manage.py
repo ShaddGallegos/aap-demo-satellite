@@ -5,7 +5,10 @@ from __future__ import annotations
 
 import argparse
 import base64
-import fcntl
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Grafana provisioning is Linux-only.
+    fcntl = None
 import hashlib
 import ipaddress
 import json
@@ -360,8 +363,9 @@ def main() -> None:
     if args.action == "preflight": print("Grafana VM prerequisites passed (no resources changed)"); return
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     with (root / "operation.lock").open("w") as lock:
-        try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError: raise RuntimeError("Another Grafana VM operation is running") from None
+        if fcntl is not None:
+            try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError: raise RuntimeError("Another Grafana VM operation is running") from None
         path = root / "state.json"
         if path.exists():
             state = json.loads(path.read_text(encoding="utf-8"))

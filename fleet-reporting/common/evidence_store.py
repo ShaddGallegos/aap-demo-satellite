@@ -13,7 +13,6 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-
 Document = dict[str, Any]
 
 
@@ -28,12 +27,15 @@ def read_document(path: Path) -> Document:
 
 def write_document(path: Path, document: Document) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False, encoding="utf-8") as temporary:
+    with tempfile.NamedTemporaryFile(
+        mode="w", dir=path.parent, delete=False, encoding="utf-8"
+    ) as temporary:
         json.dump(document, temporary, indent=2)
         temporary.write("\n")
         temporary.flush()
         os.fsync(temporary.fileno())
-        Path(temporary.name).replace(path)
+        temporary_path = Path(temporary.name)
+    temporary_path.replace(path)
 
 
 def update_document(path: Path, update: Callable[[Document], Document]) -> Document:

@@ -1,5 +1,6 @@
 """Scenario-profile planning remains local, explicit, and non-secret."""
 
+import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -160,7 +161,8 @@ def test_state_is_private_and_does_not_use_the_config_directory(tmp_path: Path) 
 
     path = scenarios.write_state(Context(), scenarios.plan("demo", [], "microshift", "auto"))
     assert path == tmp_path / "state" / "scenario.yaml"
-    assert path.stat().st_mode & 0o777 == 0o600
+    if os.name != "nt":
+        assert path.stat().st_mode & 0o777 == 0o600
 
 
 def test_update_records_only_safe_requested_intent() -> None:

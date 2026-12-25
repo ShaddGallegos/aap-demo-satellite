@@ -2,10 +2,25 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def _bash_environment() -> dict[str, str]:
+    """Prefer Git Bash to the Windows WSL launcher for Bash fixture tests."""
+    environment = os.environ.copy()
+    if os.name != "nt":
+        return environment
+    git_bash = Path(environment.get("ProgramFiles", r"C:\Program Files")) / "Git" / "bin"
+    if not (git_bash / "bash.exe").is_file():
+        pytest.skip("Git Bash is required for Bash feature-gate fixtures on Windows")
+    environment["PATH"] = f"{git_bash}{os.pathsep}{environment.get('PATH', '')}"
+    return environment
 
 
 def test_saved_consent_is_reused_but_environment_consent_is_not_persisted(tmp_path: Path) -> None:
@@ -31,6 +46,7 @@ test "$AAP_DEMO_FEATURE_CONSENT" = 'portal-operator,satellite-manifest'
             str(tmp_path / "saved-consents"),
         ],
         cwd=ROOT,
+        env=_bash_environment(),
         check=False,
         text=True,
         capture_output=True,
@@ -52,6 +68,7 @@ if aap_demo_feature_consent_restore; then exit 1; fi
 """,
         ],
         cwd=ROOT,
+        env=_bash_environment(),
         check=False,
         text=True,
         capture_output=True,
