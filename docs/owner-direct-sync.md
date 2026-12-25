@@ -51,7 +51,7 @@ hook records only the timestamp, branch, remote name, and success/failure in:
 After reconnecting, push the retained local commit normally:
 
 ```bash
-git push origin HEAD
+git push origin "HEAD:refs/heads/$(git branch --show-current)"
 ```
 
 Disable the workflow in the current checkout with:
