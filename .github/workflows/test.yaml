@@ -17,8 +17,9 @@ jobs:
         run: brew install jq rsync shellcheck
       - name: Install encrypted-settings test dependencies
         run: |
-          python3 -m pip install --user ansible-core PyYAML
-          echo "$(python3 -m site --user-base)/bin" >> "$GITHUB_PATH"
+          python3 -m venv "$RUNNER_TEMP/aap-demo-ci-venv"
+          "$RUNNER_TEMP/aap-demo-ci-venv/bin/python" -m pip install ansible-core PyYAML
+          echo "$RUNNER_TEMP/aap-demo-ci-venv/bin" >> "$GITHUB_PATH"
       - name: Validate macOS scripts without a live CRC VM
         shell: bash
         run: |
