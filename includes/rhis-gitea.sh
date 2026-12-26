@@ -4,9 +4,62 @@
 if [ -n "${_AAP_DEMO_RHIS_GITEA_LOADED:-}" ]; then return 0; fi
 _AAP_DEMO_RHIS_GITEA_LOADED=1
 
+_aap_demo_rhis_gitea_endpoint() {
+  local state_root state_file base_url address_port address port octet value
+  local -a octets
+  state_root="${AAP_DEMO_GITEA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/aap-demo/gitea}"
+  state_file="$state_root/state.json"
+  [ -r "$state_file" ] || {
+    _err "Managed Gitea state is missing: $state_file"
+    return 1
+  }
+  base_url=$(sed -nE 's/^[[:space:]]*"url"[[:space:]]*:[[:space:]]*"(https:\/\/[0-9.]+:[0-9]+)",?$/\1/p' "$state_file")
+  case "$base_url" in
+    https://*:[0-9]*) ;;
+    *)
+      _err "Managed Gitea state has no valid HTTPS endpoint"
+      return 1
+      ;;
+  esac
+  address_port="${base_url#https://}"
+  address="${address_port%:*}"
+  port="${address_port##*:}"
+  case "$port" in
+    '' | *[!0-9]*)
+      _err "Managed Gitea state has an invalid HTTPS port"
+      return 1
+      ;;
+  esac
+  [ "$port" -ge 1 ] && [ "$port" -le 65535 ] || {
+    _err "Managed Gitea state has an HTTPS port outside 1-65535"
+    return 1
+  }
+  IFS=. read -r -a octets <<<"$address"
+  [ "${#octets[@]}" -eq 4 ] || {
+    _err "Managed Gitea state has an invalid IPv4 address"
+    return 1
+  }
+  for octet in "${octets[@]}"; do
+    case "$octet" in
+      '' | *[!0-9]*)
+        _err "Managed Gitea state has an invalid IPv4 address"
+        return 1
+        ;;
+    esac
+    value=$((10#$octet))
+    [ "$value" -le 255 ] || {
+      _err "Managed Gitea state has an IPv4 octet outside 0-255"
+      return 1
+    }
+  done
+  printf '%s\t%s\n' "$base_url" "$address"
+}
+
 aap_demo_rhis_gitea_with_netrc() (
-  local callback="$1" netrc_dir netrc_file password
+  local callback="$1" netrc_dir netrc_file password endpoint base_url address
   shift
+  endpoint=$(_aap_demo_rhis_gitea_endpoint) || return 1
+  IFS=$'\t' read -r base_url address <<<"$endpoint"
   password=$(aap_demo_vault_get aap_demo.gitea.admin_password) || {
     _err "Cannot read the Gitea administrator password from encrypted Vault"
     return 1
@@ -15,9 +68,9 @@ aap_demo_rhis_gitea_with_netrc() (
   netrc_file="$netrc_dir/.netrc"
   trap 'unset password; shred -u "$netrc_file" 2>/dev/null || true; rmdir "$netrc_dir" 2>/dev/null || true' EXIT
   umask 077
-  printf 'machine 192.168.122.39 login aap-demo password %s\n' "$password" >"$netrc_file"
+  printf 'machine %s login aap-demo password %s\n' "$address" "$password" >"$netrc_file"
   unset password
-  "$callback" "$netrc_file" "$@"
+  "$callback" "$netrc_file" "$base_url" "$@"
 )
 
 _aap_demo_rhis_gitea_usage() {
@@ -50,8 +103,8 @@ _aap_demo_rhis_gitea_http_status() {
 }
 
 _aap_demo_rhis_gitea_sync_with_netrc() {
-  local netrc_file="$1" source_dir="$2" repository="$3" branch="$4" message="$5" ca_file="$6"
-  local api_base="https://192.168.122.39/api/v1" status payload
+  local netrc_file="$1" base_url="$2" source_dir="$3" repository="$4" branch="$5" message="$6" ca_file="$7"
+  local api_base="${base_url}/api/v1" git_base status payload
 
   status=$(_aap_demo_rhis_gitea_http_status "$netrc_file" "$ca_file" GET \
     "$api_base/repos/aap-demo/$repository") || {
@@ -92,9 +145,11 @@ _aap_demo_rhis_gitea_sync_with_netrc() {
     git -C "$source_dir" commit --message "$message"
   fi
   if git -C "$source_dir" remote get-url rhis-gitea >/dev/null 2>&1; then
-    git -C "$source_dir" remote set-url rhis-gitea "https://aap-demo@192.168.122.39/aap-demo/$repository.git"
+    git_base="https://aap-demo@${base_url#https://}"
+    git -C "$source_dir" remote set-url rhis-gitea "$git_base/aap-demo/$repository.git"
   else
-    git -C "$source_dir" remote add rhis-gitea "https://aap-demo@192.168.122.39/aap-demo/$repository.git"
+    git_base="https://aap-demo@${base_url#https://}"
+    git -C "$source_dir" remote add rhis-gitea "$git_base/aap-demo/$repository.git"
   fi
   git -C "$source_dir" -c "http.sslCAInfo=$ca_file" push --set-upstream rhis-gitea "$branch"
   printf '%s\n' "Synchronized $source_dir to local Gitea repository aap-demo/$repository on $branch."

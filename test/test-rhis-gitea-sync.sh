@@ -34,7 +34,7 @@ source "$repo_root/includes/rhis-gitea.sh"
 aap_demo_rhis_gitea_with_netrc() {
   local callback="$1"
   shift
-  "$callback" "$TEST_NETRC" "$@"
+  "$callback" "$TEST_NETRC" https://192.168.122.95:3000 "$@"
 }
 git() {
   case " $* " in
@@ -52,6 +52,8 @@ PATH="$test_dir/bin:$PATH" aap_demo_rhis_gitea_sync \
 "$real_git" -C "$test_dir/source" log -1 --format=%s | grep -Fxq 'Test RHIS source synchronization'
 grep -Fq '/api/v1/repos/aap-demo/rhis-provisioner-27' "$TEST_LOG"
 grep -Fq '/api/v1/user/repos' "$TEST_LOG"
+grep -Fq 'https://192.168.122.95:3000/api/v1/repos/aap-demo/rhis-provisioner-27' "$TEST_LOG"
+grep -Fq 'https://aap-demo@192.168.122.95:3000/aap-demo/rhis-provisioner-27.git' "$TEST_LOG"
 grep -Fq -- '--netrc-file' "$TEST_LOG"
 grep -Fq -- '--cacert' "$TEST_LOG"
 grep -Fq 'git -C' "$TEST_LOG"

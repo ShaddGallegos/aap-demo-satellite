@@ -10,6 +10,19 @@ attempts are omitted unless they explain a requirement of the final fix.
 
 ## Unreleased - cumulative changes since `39564b5`
 
+### Managed Gitea endpoint reconciliation
+
+The RHIS and automation-asset Gitea sync now resolves the managed Gitea HTTPS
+endpoint from its validated local VM state instead of using a stale fixed
+libvirt address. The same endpoint supplies the API URL, Git remote, and
+temporary netrc host. The resolver accepts only an HTTPS IPv4 address and a
+valid port from owned state, retains CA verification, and refuses missing or
+invalid state rather than falling back to an arbitrary endpoint.
+
+Focused tests cover endpoint-aware temporary credentials, API and Git remote
+construction, repository synchronization, and exclusion of the Vault password
+from output.
+
 ### Portable Private Automation Hub integration inspection
 
 The read-only Private Automation Hub inspection now removes base64 line wrapping
@@ -3045,6 +3058,7 @@ the replayed patch as complete.
 
 ## Edit history
 
+- `2026-12-26T04:26:20Z` — Requested by: user — Change: repair Gitea asset-sync endpoint wiring — Synopsis: Replaced the stale fixed Gitea address with validated managed state for the netrc, API, and Git remote, with focused endpoint and credential-redaction coverage.
 - `2026-12-25T21:45:17Z` — Requested by: user — Change: audit idempotency, setup tests, and integration wiring — Synopsis: Hardened portable PAH authorization rendering, added a long-header non-disclosure regression test, and recorded the remaining owned-lab qualification and SSH-trust boundaries.
 - `2026-12-25T19:26:55Z` — Requested by: user — Change: automatically synchronize owner commits to local and remote repositories — Synopsis: Added the opt-in owner direct-sync hook, matching main-branch guard, local test, and documented no-force-push recovery boundary.
 - `2026-12-25T04:11:55Z` — Requested by: user — Change: repair Grafana zero-reset cleanup SSH authentication — Synopsis: Reconciled the verified retained Grafana VM's owned admin key before cleanup after Fleet-key rotation, with focused regression coverage and no security-policy relaxation.
