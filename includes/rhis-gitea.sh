@@ -56,7 +56,7 @@ _aap_demo_rhis_gitea_endpoint() {
 }
 
 aap_demo_rhis_gitea_with_netrc() (
-  local callback="$1" netrc_dir netrc_file password endpoint base_url address
+  local callback="$1" netrc_dir netrc_file credential_file password endpoint base_url address
   shift
   endpoint=$(_aap_demo_rhis_gitea_endpoint) || return 1
   IFS=$'\t' read -r base_url address <<<"$endpoint"
@@ -66,11 +66,19 @@ aap_demo_rhis_gitea_with_netrc() (
   }
   netrc_dir=$(mktemp -d "${TMPDIR:-/tmp}/aap-demo-rhis-gitea.XXXXXX") || return 1
   netrc_file="$netrc_dir/.netrc"
-  trap 'unset password; shred -u "$netrc_file" 2>/dev/null || true; rmdir "$netrc_dir" 2>/dev/null || true' EXIT
+  credential_file="$netrc_dir/git-credentials"
+  trap 'unset password; shred -u "$netrc_file" "$credential_file" 2>/dev/null || true; rmdir "$netrc_dir" 2>/dev/null || true' EXIT
   umask 077
   printf 'machine %s login aap-demo password %s\n' "$address" "$password" >"$netrc_file"
+  git -c "credential.helper=store --file=$credential_file" credential approve <<EOF
+protocol=https
+host=${base_url#https://}
+username=aap-demo
+password=$password
+
+EOF
   unset password
-  "$callback" "$netrc_file" "$base_url" "$@"
+  "$callback" "$netrc_file" "$credential_file" "$base_url" "$@"
 )
 
 _aap_demo_rhis_gitea_usage() {
@@ -103,7 +111,7 @@ _aap_demo_rhis_gitea_http_status() {
 }
 
 _aap_demo_rhis_gitea_sync_with_netrc() {
-  local netrc_file="$1" base_url="$2" source_dir="$3" repository="$4" branch="$5" message="$6" ca_file="$7"
+  local netrc_file="$1" credential_file="$2" base_url="$3" source_dir="$4" repository="$5" branch="$6" message="$7" ca_file="$8"
   local api_base="${base_url}/api/v1" git_base status payload
 
   status=$(_aap_demo_rhis_gitea_http_status "$netrc_file" "$ca_file" GET \
@@ -151,7 +159,10 @@ _aap_demo_rhis_gitea_sync_with_netrc() {
     git_base="https://aap-demo@${base_url#https://}"
     git -C "$source_dir" remote add rhis-gitea "$git_base/aap-demo/$repository.git"
   fi
-  git -C "$source_dir" -c "http.sslCAInfo=$ca_file" push --set-upstream rhis-gitea "$branch"
+  GIT_TERMINAL_PROMPT=0 git -C "$source_dir" \
+    -c "http.sslCAInfo=$ca_file" \
+    -c "credential.helper=store --file=$credential_file" \
+    push --set-upstream rhis-gitea "$branch"
   printf '%s\n' "Synchronized $source_dir to local Gitea repository aap-demo/$repository on $branch."
 }
 

@@ -15,13 +15,16 @@ attempts are omitted unless they explain a requirement of the final fix.
 The RHIS and automation-asset Gitea sync now resolves the managed Gitea HTTPS
 endpoint from its validated local VM state instead of using a stale fixed
 libvirt address. The same endpoint supplies the API URL, Git remote, and
-temporary netrc host. The resolver accepts only an HTTPS IPv4 address and a
-valid port from owned state, retains CA verification, and refuses missing or
-invalid state rather than falling back to an arbitrary endpoint.
+temporary credentials for both the HTTP API and Git transport. The resolver
+accepts only an HTTPS IPv4 address and a valid port from owned state, retains
+CA verification, and refuses missing or invalid state rather than falling back
+to an arbitrary endpoint. The Git transport now receives an isolated,
+mode-0600 credential-store entry sourced from the same Vault value; prompts
+are disabled and both temporary credential files are securely removed on exit.
 
 Focused tests cover endpoint-aware temporary credentials, API and Git remote
-construction, repository synchronization, and exclusion of the Vault password
-from output.
+construction, non-interactive repository synchronization, temporary-file
+cleanup, and exclusion of the Vault password from output.
 
 ### Portable Private Automation Hub integration inspection
 
@@ -3057,6 +3060,8 @@ the replayed patch as complete.
 <!-- markdownlint-disable MD013 -->
 
 ## Edit history
+
+- `2026-12-26T04:40:30Z` — Requested by: user — Change: repair Lightwell Gitea phase failure — Synopsis: Recorded endpoint reconciliation and non-interactive, temporary Git credential handoff for managed Gitea asset synchronization.
 
 - `2026-12-26T04:26:20Z` — Requested by: user — Change: repair Gitea asset-sync endpoint wiring — Synopsis: Replaced the stale fixed Gitea address with validated managed state for the netrc, API, and Git remote, with focused endpoint and credential-redaction coverage.
 - `2026-12-25T21:45:17Z` — Requested by: user — Change: audit idempotency, setup tests, and integration wiring — Synopsis: Hardened portable PAH authorization rendering, added a long-header non-disclosure regression test, and recorded the remaining owned-lab qualification and SSH-trust boundaries.

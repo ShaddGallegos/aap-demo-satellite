@@ -5,10 +5,12 @@ repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 test_dir=$(mktemp -d)
 trap 'rm -rf -- "$test_dir"' EXIT
 real_git=$(command -v git)
-export REAL_GIT TEST_LOG="$test_dir/calls.log" TEST_NETRC="$test_dir/netrc"
+export REAL_GIT TEST_LOG="$test_dir/calls.log" TEST_NETRC="$test_dir/netrc" TEST_GIT_CREDENTIALS="$test_dir/git-credentials"
 mkdir -p "$test_dir/bin" "$test_dir/source"
 printf 'machine 192.168.122.39 login aap-demo password test-only\n' >"$TEST_NETRC"
 chmod 600 "$TEST_NETRC"
+printf 'https://aap-demo:test-only@192.168.122.95%%3a3000\n' >"$TEST_GIT_CREDENTIALS"
+chmod 600 "$TEST_GIT_CREDENTIALS"
 touch "$test_dir/gitea-ca.crt"
 
 cat >"$test_dir/bin/curl" <<'EOF'
@@ -34,11 +36,16 @@ source "$repo_root/includes/rhis-gitea.sh"
 aap_demo_rhis_gitea_with_netrc() {
   local callback="$1"
   shift
-  "$callback" "$TEST_NETRC" https://192.168.122.95:3000 "$@"
+  "$callback" "$TEST_NETRC" "$TEST_GIT_CREDENTIALS" https://192.168.122.95:3000 "$@"
 }
 git() {
   case " $* " in
-    *' push '* | *' remote '*)
+    *' push '*)
+      [ "${GIT_TERMINAL_PROMPT:-}" = 0 ] || exit 93
+      printf 'git %s\n' "$*" >>"$TEST_LOG"
+      return 0
+      ;;
+    *' remote '*)
       printf 'git %s\n' "$*" >>"$TEST_LOG"
       return 0
       ;;
@@ -57,6 +64,7 @@ grep -Fq 'https://aap-demo@192.168.122.95:3000/aap-demo/rhis-provisioner-27.git'
 grep -Fq -- '--netrc-file' "$TEST_LOG"
 grep -Fq -- '--cacert' "$TEST_LOG"
 grep -Fq 'git -C' "$TEST_LOG"
+grep -Fq "credential.helper=store --file=$TEST_GIT_CREDENTIALS" "$TEST_LOG"
 if grep -Fq 'test-only' "$TEST_LOG" "$test_dir/output"; then
   echo 'FAIL: test credential leaked into sync output' >&2
   exit 1
