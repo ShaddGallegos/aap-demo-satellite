@@ -26,6 +26,17 @@ Focused tests cover endpoint-aware temporary credentials, API and Git remote
 construction, non-interactive repository synchronization, temporary-file
 cleanup, and exclusion of the Vault password from output.
 
+### Idempotent generated Gitea asset synchronization
+
+The managed `aap-demo/aap-demo-automation` repository now reconciles an
+existing generated `main` branch before publishing the next committed asset
+snapshot. It compares the branch with the generated snapshot, skips an
+unchanged revision, or adds a normal merge commit that retains prior generated
+history and makes the source-authoritative snapshot the next branch state. It
+does not force-push, prompt for a password, weaken TLS, or overwrite an
+unrelated repository. A focused regression test covers the existing-branch
+reconciliation sequence and non-interactive Git transport.
+
 ### Portable Private Automation Hub integration inspection
 
 The read-only Private Automation Hub inspection now removes base64 line wrapping
@@ -3060,6 +3071,8 @@ the replayed patch as complete.
 <!-- markdownlint-disable MD013 -->
 
 ## Edit history
+
+- `2026-12-26T19:30:55Z` — Requested by: user — Change: repair repeated Lightwell Gitea installation failure — Synopsis: Recorded generated-asset branch reconciliation without force-pushes or interactive credential prompts.
 
 - `2026-12-26T04:40:30Z` — Requested by: user — Change: repair Lightwell Gitea phase failure — Synopsis: Recorded endpoint reconciliation and non-interactive, temporary Git credential handoff for managed Gitea asset synchronization.
 

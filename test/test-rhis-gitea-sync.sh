@@ -40,6 +40,18 @@ aap_demo_rhis_gitea_with_netrc() {
 }
 git() {
   case " $* " in
+    *' ls-remote '* | *' fetch '*)
+      [ "${GIT_TERMINAL_PROMPT:-}" = 0 ] || exit 93
+      printf 'git %s\n' "$*" >>"$TEST_LOG"
+      return 0
+      ;;
+    *' diff --quiet HEAD FETCH_HEAD '*)
+      return 1
+      ;;
+    *' merge --allow-unrelated-histories '*)
+      printf 'git %s\n' "$*" >>"$TEST_LOG"
+      return 0
+      ;;
     *' push '*)
       [ "${GIT_TERMINAL_PROMPT:-}" = 0 ] || exit 93
       printf 'git %s\n' "$*" >>"$TEST_LOG"
@@ -65,6 +77,10 @@ grep -Fq -- '--netrc-file' "$TEST_LOG"
 grep -Fq -- '--cacert' "$TEST_LOG"
 grep -Fq 'git -C' "$TEST_LOG"
 grep -Fq "credential.helper=store --file=$TEST_GIT_CREDENTIALS" "$TEST_LOG"
+grep -Fq 'git -C' "$TEST_LOG"
+grep -Fq 'ls-remote --exit-code --heads rhis-gitea refs/heads/main' "$TEST_LOG"
+grep -Fq 'fetch --no-tags rhis-gitea refs/heads/main' "$TEST_LOG"
+grep -Fq 'merge --allow-unrelated-histories --strategy=ours --no-edit FETCH_HEAD' "$TEST_LOG"
 if grep -Fq 'test-only' "$TEST_LOG" "$test_dir/output"; then
   echo 'FAIL: test credential leaked into sync output' >&2
   exit 1

@@ -43,9 +43,10 @@ After Gitea is ready, the same install creates or updates the private
 `aap-demo/aap-demo-automation` repository. It contains the committed project
 scripts, shared helpers, playbooks, roles, add-on assets, configuration,
 Satellite assets, and Python automation support code needed as a reviewed AAP
-source library. Re-running `aap-demo enable gitea` refreshes that repository
-from the current committed source revision without overwriting an unrelated
-repository.
+source library. The committed source checkout is authoritative: re-running
+`aap-demo enable gitea` refreshes that repository from the current revision,
+preserves earlier generated commits as Git history, and does not force-push or
+overwrite an unrelated repository.
 
 ## Prerequisites
 
@@ -100,7 +101,9 @@ repositories for tenant or scenario work. The generated asset repository is
 derived only from tracked committed files. It deliberately excludes uncommitted
 files, local state, the Vault, credentials, pull secrets, and source history.
 Commit reviewed asset changes in the source checkout and rerun
-`aap-demo enable gitea` to publish the next asset-library revision.
+`aap-demo enable gitea` to publish the next asset-library revision. Do not
+make direct working-tree edits in this generated repository; commit them in
+the source checkout instead.
 
 Supply credentials interactively or through a scoped credential manager, not
 in URLs. For AAP, use a Source Control credential and the real clone URL.
@@ -165,6 +168,10 @@ CRC and Satellite were left running. No CI runner, demo PR merge, production
 deployment, full lab uninstall, or GitHub push was performed.
 
 ## Edit history
+
+- `2026-12-26T19:30:55Z` — Requested by: user — Change: make Lightwell Gitea retries reliable —
+  Synopsis: Documented source-authoritative, non-force generated-asset history reconciliation and the
+  simple rerun path.
 
 - `2026-12-24T22:30:17Z` — Requested by: user — Change: include scripts, playbooks, and roles in Gitea installation —
   Synopsis: Documented the private, committed-only automation asset repository seeded during Gitea reconciliation.

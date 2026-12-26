@@ -112,7 +112,7 @@ _aap_demo_rhis_gitea_http_status() {
 
 _aap_demo_rhis_gitea_sync_with_netrc() {
   local netrc_file="$1" credential_file="$2" base_url="$3" source_dir="$4" repository="$5" branch="$6" message="$7" ca_file="$8"
-  local api_base="${base_url}/api/v1" git_base status payload
+  local api_base="${base_url}/api/v1" git_base status payload remote_branch_status
 
   status=$(_aap_demo_rhis_gitea_http_status "$netrc_file" "$ca_file" GET \
     "$api_base/repos/aap-demo/$repository") || {
@@ -158,6 +158,30 @@ _aap_demo_rhis_gitea_sync_with_netrc() {
   else
     git_base="https://aap-demo@${base_url#https://}"
     git -C "$source_dir" remote add rhis-gitea "$git_base/aap-demo/$repository.git"
+  fi
+
+  if GIT_TERMINAL_PROMPT=0 git -C "$source_dir" \
+    -c "http.sslCAInfo=$ca_file" \
+    -c "credential.helper=store --file=$credential_file" \
+    ls-remote --exit-code --heads rhis-gitea "refs/heads/$branch" >/dev/null; then
+    GIT_TERMINAL_PROMPT=0 git -C "$source_dir" \
+      -c "http.sslCAInfo=$ca_file" \
+      -c "credential.helper=store --file=$credential_file" \
+      fetch --no-tags rhis-gitea "refs/heads/$branch"
+    if git -C "$source_dir" diff --quiet HEAD FETCH_HEAD; then
+      printf '%s\n' "Local Gitea repository aap-demo/$repository is already synchronized on $branch."
+      return 0
+    fi
+    git -C "$source_dir" merge --allow-unrelated-histories --strategy=ours --no-edit FETCH_HEAD || {
+      _err "Could not reconcile the generated local Gitea repository history"
+      return 1
+    }
+  else
+    remote_branch_status=$?
+    [ "$remote_branch_status" -eq 2 ] || {
+      _err "Could not inspect the local Gitea branch before synchronization"
+      return 1
+    }
   fi
   GIT_TERMINAL_PROMPT=0 git -C "$source_dir" \
     -c "http.sslCAInfo=$ca_file" \
