@@ -60,3 +60,14 @@ spec:
     name: orchestrator-postgres
   name: temporal_visibility
   owner: orchestrator
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: execution-plane
+  namespace: __NAMESPACE__
+spec:
+  cluster:
+    name: orchestrator-postgres
+  name: execution_plane
+  owner: orchestrator

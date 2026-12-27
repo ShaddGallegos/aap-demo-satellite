@@ -62,13 +62,28 @@ for required_field in \
   'kind: AutomationOrchestrator' \
   '  backend:' \
   '  ui:' \
-  '  worker:'; do
+  '  worker:' \
+  '    executionPlaneDatabase:' \
+  '        name: automation-orchestrator-execution-plane-database'; do
   if ! echo "$default_cr" | grep -q "$required_field"; then
     echo "FAIL: rendered CR is missing '${required_field}'" >&2
     exit 1
   fi
 done
 echo "PASS: replica values are rendered in the AutomationOrchestrator CR"
+
+for required_database in execution-plane execution_plane; do
+  if ! grep -q "$required_database" "${REPO_ROOT}/addons/ao/manifests/postgres-cluster.yaml"; then
+    echo "FAIL: execution-plane database manifest is missing '${required_database}'" >&2
+    exit 1
+  fi
+done
+if ! grep -q 'automation-orchestrator-execution-plane-database' \
+  "${REPO_ROOT}/addons/ao/deploy.sh"; then
+  echo "FAIL: AO deploy script does not reconcile execution-plane credentials" >&2
+  exit 1
+fi
+echo "PASS: execution-plane database credentials and manifest are reconciled"
 
 if grep -q 'kubectl scale' "${REPO_ROOT}/addons/ao/deploy.sh"; then
   echo "FAIL: AO deploy script contains direct replica scaling" >&2

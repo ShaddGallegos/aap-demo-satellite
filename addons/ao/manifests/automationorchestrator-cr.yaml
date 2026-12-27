@@ -41,3 +41,6 @@ spec:
     temporalDatabase:
       secretRef:
         name: temporal-postgres-secret
+    executionPlaneDatabase:
+      secretRef:
+        name: automation-orchestrator-execution-plane-database

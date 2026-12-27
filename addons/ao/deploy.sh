@@ -1168,7 +1168,7 @@ ensure_postgres_database() {
 wait_for_ao_postgres_databases() {
   local _cr _db_pg _i _applied
   if cnpg_database_crd_available; then
-    for _cr in orchestrator temporal temporal-visibility; do
+    for _cr in orchestrator temporal temporal-visibility execution-plane; do
       for _i in $(seq 1 30); do
         _applied=$(kubectl get database "$_cr" -n "$NAMESPACE" \
           -o jsonpath='{.status.applied}' 2>/dev/null || echo "")
@@ -1179,18 +1179,18 @@ wait_for_ao_postgres_databases() {
       done
     done
   fi
-  for _db_pg in orchestrator temporal temporal_visibility; do
+  for _db_pg in orchestrator temporal temporal_visibility execution_plane; do
     if ! postgres_database_exists "$_db_pg"; then
       ensure_postgres_database "$_db_pg"
     fi
   done
-  for _db_pg in orchestrator temporal temporal_visibility; do
+  for _db_pg in orchestrator temporal temporal_visibility execution_plane; do
     if ! postgres_database_exists "$_db_pg"; then
       echo "ERROR: PostgreSQL database ${_db_pg} was not created."
       exit 1
     fi
   done
-  echo "✓ PostgreSQL databases ready (orchestrator, temporal, temporal_visibility)"
+  echo "✓ PostgreSQL databases ready (orchestrator, temporal, temporal_visibility, execution_plane)"
 }
 
 ao_pull_secret_is_dockerconfig() {
@@ -1598,6 +1598,19 @@ metadata:
 type: kubernetes.io/basic-auth
 stringData:
   database: temporal_visibility
+  host: ${PG_HOST}
+  password: ${PG_PASSWORD}
+  port: "5432"
+  username: orchestrator
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: automation-orchestrator-execution-plane-database
+  namespace: ${NAMESPACE}
+type: kubernetes.io/basic-auth
+stringData:
+  database: execution_plane
   host: ${PG_HOST}
   password: ${PG_PASSWORD}
   port: "5432"

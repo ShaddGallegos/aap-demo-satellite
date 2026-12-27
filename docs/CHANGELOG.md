@@ -10,6 +10,19 @@ attempts are omitted unless they explain a requirement of the final fix.
 
 ## Unreleased - cumulative changes since `39564b5`
 
+### Automation Orchestrator execution-plane database contract
+
+The AO installer now creates the required execution-plane PostgreSQL credential
+and database before it applies the Automation Orchestrator custom resource. The
+CR explicitly references that credential, and readiness validation includes the
+new database. This fixes an AAP 2.7 operator configuration rejection caused by
+the absent legacy execution-plane secret while retaining the existing shared
+PostgreSQL password, CA verification, and non-plaintext secret handling.
+
+Focused manifest and replica-profile tests cover the secret reference and
+execution-plane database declaration. Live AO reconciliation remains subject to
+the existing cluster, image, and operator readiness checks.
+
 ### Managed Gitea endpoint reconciliation
 
 The RHIS and automation-asset Gitea sync now resolves the managed Gitea HTTPS
@@ -3071,6 +3084,9 @@ the replayed patch as complete.
 <!-- markdownlint-disable MD013 -->
 
 ## Edit history
+
+- `2026-12-27T17:12:52Z` — Requested by: user — Change: repair failed Lightwell AO phase —
+  Synopsis: Added the required AO execution-plane database and credential contract with regression coverage.
 
 - `2026-12-26T19:30:55Z` — Requested by: user — Change: repair repeated Lightwell Gitea installation failure — Synopsis: Recorded generated-asset branch reconciliation without force-pushes or interactive credential prompts.
 
