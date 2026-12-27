@@ -10,6 +10,15 @@ attempts are omitted unless they explain a requirement of the final fix.
 
 ## Unreleased - cumulative changes since `39564b5`
 
+### Responsive More tools navigation repair
+
+The dashboard navigation now wraps at narrow widths and high zoom instead of
+forcing the **More tools** disclosure into a separate, clipped row. The
+disclosure remains a keyboard-operable native control; its bounded menu overlays
+following content on every viewport rather than being trapped inside the
+navigation strip. No dashboard action, data source, credential, or external
+asset changed.
+
 ### AO demo-source recovery continuity
 
 When a reviewed non-public source is already configured for the AAP
@@ -3100,6 +3109,8 @@ the replayed patch as complete.
 
 ## Edit history
 
+- `2026-12-27T20:24:04Z` — Requested by: user — Change: repair More tools navigation —
+  Synopsis: Restored wrap-safe primary navigation and an unclipped advanced-tools disclosure.
 - `2026-12-27T17:56:39Z` — Requested by: user — Change: complete failed Lightwell AO recovery —
   Synopsis: Recorded preservation of a verified reviewed AO project source across normal reruns.
 - `2026-12-27T17:12:52Z` — Requested by: user — Change: repair failed Lightwell AO phase —

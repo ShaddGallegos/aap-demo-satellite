@@ -57,7 +57,7 @@ html {
 .advanced-tools {
   position: relative;
   flex: 0 0 auto;
-  margin-left: auto;
+  margin-left: 0;
 }
 
 .advanced-tools summary {
@@ -70,6 +70,7 @@ html {
   cursor: pointer;
   font-weight: 600;
   list-style: none;
+  white-space: nowrap;
 }
 
 .advanced-tools summary:hover {
@@ -156,7 +157,8 @@ body.compact-density .details-grid {
   top: calc(100% + 0.25rem);
   right: 0;
   display: grid;
-  min-inline-size: 12rem;
+  min-inline-size: min(12rem, calc(100vw - 2rem));
+  max-inline-size: min(20rem, calc(100vw - 2rem));
   padding: 0.5rem;
   border: 1px solid var(--border);
   background: #fff;
@@ -2964,19 +2966,18 @@ footer {
 }
 
 .view-menu {
-  row-gap: 0;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-  scrollbar-gutter: stable;
+  row-gap: 0.35rem;
+  flex-wrap: wrap;
+  overflow: visible;
+  scrollbar-gutter: auto;
 }
 
 .view-menu .filter-button {
   flex: 0 0 auto;
 }
 
-/* Preserve readable labels at high zoom while keeping the primary navigation
- * available as a single, touch-scrollable row. */
+/* Preserve readable labels at high zoom by allowing the primary navigation to
+ * wrap. This leaves the More tools menu free to overlay the next region. */
 .view-menu {
   gap: 0.5rem;
   padding-block: 0.35rem;
@@ -3241,20 +3242,15 @@ footer {
   }
 
   .advanced-tools {
-    width: 100%;
     margin-left: 0;
   }
 
   .advanced-tools summary {
-    width: 100%;
-    justify-content: space-between;
+    min-inline-size: 0;
   }
 
   .advanced-tools-menu {
-    position: static;
-    width: 100%;
-    min-inline-size: 0;
-    margin-top: 0.25rem;
-    box-shadow: none;
+    right: auto;
+    left: 0;
   }
 }
