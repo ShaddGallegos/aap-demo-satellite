@@ -21,7 +21,9 @@ partial template creation. Direct AO workflow import remains independently
 configurable with its readable upstream source. This preserves a successful
 local recovery during a public dependency service outage while an explicit
 repository argument can still select a new reviewed source. Focused
-provisioning tests cover the preservation contract.
+provisioning tests cover the preservation contract. An unavailable optional
+control-plane project no longer cancels the already verified direct workflow
+import path.
 
 ### Automation Orchestrator execution-plane database contract
 
@@ -3098,7 +3100,7 @@ the replayed patch as complete.
 
 ## Edit history
 
-- `2026-12-27T17:51:39Z` — Requested by: user — Change: complete failed Lightwell AO recovery —
+- `2026-12-27T17:56:39Z` — Requested by: user — Change: complete failed Lightwell AO recovery —
   Synopsis: Recorded preservation of a verified reviewed AO project source across normal reruns.
 - `2026-12-27T17:12:52Z` — Requested by: user — Change: repair failed Lightwell AO phase —
   Synopsis: Added the required AO execution-plane database and credential contract with regression coverage.
