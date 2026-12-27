@@ -10,6 +10,19 @@ attempts are omitted unless they explain a requirement of the final fix.
 
 ## Unreleased - cumulative changes since `39564b5`
 
+### AO demo-source recovery continuity
+
+When a reviewed non-public source is already configured for the AAP
+Orchestrator Demos project, a normal AO rerun now retains that source and its
+configured revision instead of silently reverting to the public upstream
+default. Template reconciliation now uses Controller's published-playbook list
+and skips only paths absent from the pinned source, rather than failing after a
+partial template creation. Direct AO workflow import remains independently
+configurable with its readable upstream source. This preserves a successful
+local recovery during a public dependency service outage while an explicit
+repository argument can still select a new reviewed source. Focused
+provisioning tests cover the preservation contract.
+
 ### Automation Orchestrator execution-plane database contract
 
 The AO installer now creates the required execution-plane PostgreSQL credential
@@ -3085,6 +3098,8 @@ the replayed patch as complete.
 
 ## Edit history
 
+- `2026-12-27T17:51:39Z` — Requested by: user — Change: complete failed Lightwell AO recovery —
+  Synopsis: Recorded preservation of a verified reviewed AO project source across normal reruns.
 - `2026-12-27T17:12:52Z` — Requested by: user — Change: repair failed Lightwell AO phase —
   Synopsis: Added the required AO execution-plane database and credential contract with regression coverage.
 

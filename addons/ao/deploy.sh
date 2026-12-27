@@ -891,8 +891,10 @@ sync_ao_demos() {
     --aap-integration-id "$_aap_integration"
   )
   _import_args+=(
-    --repository "${AO_DEMOS_REPOSITORY:-https://github.com/ansible-tmm/aap-orchestrator-demos}"
-    --ref "${AO_DEMOS_REF:-abcc1a1482a}"
+    # The AAP project may use a reviewed private dependency-cache mirror,
+    # while the direct importer still needs an anonymously readable archive.
+    --repository "${AO_DEMOS_IMPORT_REPOSITORY:-https://github.com/ansible-tmm/aap-orchestrator-demos}"
+    --ref "${AO_DEMOS_IMPORT_REF:-${AO_DEMOS_REF:-abcc1a1482a}}"
   )
   # Keep the local Satellite intake workflow separate from the caller-selected
   # upstream catalog. It contains no registry credential and only launches the

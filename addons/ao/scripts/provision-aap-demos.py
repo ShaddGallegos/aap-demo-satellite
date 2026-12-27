@@ -232,6 +232,17 @@ class AAP:
         result = self.request(f"/{endpoint}/?name={urllib.parse.quote(name)}")
         return next(iter(result.get("results", [])), None)
 
+    def project_playbooks(self, project_id: int) -> set[str]:
+        """Return only Controller-published playbook paths for a project."""
+        playbooks = self.request(f"/projects/{project_id}/playbooks/")
+        if isinstance(playbooks, dict):
+            playbooks = playbooks.get("results") or playbooks.get("playbooks") or []
+        return {
+            item["name"] if isinstance(item, dict) else item
+            for item in playbooks
+            if isinstance(item, str) or isinstance(item, dict) and isinstance(item.get("name"), str)
+        }
+
     def wait_for_project_sync(self, project_id: int, timeout: int = 180) -> None:
         """Wait until git SCM has playbooks; create job templates fails before that."""
         # Reusing an already-synced project is common on re-enable and avoids
@@ -240,10 +251,7 @@ class AAP:
         project = self.request(f"/projects/{project_id}/")
         last_status = str(project.get("status") or "unknown")
         if last_status == "successful":
-            playbooks = self.request(f"/projects/{project_id}/playbooks/")
-            if isinstance(playbooks, dict):
-                playbooks = playbooks.get("results") or playbooks.get("playbooks") or []
-            if playbooks:
+            if self.project_playbooks(project_id):
                 return
 
         try:
@@ -256,10 +264,7 @@ class AAP:
             project = self.request(f"/projects/{project_id}/")
             last_status = str(project.get("status") or "unknown")
             if last_status == "successful":
-                playbooks = self.request(f"/projects/{project_id}/playbooks/")
-                if isinstance(playbooks, dict):
-                    playbooks = playbooks.get("results") or playbooks.get("playbooks") or []
-                if playbooks:
+                if self.project_playbooks(project_id):
                     return
             if last_status in {"failed", "error", "canceled"}:
                 raise RuntimeError(f"AAP project {project_id} sync ended with status {last_status}")
@@ -307,6 +312,19 @@ def main() -> int:
     organization = organizations[0]
 
     project = api.find("projects", PROJECT_NAME)
+    # A prior successful local-mirror recovery is authoritative on rerun.  Do
+    # not replace it with the public default merely because the caller did not
+    # repeat its repository/ref overrides.  This preserves the reviewed local
+    # source while a public Galaxy outage is being recovered from, and still
+    # lets an explicit caller-provided repository or ref take precedence.
+    if project and args.demo_repository == PROJECT_URL:
+        current_repository = str(project.get("scm_url") or "")
+        if current_repository.startswith("https://") and current_repository != PROJECT_URL:
+            args.demo_repository = current_repository
+            current_ref = str(project.get("scm_branch") or "")
+            if current_ref:
+                args.demo_ref = current_ref
+            print("  ✓ Reusing the existing reviewed AAP demo project source")
     project_payload = {
         "name": PROJECT_NAME,
         "description": "Playbooks used by the aap-orchestrator-demos AO workflows",
@@ -340,7 +358,12 @@ def main() -> int:
     default_inventory_id = inventories[0]["id"] if inventories else None
     fleet_inventory = api.find("inventories", "Fleet")
     fleet_credential = api.find("credentials", "Fleet SSH Key")
-    for name, playbook in TEMPLATES:
+    available_playbooks = api.project_playbooks(project_id)
+    supported_templates = [(name, playbook) for name, playbook in TEMPLATES if playbook in available_playbooks]
+    unavailable_templates = len(TEMPLATES) - len(supported_templates)
+    if unavailable_templates:
+        print(f"  ✓ Skipped {unavailable_templates} templates not present in the pinned demo source")
+    for name, playbook in supported_templates:
         inventory_id = (
             fleet_inventory["id"]
             if name in FLEET_TARGET_TEMPLATES and fleet_inventory
@@ -367,7 +390,7 @@ def main() -> int:
             print(f"  ✓ AAP template created: {name}")
         if name in FLEET_TARGET_TEMPLATES and fleet_credential:
             ensure_template_machine_credential(api, template_id, fleet_credential)
-    print(f"✓ AAP demo project synchronized ({len(TEMPLATES)} job templates)")
+    print(f"✓ AAP demo project synchronized ({len(supported_templates)} supported job templates)")
 
     if args.ao_api_url and args.ao_token:
         control_project = api.find("projects", CONTROL_PROJECT_NAME)

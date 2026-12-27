@@ -35,6 +35,53 @@ def test_reuses_successfully_synced_project():
     ]
 
 
+def test_existing_reviewed_local_source_is_not_replaced_by_public_default(monkeypatch):
+    api = object.__new__(MODULE.AAP)
+    project = {
+        "id": 42,
+        "scm_url": "https://192.0.2.10:3000/aap-demo/aap-orchestrator-demos.git",
+        "scm_branch": "main",
+    }
+    captured = {}
+
+    def request(path, method="GET", payload=None):
+        if path == "/organizations/?name=Default":
+            return {"results": [{"id": 1}]}
+        if path == "/projects/?name=AAP%20Orchestrator%20Demos":
+            return {"results": [project]}
+        if path == "/projects/42/" and method == "PATCH":
+            captured.update(payload)
+            return project
+        if path == "/projects/42/":
+            return {"status": "successful"}
+        if path == "/projects/42/playbooks/":
+            return {"results": [{"name": "ready.yml"}]}
+        if path == "/job_templates/?page_size=200":
+            return {"results": []}
+        if path == "/inventories/?organization=1&page_size=1":
+            return {"results": []}
+        if path == "/inventories/?name=Fleet":
+            return {"results": []}
+        if path == "/credentials/?name=Fleet%20SSH%20Key":
+            return {"results": []}
+        raise AssertionError(f"unexpected API call: {path} {method}")
+
+    api.request = request
+    monkeypatch.setattr(MODULE, "AAP", lambda route, token: api)
+    monkeypatch.setattr(
+        "sys.argv",
+        ["provision-aap-demos.py", "--route", "aap.example.test", "--token", "fixture"],
+    )
+    # Stop after the source project is reconciled; template creation is not
+    # relevant to the source-preservation contract.
+    monkeypatch.setattr(MODULE, "TEMPLATES", [])
+    monkeypatch.setattr(MODULE, "EXTERNAL_PRODUCT_DEMOS_TEMPLATES", set())
+
+    assert MODULE.main() == 0
+    assert captured["scm_url"] == project["scm_url"]
+    assert captured["scm_branch"] == "main"
+
+
 def test_missing_license_message_includes_aap_address():
     output = io.StringIO()
     with redirect_stdout(output):
@@ -130,6 +177,7 @@ def test_machine_credential_binding_is_idempotent_and_replaces_other_machine_cre
 
 if __name__ == "__main__":
     test_reuses_successfully_synced_project()
+    # The monkeypatch fixture is supplied by pytest for this focused contract.
     test_missing_license_message_includes_aap_address()
     test_control_job_extra_vars_include_agent_binding()
     test_only_remote_host_templates_target_fleet()
