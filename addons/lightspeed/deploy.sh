@@ -30,20 +30,33 @@ MODEL_API_KEY="${LIGHTSPEED_MODEL_API_KEY:-ollama}"
 # Keep the override for constrained CI, but avoid declaring that healthy work a
 # failed full-demo phase by default.
 ROLLOUT_TIMEOUT="${LIGHTSPEED_ROLLOUT_TIMEOUT:-1200s}"
-# The operator defaults allocate 500m CPU / 5Gi memory to both services. The
-# local model API only needs 200m / 2Gi, while the chatbot's RAG stack retains
-# its proven 500m / 5Gi request. This matters on a one-node AAP/Ollama demo.
-API_CPU_REQUEST="${LIGHTSPEED_API_CPU_REQUEST:-200m}"
+# A full local AAP/Ollama demo can leave less than 400m CPU unallocated on its
+# single OpenShift node. Keep both Lightspeed workloads schedulable there: their
+# CPU limits preserve burst capacity while the 100m requests reserve only 200m
+# together. The chatbot's RAG stack retains its 5Gi memory request.
+API_CPU_REQUEST="${LIGHTSPEED_API_CPU_REQUEST:-100m}"
 API_MEMORY_REQUEST="${LIGHTSPEED_API_MEMORY_REQUEST:-2Gi}"
 API_CPU_LIMIT="${LIGHTSPEED_API_CPU_LIMIT:-1000m}"
 API_MEMORY_LIMIT="${LIGHTSPEED_API_MEMORY_LIMIT:-4Gi}"
-CHATBOT_CPU_REQUEST="${LIGHTSPEED_CHATBOT_CPU_REQUEST:-500m}"
+CHATBOT_CPU_REQUEST="${LIGHTSPEED_CHATBOT_CPU_REQUEST:-100m}"
 CHATBOT_MEMORY_REQUEST="${LIGHTSPEED_CHATBOT_MEMORY_REQUEST:-5Gi}"
 CHATBOT_CPU_LIMIT="${LIGHTSPEED_CHATBOT_CPU_LIMIT:-1500m}"
 CHATBOT_MEMORY_LIMIT="${LIGHTSPEED_CHATBOT_MEMORY_LIMIT:-8Gi}"
 
 _err() { printf 'ERROR: %s\n' "$*" >&2; }
 _log() { printf '  %s\n' "$*"; }
+
+wait_for_deployment_reconcile() {
+  local deployment="$1" generation
+
+  generation=$(kubectl get deployment "$deployment" -n "$NAMESPACE" \
+    -o jsonpath='{.metadata.generation}')
+  if ! kubectl wait --for="jsonpath={.status.observedGeneration}=${generation}" \
+    "deploy/${deployment}" -n "$NAMESPACE" --timeout="$ROLLOUT_TIMEOUT"; then
+    _err "Lightspeed deployment ${deployment} did not observe its current resource profile"
+    return 1
+  fi
+}
 
 ACTION="${1:-deploy}"
 
@@ -145,6 +158,30 @@ child_patch=$(jq -n \
 }')
 kubectl patch ansiblelightspeed "$CR_NAME" -n "$NAMESPACE" --type=merge -p "$child_patch"
 
+_log "▸ Waiting for Lightspeed chatbot deployment..."
+if ! kubectl wait --for=create "deploy/${CR_NAME}-chatbot-api" -n "$NAMESPACE" --timeout="$ROLLOUT_TIMEOUT"; then
+  _err "Lightspeed chatbot deployment ${CR_NAME}-chatbot-api never appeared."
+  exit 1
+fi
+chatbot_deployment_patch=$(jq -n \
+  --arg cpu_request "$CHATBOT_CPU_REQUEST" --arg memory_request "$CHATBOT_MEMORY_REQUEST" \
+  --arg cpu_limit "$CHATBOT_CPU_LIMIT" --arg memory_limit "$CHATBOT_MEMORY_LIMIT" '{
+  spec: {template: {spec: {containers: [{name: "ansible-chatbot", resources: {
+    requests: {cpu: $cpu_request, memory: $memory_request},
+    limits: {cpu: $cpu_limit, memory: $memory_limit}
+  }}]}}, strategy: {type: "Recreate", rollingUpdate: null}}
+}')
+kubectl patch deployment "${CR_NAME}-chatbot-api" -n "$NAMESPACE" --type=strategic -p "$chatbot_deployment_patch"
+wait_for_deployment_reconcile "${CR_NAME}-chatbot-api"
+kubectl rollout status "deploy/${CR_NAME}-chatbot-api" -n "$NAMESPACE" \
+  --timeout="$ROLLOUT_TIMEOUT" || {
+  _err "Lightspeed chatbot failed to roll out; the assistant is not ready."
+  exit 1
+}
+
+# The AAP 2.7 operator reconciles the chatbot before creating the API. Waiting
+# in that same order makes an exhausted single-node cluster report the actual
+# unschedulable workload instead of an unrelated missing-API timeout.
 _log "▸ Waiting for Lightspeed API deployment..."
 if ! kubectl wait --for=create "deploy/${CR_NAME}-api" -n "$NAMESPACE" --timeout="$ROLLOUT_TIMEOUT"; then
   _err "Lightspeed API deployment ${CR_NAME}-api never appeared in namespace ${NAMESPACE}"
@@ -169,30 +206,11 @@ api_deployment_patch=$(jq -n \
   }}, strategy: {type: "Recreate", rollingUpdate: null}}
 }')
 kubectl patch deployment "${CR_NAME}-api" -n "$NAMESPACE" --type=strategic -p "$api_deployment_patch"
+wait_for_deployment_reconcile "${CR_NAME}-api"
 if ! kubectl rollout status "deploy/${CR_NAME}-api" -n "$NAMESPACE" --timeout="$ROLLOUT_TIMEOUT"; then
   _err "Lightspeed API deployment ${CR_NAME}-api failed to roll out"
   exit 1
 fi
-
-_log "▸ Waiting for Lightspeed chatbot deployment..."
-if ! kubectl wait --for=create "deploy/${CR_NAME}-chatbot-api" -n "$NAMESPACE" --timeout="$ROLLOUT_TIMEOUT"; then
-  _err "Lightspeed chatbot deployment ${CR_NAME}-chatbot-api never appeared."
-  exit 1
-fi
-chatbot_deployment_patch=$(jq -n \
-  --arg cpu_request "$CHATBOT_CPU_REQUEST" --arg memory_request "$CHATBOT_MEMORY_REQUEST" \
-  --arg cpu_limit "$CHATBOT_CPU_LIMIT" --arg memory_limit "$CHATBOT_MEMORY_LIMIT" '{
-  spec: {template: {spec: {containers: [{name: "ansible-chatbot", resources: {
-    requests: {cpu: $cpu_request, memory: $memory_request},
-    limits: {cpu: $cpu_limit, memory: $memory_limit}
-  }}]}}, strategy: {type: "Recreate", rollingUpdate: null}}
-}')
-kubectl patch deployment "${CR_NAME}-chatbot-api" -n "$NAMESPACE" --type=strategic -p "$chatbot_deployment_patch"
-kubectl rollout status "deploy/${CR_NAME}-chatbot-api" -n "$NAMESPACE" \
-  --timeout="$ROLLOUT_TIMEOUT" || {
-  _err "Lightspeed chatbot failed to roll out; the assistant is not ready."
-  exit 1
-}
 
 echo ""
 echo "✓ Ansible Lightspeed deployed"

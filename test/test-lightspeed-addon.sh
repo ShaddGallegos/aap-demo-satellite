@@ -19,12 +19,15 @@ printf '%s\n' "$*" >>"$MOCK_DIR/commands"
 case "$*" in
   "get ansibleautomationplatform "*)
     [ "${MOCK_CASE:-}" != missing-aap ] ;;
-  "get crd "* | "get svc "* | "get deploy "*) exit 0 ;;
+  "get crd "* | "get svc "*) exit 0 ;;
+  "get deployment "*" -o jsonpath={.metadata.generation}") printf '1' ;;
+  "get deploy "*) exit 0 ;;
   "wait --for=create ansiblelightspeed/"*) exit 0 ;;
   "wait --for=create deploy/aap-lightspeed-chatbot-api "*)
     [ "${MOCK_CASE:-}" != missing-chatbot-deployment ] ;;
   "wait --for=create "*)
     [ "${MOCK_CASE:-}" != missing-deployment ] ;;
+  "wait --for=jsonpath={.status.observedGeneration}=1 deploy/aap-lightspeed-"*) exit 0 ;;
   "get pod "*) exit 1 ;;
   "apply -f -")
     cat >"$MOCK_DIR/secret.json"
@@ -73,28 +76,35 @@ jq -e '.spec.lightspeed.disabled == false and
   .spec.lightspeed.chatbot_config_secret_name == "aap-lightspeed-chatbot-config" and
   (.spec.lightspeed | has("auth_config_secret_name") | not)
 ' "$tmp/patch.json" >/dev/null
-jq -e '.spec.api.resource_requirements.requests == {"cpu":"200m","memory":"2Gi"} and
+jq -e '.spec.api.resource_requirements.requests == {"cpu":"100m","memory":"2Gi"} and
   .spec.api.resource_requirements.limits == {"cpu":"1000m","memory":"4Gi"} and
   .spec.api.strategy.type == "Recreate" and
-  .spec.chatbot_api.resource_requirements.requests == {"cpu":"500m","memory":"5Gi"} and
+  .spec.chatbot_api.resource_requirements.requests == {"cpu":"100m","memory":"5Gi"} and
   .spec.chatbot_api.resource_requirements.limits == {"cpu":"1500m","memory":"8Gi"} and
   .spec.chatbot_api.strategy.type == "Recreate"
 ' "$tmp/child-patch.json" >/dev/null
 grep -Fxq "wait --for=create ansiblelightspeed/aap-lightspeed -n aap-operator --timeout=47s" "$tmp/commands"
 jq -e '.spec.strategy.type == "Recreate" and .spec.template.spec.containers[0] == {
   "name":"model-api", "resources": {
-    "requests":{"cpu":"200m","memory":"2Gi"}, "limits":{"cpu":"1000m","memory":"4Gi"}
+    "requests":{"cpu":"100m","memory":"2Gi"}, "limits":{"cpu":"1000m","memory":"4Gi"}
   }} and .spec.template.spec.initContainers[0].name == "configure-combined-ca-bundle"
 ' "$tmp/api-deployment-patch.json" >/dev/null
 jq -e '.spec.strategy.type == "Recreate" and .spec.template.spec.containers[0] == {
   "name":"ansible-chatbot", "resources": {
-    "requests":{"cpu":"500m","memory":"5Gi"}, "limits":{"cpu":"1500m","memory":"8Gi"}
+    "requests":{"cpu":"100m","memory":"5Gi"}, "limits":{"cpu":"1500m","memory":"8Gi"}
   }}
 ' "$tmp/chatbot-deployment-patch.json" >/dev/null
-for deployment in api chatbot-api; do
+for deployment in chatbot-api api; do
   grep -Fxq "wait --for=create deploy/aap-lightspeed-${deployment} -n aap-operator --timeout=47s" "$tmp/commands"
+  grep -Fxq "wait --for=jsonpath={.status.observedGeneration}=1 deploy/aap-lightspeed-${deployment} -n aap-operator --timeout=47s" "$tmp/commands"
   grep -Fxq "rollout status deploy/aap-lightspeed-${deployment} -n aap-operator --timeout=47s" "$tmp/commands"
 done
+chatbot_wait_line=$(grep -n '^wait --for=create deploy/aap-lightspeed-chatbot-api ' "$tmp/commands" | cut -d: -f1)
+api_wait_line=$(grep -n '^wait --for=create deploy/aap-lightspeed-api ' "$tmp/commands" | cut -d: -f1)
+if [ "$chatbot_wait_line" -ge "$api_wait_line" ]; then
+  echo "FAIL: chatbot deployment was not checked before the API deployment" >&2
+  exit 1
+fi
 if grep -Fq "$LIGHTSPEED_MODEL_API_KEY" "$tmp/commands" "$tmp/output"; then
   echo "FAIL: model key exposed in arguments or output" >&2
   exit 1

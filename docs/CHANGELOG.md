@@ -10,6 +10,14 @@ attempts are omitted unless they explain a requirement of the final fix.
 
 ## Unreleased - cumulative changes since `39564b5`
 
+### Lightspeed single-node readiness repair
+
+The local Lightspeed profile now reserves 100m CPU for each of its API and
+chatbot workloads, allowing both to schedule alongside a complete one-node
+Lightwell deployment. The installer also follows the AAP 2.7 operator's
+chatbot-first reconciliation order, so a genuine chatbot scheduling failure is
+reported directly instead of as a missing API deployment.
+
 ### Responsive More tools navigation repair
 
 The dashboard navigation now wraps at narrow widths and high zoom instead of
@@ -3109,6 +3117,8 @@ the replayed patch as complete.
 
 ## Edit history
 
+- `2026-12-27T21:16:00Z` — Requested by: user — Change: repair Lightspeed single-node rollout —
+  Synopsis: Reduced schedulable CPU reservations and matched the AAP 2.7 reconciliation order.
 - `2026-12-27T20:24:04Z` — Requested by: user — Change: repair More tools navigation —
   Synopsis: Restored wrap-safe primary navigation and an unclipped advanced-tools disclosure.
 - `2026-12-27T17:56:39Z` — Requested by: user — Change: complete failed Lightwell AO recovery —

@@ -47,8 +47,8 @@ Override via environment variables:
 | `LIGHTSPEED_MODEL_ID` | `qwen2.5:3b` | Model name |
 | `LIGHTSPEED_MODEL_API_KEY` | `ollama` | Non-empty placeholder for local Ollama |
 | `LIGHTSPEED_CHATBOT_SECRET` | `aap-lightspeed-chatbot-config` | Chatbot Secret |
-| `LIGHTSPEED_API_CPU_REQUEST` / `LIGHTSPEED_API_MEMORY_REQUEST` | `200m` / `2Gi` | Local-demo API requests |
-| `LIGHTSPEED_CHATBOT_CPU_REQUEST` / `LIGHTSPEED_CHATBOT_MEMORY_REQUEST` | `500m` / `5Gi` | Local-demo chatbot requests |
+| `LIGHTSPEED_API_CPU_REQUEST` / `LIGHTSPEED_API_MEMORY_REQUEST` | `100m` / `2Gi` | Local-demo API requests |
+| `LIGHTSPEED_CHATBOT_CPU_REQUEST` / `LIGHTSPEED_CHATBOT_MEMORY_REQUEST` | `100m` / `5Gi` | Local-demo chatbot requests |
 | `LIGHTSPEED_API_CPU_LIMIT` / `LIGHTSPEED_API_MEMORY_LIMIT` | `1000m` / `4Gi` | API limits |
 | `LIGHTSPEED_CHATBOT_CPU_LIMIT` / `LIGHTSPEED_CHATBOT_MEMORY_LIMIT` | `1500m` / `8Gi` | Chatbot limits |
 | `AAP_CR_NAME` | `aap` | Parent AAP resource name |
@@ -101,4 +101,8 @@ boundaries and end-to-end validation.
 ## Edit history
 
 <!-- markdownlint-disable-next-line MD013 -->
-- `2026-12-10T02:10:39Z` — Requested by: user — Change: fix the failed Lightspeed installation during a clean full install — Synopsis: Documented the longer default rollout allowance for a cold local chatbot image pull.
+- `2026-12-27T21:16:00Z` — Requested by: user — Change: repair single-node Lightspeed readiness —
+  Synopsis: Documented the 100m per-workload CPU reservation required for a complete local Lightwell deployment.
+- `2026-12-10T02:10:39Z` — Requested by: user —
+  Change: fix the failed Lightspeed installation during a clean full install —
+  Synopsis: Documented the longer default rollout allowance for a cold local chatbot image pull.
