@@ -256,12 +256,15 @@ Test actual in-pod resolution and API connectivity when investigating an
 integration problem.
 
 Run `aap-demo-v1 check-integrations` for a repeatable inspection. It logs in to
-AO for a short-lived access token and reads AO, AAP, and historical job data;
-it does not rewire services or launch jobs. It reports disabled addons, failed
-checks, and checks that were not performed. AO's recorded validation and
-historical Satellite sync and Fleet ping results are not proof that the
-connections work now. The command does not execute MCP tools, query the LLM,
-or verify current Fleet registrations. A failed check exits nonzero.
+AO for a short-lived access token and reads AO, AAP, and named Private
+Automation Hub remotes/repository versions; it does not rewire services or
+launch jobs. Certified Content and optional Validated Content are reported
+separately, so a Validated entitlement gap does not mislabel a completed
+Certified Content sync. It reports disabled addons, failed checks, and checks
+that were not performed. AO's recorded validation and historical Satellite
+sync and Fleet ping results are not proof that the connections work now. The
+command does not execute MCP tools, query the LLM, or verify current Fleet
+registrations. A failed check exits nonzero.
 
 ### Recovering a full-demo or Satellite build
 
@@ -407,6 +410,8 @@ moves, its own page will say the new way to run it.
 
 ## Edit history
 
+- `2026-12-30T00:09:09Z` — Requested by: user — Change: verify all integrations and correct capacity recovery —
+  Synopsis: Documented the remote-specific PAH inspection and optional Validated Content boundary.
 - `2026-12-07T16:47:16Z` — Requested by: user — Change: make the project fully automatic and idempotent — Synopsis: Explained bounded and verified recovery when CRC cannot stop its local VM gracefully for an automatic CPU resize.
 - `2026-12-04T17:36:33Z` — Requested by: user — Change: automatically increase or free OpenShift Local CPU capacity for Product Demos — Synopsis: Documented the explicit, non-destructive CRC CPU recovery opt-in for retained workload capacity shortfalls.
 - `2026-12-04T17:40:10Z` — Requested by: user — Change: let the install continue at lower capacity and notify the dashboard — Synopsis: Documented the CPU-only Product Demos deferral, local notification, and dashboard Logs warning.

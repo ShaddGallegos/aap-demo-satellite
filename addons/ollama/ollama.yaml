@@ -79,6 +79,10 @@ spec:
             # PR analysis prompts can include a complete GitHub diff.
             - name: OLLAMA_CONTEXT_LENGTH
               value: "16384"
+            # Keep the reviewed local model warm after the enable-time smoke
+            # test, avoiding a cold load for the first dashboard triage request.
+            - name: OLLAMA_KEEP_ALIVE
+              value: "30m"
           volumeMounts:
             - name: data
               mountPath: /root/.ollama

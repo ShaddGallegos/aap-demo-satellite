@@ -133,9 +133,15 @@ automation job, or changes a managed target.
 After the local assistant reports configured, paste only redacted local
 evidence, select the consent checkbox, and submit one advisory request. Use
 **Disable local AI** to stop the local assistant through its existing add-on
-lifecycle. The button is not proof that a model is downloaded or that a
-response path works; use the separate read-only and opt-in live checks below
-before relying on the assistant. The alternate custom provider accepts only a
+lifecycle. During enable/reconcile, aap-demo downloads the selected model and
+requires one harmless local warm-up response before reporting it ready. The
+model remains loaded for up to 30 minutes to avoid a slow first dashboard
+request. Dashboard advisory generation allows up to three minutes for a cold or
+resource-constrained local model, then gives a retryable, local-only failure.
+If a model proposes a network-facing or raw infrastructure command, the
+dashboard replaces it with a clearly labelled local `aap-demo diagnose`
+fallback instead of displaying the unsafe suggestion.
+The alternate custom provider accepts only a
 loopback Ollama-compatible endpoint and is intentionally separate from the
 project assistant.
 
@@ -208,3 +214,5 @@ then repeat the relevant live checks before claiming the integrations work.
   advisory evidence-consent flow, and hosted-provider prohibition.
 - `2026-12-23T18:02:35Z` — Requested by: user — Change: improve integrations, Lightspeed, LLM, MCP, and AI —
   Synopsis: Added the reviewed qualification, policy, grounded-knowledge, and governed-AO improvement direction.
+- `2026-12-28T00:30:00Z` — Requested by: user — Change: repair local dashboard AI triage —
+  Synopsis: Documented the enable-time local inference warm-up, bounded residency, and retryable advisory timeout.

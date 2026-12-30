@@ -18,6 +18,9 @@ if [ "${SKIP_PREFLIGHT:-false}" = "true" ]; then
 fi
 
 echo "Running preflight checks..."
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+COLLECTION_LOCK="${SCRIPT_DIR}/../collections/requirements.lock.json"
+COLLECTION_VERIFIER="${SCRIPT_DIR}/verify-collection-lock.py"
 
 # Check for required command-line tools
 MISSING_DEPS=""
@@ -78,12 +81,18 @@ else
   echo "  ✓ Python kubernetes library already installed"
 fi
 
-# Install ansible kubernetes.core collection if missing
+# Public Galaxy collection intake is intentionally disabled.  This preflight
+# checks only the reviewed local baseline and never substitutes an automatic
+# network download when content is absent or changed.
 if ! ansible-galaxy collection verify kubernetes.core &>/dev/null; then
-  echo "Installing kubernetes.core collection..."
-  ansible-galaxy collection install kubernetes.core
-else
-  echo "  ✓ kubernetes.core already installed"
+  echo "ERROR: kubernetes.core is missing from the approved local collection baseline" >&2
+  echo "      Automatic public Galaxy downloads are disabled. Review and stage content through an approved Private Automation Hub or internal mirror." >&2
+  exit 1
+fi
+
+if ! python3 "$COLLECTION_VERIFIER" --lock "$COLLECTION_LOCK" --collection kubernetes.core; then
+  echo "      Do not replace or refresh the collection automatically. See docs/collection-supply-chain.md." >&2
+  exit 1
 fi
 
 echo "  ✓ All required dependencies found"

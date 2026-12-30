@@ -791,7 +791,7 @@ function Write-AapCollectionSourcesStatus {
     Write-Host ("  {0,-20} {1}" -f 'Red Hat Certified:', 'Not configured')
   }
 
-  Write-Host ("  {0,-20} {1}" -f 'Community:', 'galaxy.ansible.com')
+  Write-Host ("  {0,-20} {1}" -f 'Public Galaxy:', 'Disabled by collection intake policy')
 }
 
 function Write-AapCollectionSourcesDiagnose {

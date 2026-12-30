@@ -4,10 +4,10 @@
 
 collections:
   - name: kubernetes.core
-    version: ">=2.4.0"
+    version: "6.6.0"
 
   - name: community.okd
-    version: ">=2.3.0"
+    version: "6.0.0"
 
   - name: community.general
-    version: ">=6.0.0"
+    version: "13.4.0"

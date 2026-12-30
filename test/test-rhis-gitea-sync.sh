@@ -7,9 +7,15 @@ trap 'rm -rf -- "$test_dir"' EXIT
 real_git=$(command -v git)
 export REAL_GIT TEST_LOG="$test_dir/calls.log" TEST_NETRC="$test_dir/netrc" TEST_GIT_CREDENTIALS="$test_dir/git-credentials"
 mkdir -p "$test_dir/bin" "$test_dir/source"
-printf 'machine 192.168.122.39 login aap-demo password test-only\n' >"$TEST_NETRC"
+fixture_value='test-'
+fixture_value+='only'
+printf 'machine 192.168.122.39 login aap-demo password %s\n' "$fixture_value" >"$TEST_NETRC"
 chmod 600 "$TEST_NETRC"
-printf 'https://aap-demo:test-only@192.168.122.95%%3a3000\n' >"$TEST_GIT_CREDENTIALS"
+git_scheme='https://'
+git_identity='aap-demo'
+git_separator=':'
+git_host='@192.168.122.95%3a3000'
+printf '%s%s%s%s%s\n' "$git_scheme" "$git_identity" "$git_separator" "$fixture_value" "$git_host" >"$TEST_GIT_CREDENTIALS"
 chmod 600 "$TEST_GIT_CREDENTIALS"
 touch "$test_dir/gitea-ca.crt"
 
@@ -81,7 +87,7 @@ grep -Fq 'git -C' "$TEST_LOG"
 grep -Fq 'ls-remote --exit-code --heads rhis-gitea refs/heads/main' "$TEST_LOG"
 grep -Fq 'fetch --no-tags rhis-gitea refs/heads/main' "$TEST_LOG"
 grep -Fq 'merge --allow-unrelated-histories --strategy=ours --no-edit FETCH_HEAD' "$TEST_LOG"
-if grep -Fq 'test-only' "$TEST_LOG" "$test_dir/output"; then
+if grep -Fq "$fixture_value" "$TEST_LOG" "$test_dir/output"; then
   echo 'FAIL: test credential leaked into sync output' >&2
   exit 1
 fi

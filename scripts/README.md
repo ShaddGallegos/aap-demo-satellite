@@ -108,7 +108,17 @@ End-to-end host test (requires sudo): disable → enable → `aap-demo create` w
 ### `preflight-checks.sh`
 
 Validates CLI dependencies (`kubectl`, `ansible-playbook`, `jq`, etc.) before
-operator deployment. Called internally by deploy flows; can also be run directly.
+operator deployment. It verifies the reviewed local `kubernetes.core` baseline
+and refuses to download or replace a collection from public Galaxy. Called
+internally by deploy flows; can also be run directly.
+
+### `inventory-collections.py`
+
+Produces a read-only JSON or text inventory of local Ansible collection
+metadata, source, date, and content digest. It makes no network request and
+does not read credentials, replace content, or prove an artifact's origin.
+Use it with the collection supply-chain guide before approving a mirror or
+content refresh.
 
 ## Development
 
@@ -146,6 +156,12 @@ requests, CI, or pre-commit hooks; the version workflow only validates semver fo
 
 ## Edit history
 
+- `2026-12-29T00:00:00Z` — Requested by: user — Change: apply Ansible Galaxy
+  incident recommendations — Synopsis: Documented fail-closed collection
+  verification in the deployment preflight.
+- `2026-12-29T00:00:00Z` — Requested by: user — Change: proceed with all
+  supply-chain recommendations — Synopsis: Documented the no-network local
+  collection inventory script and its evidence boundary.
 - `2026-12-18T16:24:10Z` — Requested by: user — Change: always resolve required dependencies —
   Synopsis: Documented the automatic declared-Python-dependency bootstrap and its host-package
   safety boundary.

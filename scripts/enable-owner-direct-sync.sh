@@ -11,7 +11,10 @@ disable=false
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --remote)
-      [ "$#" -ge 2 ] || { usage >&2; exit 2; }
+      [ "$#" -ge 2 ] || {
+        usage >&2
+        exit 2
+      }
       remote="$2"
       shift 2
       ;;
@@ -19,7 +22,7 @@ while [ "$#" -gt 0 ]; do
       disable=true
       shift
       ;;
-    --help|-h)
+    --help | -h)
       usage
       exit 0
       ;;

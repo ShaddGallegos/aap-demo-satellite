@@ -132,10 +132,6 @@
         url: "{{ aap_api_host_normalized }}/api/galaxy/"
         token: "{{ aap_api_token }}"
         auth_url: ""
-      - name: community
-        url: https://galaxy.ansible.com/api/
-        token: ""
-        auth_url: ""
   when: apme_pah_seed_apme_galaxy_servers | bool
   no_log: true
 

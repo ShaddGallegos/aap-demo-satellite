@@ -85,9 +85,27 @@ _integration_aap_get() {
 }
 _integration_pah_get() {
   [ "$SCENARIO" != pah_failure ] || return 1
-  echo '{"results":[{"state":"completed","pulp_created":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:01:00Z"}]}'
+  case "$1" in
+    'remotes/ansible/collection/?name=rh-certified')
+      echo '{"results":[{"name":"rh-certified","pulp_href":"/api/galaxy/pulp/api/v3/remotes/ansible/collection/certified/"}]}'
+      ;;
+    'repositories/ansible/ansible/?name=rh-certified')
+      echo '{"results":[{"name":"rh-certified","remote":"/api/galaxy/pulp/api/v3/remotes/ansible/collection/certified/","latest_version_href":"/api/galaxy/pulp/api/v3/repositories/ansible/ansible/certified/versions/1/"}]}'
+      ;;
+    'remotes/ansible/collection/?name=rh-validated')
+      echo '{"results":[{"name":"rh-validated","pulp_href":"/api/galaxy/pulp/api/v3/remotes/ansible/collection/validated/"}]}'
+      ;;
+    'repositories/ansible/ansible/?name=validated')
+      if [ "$SCENARIO" = validated_unavailable ]; then
+        echo '{"results":[{"name":"validated","remote":"/api/galaxy/pulp/api/v3/remotes/ansible/collection/validated/","latest_version_href":"/api/galaxy/pulp/api/v3/repositories/ansible/ansible/validated/versions/0/"}]}'
+      else
+        echo '{"results":[{"name":"validated","remote":"/api/galaxy/pulp/api/v3/remotes/ansible/collection/validated/","latest_version_href":"/api/galaxy/pulp/api/v3/repositories/ansible/ansible/validated/versions/1/"}]}'
+      fi
+      ;;
+    *) return 1 ;;
+  esac
 }
-for SCENARIO in ready disabled auth_failure paginated proxy_failure missing_credential sync_failure pah_failure; do
+for SCENARIO in ready disabled auth_failure paginated proxy_failure missing_credential sync_failure pah_failure validated_unavailable; do
   rc=0
   cmd_check_integrations >"$TEST_DIR/output" 2>"$TEST_DIR/error" || rc=$?
   ! grep -qE 'private-token|private-password' "$TEST_DIR/output" "$TEST_DIR/error"
@@ -127,7 +145,12 @@ for SCENARIO in ready disabled auth_failure paginated proxy_failure missing_cred
       ;;
     pah_failure)
       [ "$rc" -ne 0 ]
-      grep -Eq '^FAIL +PAH-sync +authenticated Pulp task inspection failed$' "$TEST_DIR/output"
+      grep -Eq '^FAIL +PAH-sync +Certified Content remote or completed repository version is unavailable$' "$TEST_DIR/output"
+      ;;
+    validated_unavailable)
+      [ "$rc" -eq 0 ]
+      grep -Eq '^PASS +PAH-sync' "$TEST_DIR/output"
+      grep -Eq '^NOT_TESTED +PAH-validated +Validated Content is not synchronized' "$TEST_DIR/output"
       ;;
   esac
 done
@@ -146,7 +169,7 @@ if ! jq -e '
   .observation.jobs_executed == false and
   .observation.tools_executed == false and
   (.results | type == "array") and
-  (.summary.pass == 7) and
+  (.summary.pass == 8) and
   (.summary.fail == 0) and
   (.limitations | length == 2)
 ' <<<"$json_output" >/dev/null; then

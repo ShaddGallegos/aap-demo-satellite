@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "policy": {
+    "public_galaxy": "disabled",
+    "purpose": "Emergency local baseline for collection intake after the December 2026 public Galaxy incident.",
+    "boundary": "This lock verifies only reviewed local content. It does not authorize a download, sync, mirror refresh, or execution-environment build."
+  },
+  "collections": [
+    {
+      "name": "ansible.posix",
+      "version": "2.2.2",
+      "content_sha256": "55153f603eea3715f3902a20d934ea8850b1d034c8d38b45e76b1595057ca253",
+      "provenance": "Local cache metadata predating 2026-12-07; review before replacing."
+    },
+    {
+      "name": "kubernetes.core",
+      "version": "6.6.0",
+      "content_sha256": "938f096e34ebd81e0ec7cca7f9e0ec7dcba6d416e86150d906ba0a570a03de2f",
+      "provenance": "Local cache metadata predating 2026-12-07; review before replacing."
+    },
+    {
+      "name": "community.general",
+      "version": "13.4.0",
+      "content_sha256": "c9f4e061b4c971d51c149667f5c3f9b1350de1be6b4181e16b254d1da1607ab4",
+      "provenance": "Local cache metadata predating 2026-12-07; review before replacing."
+    },
+    {
+      "name": "community.okd",
+      "version": "6.0.0",
+      "content_sha256": "d0310bd7efb8a9ea0c9abd0ee3fff1b49f661f54f6db34fcdda38d765a51e309",
+      "provenance": "Local cache metadata predating 2026-12-07; review before replacing."
+    }
+  ]
+}

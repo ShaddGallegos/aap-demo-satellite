@@ -175,6 +175,13 @@ The dashboard now adapts its primary navigation to the recorded scenario so an
 operator begins with the work that belongs to that profile. Optional engineering
 surfaces remain available under **More tools** when the profile permits them;
 the disclosure is a native keyboard-operable control and does not change state.
+The default navigation presents labelled **Plan and learn** and **Operate and
+review** button groups. From **Display options**, a user can instead select the
+same permitted view from one **Section selector**. This is saved only in that
+browser and does not change a scenario, role, authorization, or dashboard API.
+All dashboard disclosures and native selectors are layered above following
+cards, constrained to the viewport with a scrollable menu where needed, and
+remain usable at narrow widths and high zoom.
 
 | Profile | Primary dashboard tasks | Next-safe-action card |
 | --- | --- | --- |
@@ -253,3 +260,5 @@ evidence requirements remain in the [roadmap](ROADMAP.md).
 - `2026-12-22T17:00:00Z` — Requested by: user — Change: add a TENANCY role, AAP survey, AO review workflow,
   AAS placement, and tenant-administrator bootstrap requirement — Synopsis: Linked the planning-only intake
   assets while preserving the open server-side tenancy enforcement contract.
+- `2026-12-27T23:15:00Z` — Requested by: user — Change: keep every dashboard menu visible — Synopsis:
+  Documented grouped/selector navigation and the shared viewport-safe dashboard-menu behavior.

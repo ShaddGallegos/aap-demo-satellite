@@ -2,5 +2,6 @@
     "python.analysis.typeCheckingMode": "basic",
     "chat.permissions.default": "autoApprove",
     "chat.editing.autoAcceptDelay": 2,
-    "chatgpt.followUpQueueMode": "steer"
+    "chatgpt.followUpQueueMode": "steer",
+    "copilotUpgrade.allowPrerelease": true
 }

@@ -1639,6 +1639,10 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertIn('data-view="install"', markup)
         self.assertIn('id="advanced-tools"', markup)
         self.assertIn("More tools", markup)
+        self.assertIn('id="view-menu-select"', markup)
+        self.assertIn('id="dashboard-navigation-layout"', markup)
+        self.assertIn("Plan and learn", markup)
+        self.assertIn("Operate and review", markup)
         self.assertIn('id="esd-overview-panel"', markup)
         self.assertIn('id="esd-catalog-grid"', markup)
         self.assertIn('id="enterprise-status"', markup)
@@ -1795,8 +1799,35 @@ class DashboardUnitTests(unittest.TestCase):
         self.assertNotIn("fixture-secret", command.call_args_list[1].kwargs["input"])
         self.assertIn("password=******", command.call_args_list[1].kwargs["input"])
         self.assertIn("-i", command.call_args_list[1].args[0])
+        self.assertEqual(
+            command.call_args_list[1].kwargs["timeout"],
+            dashboard.AI_TRIAGE_GENERATION_TIMEOUT_SECONDS,
+        )
         with self.assertRaisesRegex(ValueError, "Explicit consent"):
             app.ai_triage({"prompt": "failure"})
+
+    def test_ai_triage_replaces_unsafe_model_commands_with_a_local_fallback(self) -> None:
+        app = dashboard.DashboardApp(REPO_ROOT, 0)
+        with patch.object(
+            dashboard.subprocess,
+            "run",
+            side_effect=[
+                subprocess.CompletedProcess([], 0, stdout="model details", stderr=""),
+                subprocess.CompletedProcess([], 0, stdout="Run `kubectl get pods` or `ping github.com`.", stderr=""),
+            ],
+        ):
+            result = app.ai_triage(
+                {
+                    "consent": True,
+                    "provider": "project",
+                    "model": "qwen2.5:3b",
+                    "prompt": "failure recorded",
+                }
+            )
+        self.assertIn("outside this dashboard's advisory boundary", result["response"])
+        self.assertIn("aap-demo diagnose", result["response"])
+        self.assertNotIn("ping github.com", result["response"])
+        self.assertNotIn("kubectl get pods", result["response"])
 
     def test_ai_triage_rejects_remote_or_secret_bearing_model_urls(self) -> None:
         for endpoint in (

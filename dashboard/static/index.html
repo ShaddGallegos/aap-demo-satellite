@@ -41,6 +41,12 @@
                   <option value="mail">Notifications</option>
                 </select>
               </label>
+              <label for="dashboard-navigation-layout">Section navigation
+                <select id="dashboard-navigation-layout">
+                  <option value="groups">Grouped buttons</option>
+                  <option value="selector">Section selector</option>
+                </select>
+              </label>
               <button id="dashboard-preferences-reset" class="button secondary compact" type="button">Reset display options</button>
               <p class="muted">Saved only in this browser. No account, dashboard API, or telemetry is used.</p>
             </div>
@@ -59,26 +65,36 @@
         <section id="alert" class="alert hidden" aria-live="polite"></section>
 
         <nav id="view-menu" class="category-filter view-menu" aria-label="Dashboard sections">
-          <button class="filter-button active" type="button" data-view="overview"
-            aria-controls="overview-view" aria-pressed="true">Overview</button>
-          <button class="filter-button" type="button" data-view="platform-plans"
-            aria-controls="platform-plans-view" aria-pressed="false">Platform plans</button>
-          <button class="filter-button" type="button" data-view="demos"
-            aria-controls="demos-view" aria-pressed="false">Demos</button>
-          <button class="filter-button" type="button" data-view="howto"
-            aria-controls="howto-view" aria-pressed="false">How To</button>
-          <button class="filter-button" type="button" data-view="rhokp"
-            aria-controls="rhokp-view" aria-pressed="false">RHOKP</button>
-          <button class="filter-button" type="button" data-view="readiness"
-            aria-controls="readiness-view" aria-pressed="false">Demo readiness</button>
-          <button class="filter-button" type="button" data-view="observability"
-            aria-controls="observability-view" aria-pressed="false">Observability</button>
-          <button class="filter-button esd-only-view" type="button" data-view="install"
-            aria-controls="install-view" aria-pressed="false">Install</button>
-          <button class="filter-button" type="button" data-view="access"
-            aria-controls="access-view" aria-pressed="false">Access and services</button>
-          <button class="filter-button" type="button" data-view="mail"
-            aria-controls="mail-view" aria-pressed="false">Notifications</button>
+          <div class="view-menu-group" aria-label="Plan and learn">
+            <p class="view-menu-group-label">Plan and learn</p>
+            <div class="view-menu-controls">
+              <button class="filter-button active" type="button" data-view="overview"
+                aria-controls="overview-view" aria-pressed="true">Overview</button>
+              <button class="filter-button" type="button" data-view="platform-plans"
+                aria-controls="platform-plans-view" aria-pressed="false">Platform plans</button>
+              <button class="filter-button" type="button" data-view="demos"
+                aria-controls="demos-view" aria-pressed="false">Demos</button>
+              <button class="filter-button" type="button" data-view="howto"
+                aria-controls="howto-view" aria-pressed="false">How To</button>
+              <button class="filter-button" type="button" data-view="rhokp"
+                aria-controls="rhokp-view" aria-pressed="false">RHOKP</button>
+            </div>
+          </div>
+          <div class="view-menu-group" aria-label="Operate and review">
+            <p class="view-menu-group-label">Operate and review</p>
+            <div class="view-menu-controls">
+              <button class="filter-button" type="button" data-view="readiness"
+                aria-controls="readiness-view" aria-pressed="false">Demo readiness</button>
+              <button class="filter-button" type="button" data-view="observability"
+                aria-controls="observability-view" aria-pressed="false">Observability</button>
+              <button class="filter-button esd-only-view" type="button" data-view="install"
+                aria-controls="install-view" aria-pressed="false">Install</button>
+              <button class="filter-button" type="button" data-view="access"
+                aria-controls="access-view" aria-pressed="false">Access and services</button>
+              <button class="filter-button" type="button" data-view="mail"
+                aria-controls="mail-view" aria-pressed="false">Notifications</button>
+            </div>
+          </div>
           <details id="advanced-tools" class="advanced-tools" hidden>
             <summary>More tools</summary>
             <div class="advanced-tools-menu" aria-label="Advanced dashboard tools">
@@ -90,6 +106,24 @@
                 aria-controls="capabilities-view" aria-pressed="false">Capabilities</button>
             </div>
           </details>
+          <label class="view-menu-selector" for="view-menu-select">
+            <span>Go to dashboard section</span>
+            <select id="view-menu-select">
+              <option value="overview">Overview</option>
+              <option value="platform-plans">Platform plans</option>
+              <option value="demos">Demos</option>
+              <option value="howto">How To</option>
+              <option value="rhokp">RHOKP</option>
+              <option value="readiness">Demo readiness</option>
+              <option value="observability">Observability</option>
+              <option value="install">Install</option>
+              <option value="access">Access and services</option>
+              <option value="mail">Notifications</option>
+              <option value="patch-labs">Patch Labs</option>
+              <option value="addons">Add-Ons</option>
+              <option value="capabilities">Capabilities</option>
+            </select>
+          </label>
         </nav>
 
         <div id="overview-view" data-view-panel="overview">

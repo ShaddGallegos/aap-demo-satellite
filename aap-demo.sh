@@ -2204,6 +2204,23 @@ _aap_demo_wait_crc_ssh() {
   return 1
 }
 
+_aap_demo_crc_start_from_config() {
+  local cpus memory configured
+  local -a args=()
+
+  # CRC does not reliably reapply stored resource configuration to an existing
+  # libvirt domain on every version. Pass valid stored values explicitly at
+  # startup so an approved resize is observable in the actual VM hardware.
+  configured=$(crc config get cpus 2>/dev/null || true)
+  cpus=$(awk -F ':' '$1 ~ /^[[:space:]]*cpus[[:space:]]*$/ {gsub(/[[:space:]]/, "", $2); print $2; exit}' <<<"$configured")
+  configured=$(crc config get memory 2>/dev/null || true)
+  memory=$(awk -F ':' '$1 ~ /^[[:space:]]*memory[[:space:]]*$/ {gsub(/[[:space:]]/, "", $2); print $2; exit}' <<<"$configured")
+  [[ "$cpus" =~ ^[1-9][0-9]*$ ]] && args+=(--cpus "$cpus")
+  [[ "$memory" =~ ^[1-9][0-9]*$ ]] && args+=(--memory "$memory")
+
+  crc start "${args[@]}"
+}
+
 _start_crc_cluster() {
   local crc_start_rc=0
   # crc start on an already-running VM restarts the CRC daemon, which can drop
@@ -2217,13 +2234,13 @@ _start_crc_cluster() {
     # banner. The boot-recovery runner writes stdout/stderr to the persistent
     # system journal, so do not copy that banner (or an error that might include
     # it) into a privileged log. The normal interactive path remains verbose.
-    crc start >/dev/null 2>&1 || crc_start_rc=$?
+    _aap_demo_crc_start_from_config >/dev/null 2>&1 || crc_start_rc=$?
     if [ "$crc_start_rc" -ne 0 ]; then
       _err "CRC start failed during managed boot recovery; run 'aap-demo status' after login, then retry 'aap-demo service install'."
       return "$crc_start_rc"
     fi
     echo "✓ CRC start requested by managed boot recovery"
-  elif ! crc start; then
+  elif ! _aap_demo_crc_start_from_config; then
     _err "Failed to start the CRC cluster"
     return 1
   fi
@@ -2499,7 +2516,7 @@ _full_demo_auto_scale_apd_cpu() {
     crc start || true
     return 1
   fi
-  if ! crc start; then
+  if ! crc start --cpus "$target_cpus"; then
     _err "CRC did not restart after the CPU resize; restoring the previous ${current_cpus}-vCPU setting."
     crc config set cpus "$current_cpus" || true
     crc start || true
@@ -2567,7 +2584,7 @@ _aap_demo_auto_scale_deploy_cpu() {
     crc start || true
     return 1
   fi
-  if ! crc start; then
+  if ! crc start --cpus "$target_cpus"; then
     crc config set cpus "$current_cpus" || true
     crc start || true
     return 1

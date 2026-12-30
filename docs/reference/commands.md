@@ -32,7 +32,7 @@ still run with [the older command](../guides/older-command.md).
 | `contract fixture --kind NAME` / `contract validate --kind NAME --file PLAN.yml` | Render deterministic local planning input or validate one local YAML/JSON planning file. Validation rejects unknown fields, credential-like values, endpoints, invalid digests, and any external action; it does not write a Vault entry, pull an image, contact a target, or run an installer. |
 | `dependencies check TARGET` / `dependencies install TARGET` | Inspect or explicitly install the supported local package prerequisites for `dashboard`, `status`, `preflight`, lifecycle commands, or `addon:NAME`. It uses only named host packages; CRC, `oc`, and external service clients remain vendor-installed and are never downloaded automatically. |
 | `readiness [--json]` | Summarize local cluster state and configured add-ons with next commands. It reports its UTC observation time, local-only scope, and checks deliberately omitted. It never runs jobs or checks external credentials; **Configured** means saved local configuration, not a verified end-to-end scenario. |
-| `check-integrations [--json]` | Inspect saved validation records, selected authenticated APIs, and the most recent Pulp task when Private Automation Hub is enabled—without executing jobs or tools. JSON output separates passed, failed, disabled, and not-tested evidence; it does not prove end-to-end health. |
+| `check-integrations [--json]` | Inspect saved validation records, selected authenticated APIs, and named Private Automation Hub remotes/repository versions—without executing jobs or tools. Certified Content and optional Validated Content are reported separately, so an entitlement gap cannot mislabel a completed Certified Content sync as failed. JSON output separates passed, failed, disabled, and not-tested evidence; it does not prove end-to-end health. |
 | `start` / `stop` | Turn the cluster on or off. |
 | `idle true` / `idle false` | Pause or wake AAP. No word after `idle` prints the current state. |
 | `watch` | Follow an install or a wake-up until it settles. |
@@ -204,6 +204,8 @@ Use the older command for portal, Automation Orchestrator, and the image cache.
 
 ## Edit history
 
+- `2026-12-30T00:09:09Z` — Requested by: user — Change: verify all integrations and correct capacity recovery —
+  Synopsis: Documented remote-specific PAH evidence and the explicit optional-entitlement state.
 - `2026-12-23T17:48:25Z` — Requested by: user — Change: proceed with all RBAC recommendations — Synopsis: Documented the cross-product RBAC decision contract and its local-only validation boundary.
 
 - `2026-12-07T18:35:34Z` — Requested by: user — Change: make `aap-demo create --satellite` create and configure only Red Hat Satellite — Synopsis: Documented the focused Satellite-only command and the explicit full-demo alternative.

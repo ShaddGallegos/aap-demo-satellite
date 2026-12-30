@@ -1,7 +1,9 @@
 "use strict";
 
 const DASHBOARD_PREFERENCES_KEY = "aap-demo-dashboard-preferences-v1";
-const DEFAULT_DASHBOARD_PREFERENCES = Object.freeze({density: "comfortable", homeView: "overview"});
+const DEFAULT_DASHBOARD_PREFERENCES = Object.freeze({
+  density: "comfortable", homeView: "overview", navigationLayout: "groups",
+});
 
 const state = {
   sessionToken: "",
@@ -99,9 +101,11 @@ const elements = {
   demoMenu: document.querySelector("#demo-menu"),
   demoContent: document.querySelector("#demo-content"),
   viewMenu: document.querySelector("#view-menu"),
+  viewMenuSelect: document.querySelector("#view-menu-select"),
   advancedTools: document.querySelector("#advanced-tools"),
   dashboardDensity: document.querySelector("#dashboard-density"),
   dashboardHomeView: document.querySelector("#dashboard-home-view"),
+  dashboardNavigationLayout: document.querySelector("#dashboard-navigation-layout"),
   dashboardPreferences: document.querySelector("#dashboard-preferences"),
   dashboardPreferencesReset: document.querySelector("#dashboard-preferences-reset"),
   rhokpPanel: document.querySelector("#rhokp-view"),
@@ -467,9 +471,15 @@ function renderScenarioNavigation(scenario) {
   elements.viewMenu.querySelectorAll("button[data-view]").forEach((button) => {
     button.hidden = !visible.has(button.dataset.view);
   });
+  elements.viewMenuSelect.querySelectorAll("option").forEach((option) => {
+    const allowed = visible.has(option.value);
+    option.hidden = !allowed;
+    option.disabled = !allowed;
+  });
   elements.advancedTools.hidden = navigation.advanced.length === 0;
   if (navigation.advanced.length === 0) collapseAdvancedTools();
   if (!visible.has(state.activeView)) selectView("overview");
+  elements.viewMenuSelect.value = state.activeView;
 }
 
 function collapseAdvancedTools({restoreFocus = false} = {}) {
@@ -484,6 +494,7 @@ function readDashboardPreferences() {
     return {
       density: value?.density === "compact" ? "compact" : "comfortable",
       homeView: dashboardViews.includes(value?.homeView) ? value.homeView : "overview",
+      navigationLayout: value?.navigationLayout === "selector" ? "selector" : "groups",
     };
   } catch (_) {
     return {...DEFAULT_DASHBOARD_PREFERENCES};
@@ -493,8 +504,10 @@ function readDashboardPreferences() {
 function applyDashboardPreferences(preferences) {
   state.dashboardPreferences = preferences;
   document.body.classList.toggle("compact-density", preferences.density === "compact");
+  document.body.classList.toggle("section-selector-navigation", preferences.navigationLayout === "selector");
   elements.dashboardDensity.value = preferences.density;
   elements.dashboardHomeView.value = preferences.homeView;
+  elements.dashboardNavigationLayout.value = preferences.navigationLayout;
 }
 
 function saveDashboardPreferences() {
@@ -502,6 +515,7 @@ function saveDashboardPreferences() {
     density: elements.dashboardDensity.value === "compact" ? "compact" : "comfortable",
     homeView: dashboardViews.includes(elements.dashboardHomeView.value)
       ? elements.dashboardHomeView.value : "overview",
+    navigationLayout: elements.dashboardNavigationLayout.value === "selector" ? "selector" : "groups",
   };
   try {
     window.localStorage?.setItem(DASHBOARD_PREFERENCES_KEY, JSON.stringify(preferences));
@@ -1279,6 +1293,7 @@ function selectView(view) {
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   });
+  elements.viewMenuSelect.value = view;
   if (view === "mail") refreshLogs();
 }
 
@@ -3118,6 +3133,8 @@ elements.viewMenu.querySelectorAll("button[data-view]").forEach((button) => {
   });
 });
 
+elements.viewMenuSelect.addEventListener("change", () => selectView(elements.viewMenuSelect.value));
+
 elements.advancedTools?.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || !elements.advancedTools.open) return;
   event.preventDefault();
@@ -3208,6 +3225,7 @@ async function initialize() {
 elements.refreshButton.addEventListener("click", () => refresh(true));
 elements.dashboardDensity.addEventListener("change", saveDashboardPreferences);
 elements.dashboardHomeView.addEventListener("change", saveDashboardPreferences);
+elements.dashboardNavigationLayout.addEventListener("change", saveDashboardPreferences);
 elements.dashboardPreferencesReset.addEventListener("click", resetDashboardPreferences);
 elements.restartButton.addEventListener("click", restartDashboard);
 elements.logsRefresh.addEventListener("click", () => refreshLogs(true));

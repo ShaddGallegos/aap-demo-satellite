@@ -1,14 +1,24 @@
+---
+type: Guide
+title: Collection authentication for aap-demo
+description: Configure Vault-backed Red Hat Automation Hub and Private Automation Hub credentials without enabling unreviewed public content intake.
+---
+
 # Collection Authentication for aap-demo
 
 This guide explains how to configure authentication for downloading collections from Red Hat sources and Private Hub.
 
 ## Overview
 
-aap-demo supports multiple collection sources with automatic priority-based selection:
+`aap-demo` supports approved Red Hat and Private Automation Hub sources:
 
 1. **Private Automation Hub** (PAH) — your organization's private collections
 2. **console.redhat.com** — Red Hat certified collections
-3. **galaxy.ansible.com** — community collections (fallback)
+
+Public `galaxy.ansible.com` is disabled as an automatic fallback following the
+December 2026 registry incident. See [Collection supply-chain emergency
+posture](collection-supply-chain.md) before reviewing or staging any community
+content.
 
 Authentication is optional but recommended for accessing certified collections like `ansible.controller` and `infra.aap_configuration`.
 
@@ -205,82 +215,70 @@ Token generation varies by PAH version:
 
 **Earlier versions:** Use username/password in config file.
 
-## Collection Source Priority
+## Approved collection sources
 
-aap-demo uses the first available source:
+Use a reviewed Private Automation Hub or Red Hat Automation Hub source. A
+configured source is not an approval to download, mirror, or execute content.
 
 | Priority | Source | Credential Required | Collections Available |
 |----------|--------|---------------------|----------------------|
 | 1 | Private Automation Hub | PAH token/credentials | Your organization's collections |
 | 2 | console.redhat.com | Offline token | Red Hat Certified |
-| 3 | galaxy.ansible.com | None | Community |
 
 ### Example Scenarios
 
 #### Scenario 1: No authentication configured**
 
-- Downloads from `galaxy.ansible.com` only
-- Community collections install successfully
-- Certified collections (`ansible.controller`, `infra.aap_configuration`) fail
+- No collection is downloaded automatically
+- Configure an approved Private Automation Hub or Red Hat Automation Hub source
+- Do not substitute public Galaxy while an approved source is unavailable
 
 #### Scenario 2: console.redhat.com token configured**
 
-- Downloads certified collections from console.redhat.com
-- Falls back to galaxy.ansible.com for community-only collections
-- Recommended for most users
+- Can use reviewed certified content after the required provenance decision
+- Community content remains blocked until reviewed and staged internally
 
 #### Scenario 3: PAH + console.redhat.com both configured**
 
-- Tries PAH first (for private collections)
-- Falls back to console.redhat.com (for certified collections)
-- Uses galaxy.ansible.com for community collections
-- Recommended for enterprise deployments
+- Uses the organization-approved content boundary first
+- Uses certified content only when its source and artifact are approved
+- Does not fall back to public Galaxy
 
 ## Deployment Workflow
 
-When you run `aap-demo deploy`, the tool automatically:
+When you run `aap-demo deploy`, the tool can:
 
 1. **Detects credentials**: Reads the `aap_demo` namespace in
    `~/.ansible/conf/env.yml` and the non-secret PAH URL from
    `~/.aap-demo/pah-config.yml`
 2. **Validates authentication**: Verifies token formats and configuration
-3. **Generates ansible.cfg**: Creates galaxy server configuration with detected sources
-4. **Installs collections**: Runs `ansible-galaxy collection install -r config/requirements.yml`
+3. **Configures PAH remotes**: Reconciles the selected Red Hat content remotes
+   after token validation
+4. **Uses staged content only**: The emergency collection lock verifies the
+   reviewed local baseline without downloading a replacement
 
-### Requirements File
+### Requirements and lock files
 
-Default collections in `config/requirements.yml`:
+Requirement files express component dependencies, but they are not a source of
+trust. The reviewed local baseline is recorded in
+[`collections/requirements.lock.json`](../collections/requirements.lock.json).
+Do not add a range, mutable tag, public URL, or unreviewed dependency chain as
+a workaround. Submit the exact artifact identity and review evidence through
+the approved content-intake process instead.
 
-```yaml
-collections:
-  # Red Hat Certified (require console.redhat.com authentication)
-  - name: ansible.controller
-    version: ">=4.6.0"
-  - name: infra.aap_configuration
-    version: ">=2.10.0"
-
-  # Community (available without authentication)
-  - name: kubernetes.core
-    version: ">=2.4.0"
-  - name: community.general
-    version: ">=6.0.0"
-```
-
-You can customize by editing this file or creating your own.
-
-## Skipping Collection Installation
+## Working without new collection installation
 
 To deploy AAP without installing collections:
 
 ```bash
-SKIP_COLLECTIONS=true aap-demo deploy
+python3 scripts/verify-collection-lock.py
 ```
 
 Useful for:
 
-- Testing deployment without waiting for collection downloads
-- Using pre-installed collections
-- Troubleshooting authentication issues
+- Verifying the current reviewed local baseline without network access
+- Using pre-installed reviewed collections
+- Troubleshooting an unavailable approved content source without bypassing it
 
 ## Checking Collection Status
 
@@ -302,8 +300,8 @@ Example output:
 Collection Sources:
 -------------------
   Red Hat Certified:   console.redhat.com (authenticated)
-  Community:           galaxy.ansible.com
-  Installed:           4 certified collections
+  Public Galaxy:        disabled by collection intake policy
+  Local baseline:       verify with scripts/verify-collection-lock.py
 ```
 
 ### Diagnose Collection Issues
@@ -323,10 +321,9 @@ Example output:
 ```
 Collection Sources:
   ✓ ansible.cfg exists
-  ✓ Galaxy server configuration present
+  ✓ Approved Hub configuration present
   ✓ console.redhat.com token present
-  ✓ Collection ansible.controller installed
-  ✓ Collection infra.aap_configuration installed
+  ✓ Reviewed local collection baseline verified
 ```
 
 ## Troubleshooting
@@ -373,7 +370,8 @@ Collection Sources:
 **Solutions**:
 
 1. **Configure console.redhat.com token** (see above)
-2. **Use community alternative**: Edit `config/requirements.yml` to use `awx.awx` instead of `ansible.controller`
+2. **Use a reviewed approved source**: do not change a requirements file to
+   obtain a replacement from public Galaxy.
 
 ### PAH Connection Failures
 
@@ -403,7 +401,6 @@ Override default file locations:
 ```bash
 GALAXY_TOKEN_FILE=~/custom/path/token aap-demo deploy
 PAH_CONFIG_FILE=~/custom/path/pah.yml aap-demo deploy
-SKIP_COLLECTIONS=true aap-demo deploy
 ```
 
 ## Security Considerations
@@ -439,3 +436,9 @@ but does not protect against compromise of the local user account.
 - [Red Hat Automation Hub Documentation](https://access.redhat.com/documentation/en-us/red_hat_ansible_automation_platform/)
 - [Ansible Galaxy CLI Documentation](https://docs.ansible.com/ansible/latest/galaxy/user_guide.html)
 - [ADR-016: Console.redhat.com and PAH Authentication](../adr/016-console-pah-authentication.md)
+
+## Edit history
+
+- `2026-12-29T00:00:00Z` — Requested by: user — Change: apply Ansible Galaxy
+  incident recommendations — Synopsis: Removed public-Galaxy automatic
+  fallback guidance and documented approved-source and local-lock boundaries.

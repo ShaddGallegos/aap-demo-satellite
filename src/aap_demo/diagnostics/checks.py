@@ -294,6 +294,7 @@ def _check_aap_deployment(runner: Any, namespace: str, rec: _Recorder) -> None:
         rec.info(f"No AAP instance found in {namespace}")
         return
 
+    successful = running = reason = failure = ""
     idle_result = runner.run(
         ["kubectl", "get", "aap", aap_name, "-n", namespace, "-o", "jsonpath={.spec.idle_aap}"]
     )
@@ -316,6 +317,20 @@ def _check_aap_deployment(runner: Any, namespace: str, rec: _Recorder) -> None:
     total_pods = sum(1 for line in pod_lines if "Completed" not in line)
     running_pods = sum(1 for line in pod_lines if "Running" in line)
     problem_lines = [line for line in pod_lines if any(state in line for state in _PROBLEM_STATES)]
+
+    # AAP migration jobs are immutable history.  A failed attempt can remain
+    # visible after a later migration succeeds, and the AAP custom resource is
+    # the authoritative reconciliation state.  Do not report that superseded
+    # job as a current workload failure once the CR is complete.
+    if condition_is_complete(successful, running, reason, failure):
+        historical_migrations = [
+            line for line in problem_lines if line.split(maxsplit=1)[0].startswith("aap-controller-migration-")
+        ]
+        if historical_migrations:
+            problem_lines = [line for line in problem_lines if line not in historical_migrations]
+            rec.info(
+                f"Ignoring {len(historical_migrations)} historical controller migration failure(s) after successful AAP reconciliation"
+            )
 
     if problem_lines:
         rec.fail(

@@ -59,6 +59,8 @@ The [project home page](../README.md) is the short start. These pages are the re
   project notices, without an SMTP relay.
 - [Collection authentication](collection-authentication.md) - Keep the separate
   Automation Hub token in the encrypted Vault and diagnose Pulp sync failures.
+- [Collection supply-chain emergency posture](collection-supply-chain.md) - Verify the
+  reviewed local baseline and resume collection intake only through approved provenance review.
 - [Credential Vault](credential-vault.md) - Managed secret locations, ownership,
   and safe configuration paths.
 - [Private support bundles](support-bundles.md) - Offline-scanned, redacted
@@ -130,6 +132,7 @@ The [project home page](../README.md) is the short start. These pages are the re
 
 ## Edit history
 
+- `2026-12-29T00:00:00Z` — Requested by: user — Change: apply Ansible Galaxy incident recommendations — Synopsis: Indexed the fail-closed collection intake and provenance-recovery guide.
 - `2026-12-25T19:26:55Z` — Requested by: user — Change: enable owner direct local/remote synchronization — Synopsis: Indexed the owner-only direct-sync guide and its retained contributor workflow boundary.
 - `2026-12-14T00:00:00-07:00` — Requested by: user — Change: make Fleet
   Reporting a guarded add-on asset pack — Synopsis: Added lifecycle contract,

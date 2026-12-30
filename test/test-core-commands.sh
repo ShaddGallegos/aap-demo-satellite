@@ -313,12 +313,38 @@ fi
 
 echo "Test 4b: required CRC lifecycle failures propagate"
 start_cluster_function=$(sed -n '/^_start_crc_cluster()/,/^}$/p' "$AAP_DEMO_SH")
+start_from_config_function=$(sed -n '/^_aap_demo_crc_start_from_config()/,/^}$/p' "$AAP_DEMO_SH")
 stop_function=$(sed -n '/^cmd_stop()/,/^}$/p' "$AAP_DEMO_SH")
-if echo "$start_cluster_function" | grep -q 'if ! crc start' \
+if echo "$start_cluster_function" | grep -q 'if ! _aap_demo_crc_start_from_config' \
+  && echo "$start_from_config_function" | grep -Fq 'crc start "${args[@]}"' \
+  && echo "$start_from_config_function" | grep -Fq 'crc config get cpus' \
+  && echo "$start_from_config_function" | grep -Fq 'crc config get memory' \
   && echo "$stop_function" | grep -q 'if ! crc stop'; then
   _pass "crc_lifecycle_failures_propagate"
 else
   _fail "crc_lifecycle_failures_propagate - start or stop still suppresses CRC failure"
+fi
+
+echo "Test 4f: start applies configured CRC CPU and memory"
+if output=$(START_FROM_CONFIG_FUNCTION="$start_from_config_function" bash -c '
+  eval "$START_FROM_CONFIG_FUNCTION"
+  crc() {
+    case "$1:$2:$3" in
+      config:get:cpus) printf "cpus : 12\\n" ;;
+      config:get:memory) printf "memory : 49152\\n" ;;
+      start:--cpus:*) printf "%s %s %s %s %s\\n" "$1" "$2" "$3" "$4" "$5" ;;
+      *) return 1 ;;
+    esac
+  }
+  _aap_demo_crc_start_from_config
+' 2>&1); then
+  if [ "$output" = 'start --cpus 12 --memory 49152' ]; then
+    _pass "crc_start_applies_configured_resources"
+  else
+    _fail "crc_start_applies_configured_resources - unexpected start arguments: $output"
+  fi
+else
+  _fail "crc_start_applies_configured_resources - helper failed"
 fi
 
 echo "Test 4a: start waits for the AAP catalog"

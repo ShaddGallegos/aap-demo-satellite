@@ -65,7 +65,8 @@ _integration_item() {
 cmd_check_integrations() {
   local _integration_failed=0 _integration_token="" _integration_ao_base="" _integration_results='[]'
   local _integration_aap_password="" _integration_aap_route="" _integration_pah_authorization=""
-  local generated_at integrations item models id credential_id inventories sources jobs fleet_id tasks task_state task_time
+  local generated_at integrations item models id credential_id inventories sources jobs fleet_id
+  local certified_remote certified_repository validated_remote validated_repository
 
   if [ ! -f "$AAP_DEMO_CONFIG" ]; then
     if [ "${OUTPUT_JSON:-false}" = true ]; then
@@ -173,28 +174,58 @@ cmd_check_integrations() {
   fi
   if ! _integration_enabled setup-pah; then
     _integration_result DISABLED PAH-sync "setup-pah not listed as enabled"
+    _integration_result DISABLED PAH-validated "setup-pah not listed as enabled"
   elif [ -z "$_integration_aap_route" ] || [ -z "$_integration_aap_password" ]; then
     _integration_result FAIL PAH-sync "AAP route or authentication is unavailable"
+    _integration_result NOT_TESTED PAH-validated "AAP route or authentication is unavailable"
   else
     # Some base64 implementations wrap long output. An HTTP header must stay
     # on one line; secure-curl receives it through stdin rather than argv.
     _integration_pah_authorization="Authorization: Basic $(printf 'admin:%s' "${_integration_aap_password}" | base64 | tr -d '\n')"
-    if ! tasks=$(_integration_pah_get 'tasks/?limit=1&ordering=-pulp_created') \
-      || ! jq -e '(.results | type) == "array" and (.results | length) == 1 and
-        (.results[0].state | type) == "string" and
-        (.results[0].pulp_created | type) == "string"' <<<"$tasks" >/dev/null; then
-      _integration_result FAIL PAH-sync "authenticated Pulp task inspection failed"
+    # The global task feed includes unrelated Pulp work.  In particular, an
+    # optional Validated Content entitlement denial can be newer than a
+    # successful Certified Content sync.  Inspect the named remotes and their
+    # attached repositories instead of treating one global task as the health
+    # of every configured content source.
+    if ! certified_remote=$(_integration_pah_get 'remotes/ansible/collection/?name=rh-certified') \
+      || ! certified_repository=$(_integration_pah_get 'repositories/ansible/ansible/?name=rh-certified') \
+      || ! jq -e '
+        (.results | type) == "array" and (.results | length) == 1 and
+        .results[0].name == "rh-certified" and
+        (.results[0].pulp_href | type) == "string" and
+        (.results[0].pulp_href | startswith("/api/galaxy/pulp/api/v3/remotes/ansible/collection/"))
+      ' <<<"$certified_remote" >/dev/null \
+      || ! jq -e --arg remote "$(jq -r '.results[0].pulp_href' <<<"$certified_remote")" '
+        (.results | type) == "array" and (.results | length) == 1 and
+        .results[0].name == "rh-certified" and .results[0].remote == $remote and
+        (.results[0].latest_version_href | type) == "string" and
+        (.results[0].latest_version_href | test("/versions/[1-9][0-9]*/$"))
+      ' <<<"$certified_repository" >/dev/null; then
+      _integration_result FAIL PAH-sync "Certified Content remote or completed repository version is unavailable"
     else
-      task_state=$(jq -r '.results[0].state' <<<"$tasks")
-      task_time=$(jq -r '.results[0].finished_at // .pulp_created' <<<"$tasks")
-      case "$task_state" in
-        completed) _integration_result PASS PAH-sync "latest Pulp task completed at $task_time" ;;
-        running | waiting)
-          _integration_result NOT_TESTED PAH-sync "Pulp is reachable; latest task is $task_state since $task_time"
-          ;;
-        failed | canceled) _integration_result FAIL PAH-sync "latest Pulp task is $task_state at $task_time" ;;
-        *) _integration_result FAIL PAH-sync "latest Pulp task has unexpected state: $task_state" ;;
-      esac
+      _integration_result PASS PAH-sync "Certified Content remote is linked and has a completed repository version"
+    fi
+
+    # Validated Content is an optional Red Hat entitlement.  Its absence or an
+    # empty repository must not make a verified Certified Content integration
+    # look broken.  It remains explicit, rather than being silently hidden.
+    if ! validated_remote=$(_integration_pah_get 'remotes/ansible/collection/?name=rh-validated') \
+      || ! validated_repository=$(_integration_pah_get 'repositories/ansible/ansible/?name=validated') \
+      || ! jq -e '
+        (.results | type) == "array" and (.results | length) == 1 and
+        .results[0].name == "rh-validated" and
+        (.results[0].pulp_href | type) == "string" and
+        (.results[0].pulp_href | startswith("/api/galaxy/pulp/api/v3/remotes/ansible/collection/"))
+      ' <<<"$validated_remote" >/dev/null \
+      || ! jq -e --arg remote "$(jq -r '.results[0].pulp_href' <<<"$validated_remote")" '
+        (.results | type) == "array" and (.results | length) == 1 and
+        .results[0].name == "validated" and .results[0].remote == $remote and
+        (.results[0].latest_version_href | type) == "string" and
+        (.results[0].latest_version_href | test("/versions/[1-9][0-9]*/$"))
+      ' <<<"$validated_repository" >/dev/null; then
+      _integration_result NOT_TESTED PAH-validated "Validated Content is not synchronized; verify the optional Red Hat entitlement"
+    else
+      _integration_result PASS PAH-validated "Validated Content remote is linked and has a completed repository version"
     fi
     unset _integration_pah_authorization
   fi

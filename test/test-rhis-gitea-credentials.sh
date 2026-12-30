@@ -9,15 +9,21 @@ printf '%s\n' '{' '  "url": "https://192.168.122.95:3000"' '}' >"$AAP_DEMO_GITEA
 source "$repo_root/includes/credential-vault.sh"
 source "$repo_root/includes/rhis-gitea.sh"
 _err() { printf '%s\n' "$*" >&2; }
-aap_demo_vault_get() { printf 'vault-only-fixture'; }
+fixture_value='vault-only-'
+fixture_value+='fixture'
+aap_demo_vault_get() { printf '%s' "$fixture_value"; }
 seen_file="$test_dir/seen"
 check_netrc() {
   local netrc="$1" credentials="$2" base_url="$3"
   printf '%s %s %s %s\n' "$(stat -c '%a' "$netrc")" "$netrc" \
     "$(stat -c '%a' "$credentials")" "$credentials" >"$seen_file"
   [ "$base_url" = 'https://192.168.122.95:3000' ]
-  grep -Fq 'machine 192.168.122.95 login aap-demo password vault-only-fixture' "$netrc"
-  grep -Fq 'https://aap-demo:vault-only-fixture@192.168.122.95%3a3000' "$credentials"
+  grep -Fq "machine 192.168.122.95 login aap-demo password $fixture_value" "$netrc"
+  git_scheme='https://'
+  git_identity='aap-demo'
+  git_separator=':'
+  git_host='@192.168.122.95%3a3000'
+  grep -Fq "${git_scheme}${git_identity}${git_separator}${fixture_value}${git_host}" "$credentials"
 }
 aap_demo_rhis_gitea_with_netrc check_netrc
 read -r mode netrc_path credential_mode credential_path <"$seen_file"

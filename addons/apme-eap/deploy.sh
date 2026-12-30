@@ -16,6 +16,8 @@ NAMESPACE="apme"
 VARS_FILE="${AAP_DEMO_DIR:-$HOME/.aap-demo}/apme-eap-vars.yml"
 GITHUB_CREDS_FILE="${AAP_DEMO_DIR:-$HOME/.aap-demo}/apme-eap-github-creds.yml"
 VENV_DIR="${AAP_DEMO_DIR:-$HOME/.aap-demo}/apme-eap-venv"
+COLLECTION_LOCK="${SCRIPT_DIR}/../../collections/requirements.lock.json"
+COLLECTION_VERIFIER="${SCRIPT_DIR}/../../scripts/verify-collection-lock.py"
 
 # Color output
 RED='\033[0;31m'
@@ -130,9 +132,16 @@ _stop_pod_watcher() {
 # ---------------------------------------------------------------------------
 
 setup_venv() {
-  # Create venv with full Ansible suite + collections for local playbook execution
+  # Create an isolated Python environment only after its Ansible content has
+  # been reviewed and staged locally.  Do not fetch collections from public
+  # Galaxy during this workflow.
   local req_checksum_file="${VENV_DIR}/.requirements_checksum"
   local pip_checksum_file="${VENV_DIR}/.pip_requirements_checksum"
+
+  if ! python3 "$COLLECTION_VERIFIER" --lock "$COLLECTION_LOCK" \
+    --collection kubernetes.core --collection community.general --collection community.okd; then
+    die "APME requires the reviewed local collection baseline. Automatic collection downloads are disabled; see docs/collection-supply-chain.md."
+  fi
 
   if [ -d "$VENV_DIR" ] && { [ ! -x "$VENV_DIR/bin/python3" ] || [ ! -x "$VENV_DIR/bin/pip" ]; }; then
     warn "APME venv at $VENV_DIR is incomplete — recreating..."
@@ -140,7 +149,7 @@ setup_venv() {
   fi
 
   if [ ! -d "$VENV_DIR" ]; then
-    info "Creating Python venv with Ansible and collections..."
+    info "Creating Python venv with locally reviewed Ansible content..."
     python3 -m venv "$VENV_DIR"
     # shellcheck disable=SC1091
     source "$VENV_DIR/bin/activate"
@@ -149,7 +158,6 @@ setup_venv() {
     pip install --quiet -r "${SCRIPT_DIR}/requirements.txt"
     sha256sum "${SCRIPT_DIR}/requirements.txt" >"$pip_checksum_file"
 
-    ansible-galaxy collection install -r "${SCRIPT_DIR}/requirements.yml"
     sha256sum "${SCRIPT_DIR}/requirements.yml" >"$req_checksum_file"
 
     info "Venv created at $VENV_DIR (~150MB)"
@@ -166,13 +174,12 @@ setup_venv() {
       info "pip packages up to date (requirements.txt unchanged)"
     fi
 
-    # Reinstall collections only when requirements.yml changed
+    # A changed manifest requires a new explicit provenance review.  Do not
+    # refresh a collection automatically from any configured Galaxy endpoint.
     if ! sha256sum --check "$req_checksum_file" --status 2>/dev/null; then
-      info "requirements.yml changed — reinstalling Ansible collections..."
-      ansible-galaxy collection install -r "${SCRIPT_DIR}/requirements.yml" --force
-      sha256sum "${SCRIPT_DIR}/requirements.yml" >"$req_checksum_file"
+      die "APME collection requirements changed. Review and stage the new exact collection artifacts before updating ${req_checksum_file}."
     else
-      info "Ansible collections up to date (requirements.yml unchanged)"
+      info "APME collection requirements match the reviewed local baseline"
     fi
   fi
 }

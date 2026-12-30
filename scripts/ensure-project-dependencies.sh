@@ -23,7 +23,10 @@ mode="dev"
 case "${1:---dev}" in
   --runtime) mode="runtime" ;;
   --dev) ;;
-  --help|-h) usage; exit 0 ;;
+  --help | -h)
+    usage
+    exit 0
+    ;;
   *)
     usage >&2
     exit 2

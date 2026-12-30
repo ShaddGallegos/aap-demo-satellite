@@ -10,8 +10,8 @@ apme_pah_aap_namespace: >-  # noqa: var-naming[no-role-prefix]
 # Run setup-pah to configure rh-certified/validated remotes on AAP when cred files exist
 apme_pah_run_setup_pah: true  # noqa: var-naming[no-role-prefix]
 
-# Seed APME /settings/galaxy-servers from AAP + optional external PAH config
-apme_pah_seed_apme_galaxy_servers: true  # noqa: var-naming[no-role-prefix]
+# Seed APME only after an operator selects reviewed AAP/PAH sources.
+apme_pah_seed_apme_galaxy_servers: false  # noqa: var-naming[no-role-prefix]
 
 # Enable portal catalog PAH collection sync (rh-certified, validated, published)
 # auto: enable when galaxy-token or pah-config.yml is present

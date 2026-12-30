@@ -259,6 +259,19 @@ else
   exit 1
 fi
 
+# A downloaded model can still need a cold load before it can answer. Exercise
+# one harmless local inference now so dashboard triage does not report a ready
+# assistant that times out on its first request. The keep-alive setting in the
+# deployment retains the model for a bounded interval after this check.
+echo "  Warming model for local advisory requests..."
+if ! printf 'Reply only with READY.\n' | kubectl exec -i -n aap-demo-ollama "$OLLAMA_POD" \
+  -- ollama run "${OLLAMA_MODEL}" >/dev/null; then
+  echo "  ERROR: Model ${OLLAMA_MODEL} was downloaded but did not answer a local warm-up check." >&2
+  echo "  Check pod logs and retry: kubectl logs -n aap-demo-ollama -l app=ollama" >&2
+  exit 1
+fi
+echo "  ✓ Model warm-up response received"
+
 echo ""
 echo "✓ Ollama deployed!"
 echo ""

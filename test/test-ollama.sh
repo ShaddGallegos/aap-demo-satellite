@@ -47,6 +47,7 @@ case "$*" in
   wait\ --for=condition=ready\ pod/ollama-test-pod\ -n\ aap-demo-ollama\ --timeout=10s)
     exit 0 ;;
   exec\ -n\ aap-demo-ollama\ ollama-test-pod\ --\ ollama\ pull\ qwen2.5:3b) exit 0 ;;
+  exec\ -i\ -n\ aap-demo-ollama\ ollama-test-pod\ --\ ollama\ run\ qwen2.5:3b) exit "${WARM_RC:-0}" ;;
   *) printf 'DIAGNOSTIC_OUTPUT for: %s\n' "$*" ;;
 esac
 EOF
@@ -107,6 +108,20 @@ if grep -q 'Model qwen2.5:3b ready' <<<"$output"; then
   pass "deployment_pulls_configured_model"
 else
   fail "deployment_pulls_configured_model"
+fi
+
+if grep -q 'OLLAMA_KEEP_ALIVE' "${REPO_ROOT}/addons/ollama/ollama.yaml" \
+  && grep -q 'Warming model for local advisory requests' "$OLLAMA_DEPLOY" \
+  && grep -q 'Model warm-up response received' <<<"$output"; then
+  pass "deployment_warms_the_model_for_dashboard_triage"
+else
+  fail "deployment_warms_the_model_for_dashboard_triage"
+fi
+
+if ! WARM_RC=1 OLLAMA_MODEL=qwen2.5:3b SC_TOPOLVM_RC=0 "$OLLAMA_DEPLOY" >/dev/null 2>&1; then
+  pass "deployment_fails_when_the_downloaded_model_cannot_answer"
+else
+  fail "deployment_fails_when_the_downloaded_model_cannot_answer"
 fi
 
 if grep -q 'Acceleration:  cpu' <<<"$output" \

@@ -10,6 +10,71 @@ attempts are omitted unless they explain a requirement of the final fix.
 
 ## Unreleased - cumulative changes since `39564b5`
 
+### Accurate integration evidence and retained CRC capacity
+
+The read-only integration report now verifies the named Certified and Validated
+Content remotes and their linked repository versions instead of treating the
+newest unrelated Pulp task as the status of all Private Automation Hub content.
+A successful Certified Content sync remains a pass when the optional Validated
+Content entitlement is unavailable; the latter is an explicit not-tested
+follow-up, never a hidden success. AAP diagnosis also ignores an immutable,
+historical controller-migration failure only after the AAP custom resource has
+already reconciled successfully.
+
+CRC resume and automatic CPU-recovery paths now pass the configured CPU and
+memory values explicitly to CRC at startup, so the retained libvirt VM matches
+the reviewed allocation rather than silently retaining an older hardware
+profile. Focused integration, core-command, full-demo, and diagnostic tests
+cover these paths. They do not qualify Satellite/Fleet when those add-ons are
+disabled, validate a Validated Content entitlement, or replace a capacity plan
+for a separate VM topology.
+
+### Emergency public-Galaxy collection intake hardening
+
+Automatic public Ansible Galaxy collection downloads are now fail-closed. The
+legacy preflight verifies a reviewed local `kubernetes.core` baseline instead
+of installing a missing collection, and APME refuses to create or refresh its
+local environment by downloading collections. A new no-network verifier checks
+the versioned, content-hashed local collection lock. APME no longer seeds the
+public Galaxy endpoint. A companion no-network inventory tool reports local
+collection metadata, source, date, and content digests to support evidence
+collection. This preserves existing local content and does not inventory AAP
+execution environments, CI workers, or customer systems, or authorize any
+collection replacement, mirror refresh, credential rotation, or remote
+remediation.
+
+### Local AI triage cold-start repair
+
+Ollama reconciliation now requires a harmless local inference warm-up after the
+model download and retains the model for up to 30 minutes, avoiding a cold-load
+timeout on the first dashboard advisory request. The dashboard permits up to
+three minutes for the local model to respond. It also withholds a model response
+that proposes a network-facing or raw infrastructure command, replacing it with
+a clearly-labelled local diagnostic fallback rather than presenting that action
+to an operator. These are local advisory controls only; they do not add a hosted
+provider, API key, remote target action, or automatic remediation.
+
+### Dashboard menu visibility and navigation redesign
+
+Every dashboard disclosure now has a shared high-layer, viewport-bounded menu
+contract, so **Display options**, **More tools**, and future menus using the
+same controls remain above later dashboard panels instead of being hidden behind
+them. The Overview navigation is now divided into **Plan and learn** and
+**Operate and review** groups. **Display options** also provides a browser-local
+**Section selector** alternative, which exposes only the views permitted by the
+current scenario. These presentation controls do not change scenario state,
+authorization, credentials, telemetry, APIs, or external systems.
+
+### Local correctness baseline and secret-safe test fixtures
+
+The complete non-live validation suite now passes after applying the repository
+shell formatter to four tracked scripts and removing credential-shaped literals
+from the RHIS Gitea test fixtures. The fixtures still verify temporary,
+mode-restricted HTTP and Git credential handling, while the secret scanner now
+accepts the tracked test sources without a suppression. This is local test
+evidence only; it does not prove live, provider, privileged, or customer-target
+integrations.
+
 ### Lightspeed single-node readiness repair
 
 The local Lightspeed profile now reserves 100m CPU for each of its API and
@@ -3117,6 +3182,14 @@ the replayed patch as complete.
 
 ## Edit history
 
+- `2026-12-30T00:09:09Z` — Requested by: user — Change: verify all integrations and correct capacity recovery —
+  Synopsis: Recorded remote-specific PAH evidence, historical migration handling, and explicit CRC resource startup.
+- `2026-12-28T00:30:00Z` — Requested by: user — Change: repair local dashboard AI triage —
+  Synopsis: Recorded the local model warm-up, bounded residency, response limit, and unsafe-command guard.
+- `2026-12-27T23:15:00Z` — Requested by: user — Change: keep every dashboard menu visible —
+  Synopsis: Recorded the shared viewport-safe dashboard-menu contract and grouped/selector navigation.
+- `2026-12-27T22:53:32Z` — Requested by: user — Change: complete the local code-quality baseline —
+  Synopsis: Recorded formatter and secret-fixture repairs with a passing complete non-live validation gate.
 - `2026-12-27T21:16:00Z` — Requested by: user — Change: repair Lightspeed single-node rollout —
   Synopsis: Reduced schedulable CPU reservations and matched the AAP 2.7 reconciliation order.
 - `2026-12-27T20:24:04Z` — Requested by: user — Change: repair More tools navigation —
@@ -3338,3 +3411,8 @@ the replayed patch as complete.
   Synopsis: Recorded the interactive encrypted-Vault bootstrap, verified Red Hat retrieval, and noninteractive fail-closed boundary.
 - `2026-12-24T22:30:17Z` — Requested by: user — Change: include scripts, playbooks, and roles in Gitea installation —
   Synopsis: Recorded the private committed-only automation asset repository seeded during Gitea reconciliation.
+- `2026-12-29T00:00:00Z` — Requested by: user — Change: apply Ansible Galaxy incident recommendations —
+  Synopsis: Recorded fail-closed automatic public-Galaxy intake, a reviewed local content lock, explicit APME public-source gating, and the remaining external inventory boundary.
+- `2026-12-29T00:00:00Z` — Requested by: user — Change: proceed with all
+  supply-chain recommendations — Synopsis: Recorded the no-network local
+  inventory report and removal of the APME public-source seed path.

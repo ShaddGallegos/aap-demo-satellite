@@ -6,7 +6,7 @@ description: Ordered open work requiring a product decision, approved environmen
 
 # aap-demo Remaining Roadmap
 
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-29
 
 This is a forward-looking backlog. Historical handoffs and superseded plans
 belong in Git history, tests, changelog entries, and their owning
@@ -87,6 +87,7 @@ completed roadmap row.
 
 | Order | Row | Next bounded local increment | Full-row boundary that remains |
 | --- | --- | --- | --- |
+| 0 | RM-SUPPLY-03 | Completed this session: inventory local collection metadata and content digests without a registry request; reject automatic public-Galaxy intake in executable paths. | Inventory and disposition of CI, AAP execution environments, PAH/mirror caches, jobs/targets, and owner-approved recovery decisions. |
 | 1 | RM-PYTHON-PORT-01 | Completed this session: record the read-only `status` migration contract and verify its registry. Next: a shared non-live Bash/Python fixture comparison. | Supported-host matrix and a capability-by-capability legacy-removal decision. |
 | 2 | RM-CONTRACT-01 | Extend non-secret decision-contract coverage only where existing CLI/dashboard fields have a defined local boundary. | Cross-surface owner policy, renderer, retention, recovery, and exception decisions. |
 | 3 | RM-UX-01 | Add local regression coverage for narrow, zoomed, long-value, and keyboard-visible dashboard controls. | Approved Red Hat asset source and supported browser/viewport matrix. |
@@ -95,6 +96,7 @@ completed roadmap row.
 
 | ID | Outcome | Unblock condition | Evidence required before completion |
 |----|---------|-------------------|-------------------------------------|
+| RM-SUPPLY-03 | Complete Galaxy-incident collection inventory, provenance review, and approved internal-content recovery | Ansible Community/Red Hat publishes applicable incident indicators; named content, security, PAH, CI, and customer-environment owners approve retention, source/mirror, credential-rotation, and remediation decisions | Redacted inventory covers hosts, CI, AAP projects, execution environments, PAH/mirror caches, versions, digests, install windows, and executed targets; each potentially exposed artifact has an independently reviewed identity/content comparison and disposition; approved PAH/mirror recovery rejects public fallback, ranges, mutable sources, unreviewed dependencies, and changed content; credential/target actions occur only under their separate owner-approved recovery plans |
 
 ## Priority 1 — safe scenario-dashboard foundation
 
@@ -263,6 +265,8 @@ specific redacted blocker, then continued assessment from the next roadmap row.
 
 ## Edit history
 
+- `2026-12-27T22:53:32Z` — Requested by: user — Change: complete the local code-quality baseline —
+  Synopsis: Removed RM-QUALITY-01 after fixing formatter and credential-fixture scanner failures.
 - `2026-12-25T21:45:17Z` — Requested by: user — Change: audit idempotency, setup tests, and
   integration wiring — Synopsis: Prioritized the existing scenario-qualification and host-access rows
   with explicit owned-lab, evidence-state, idempotency, and remote SSH-trust requirements; no
@@ -508,3 +512,11 @@ specific redacted blocker, then continued assessment from the next roadmap row.
   and improve CLI install examples — Synopsis: Added the non-secret RHOKP intake boundary and the
   pending v2 installer-catalog parity outcome while retaining exact-content approval and verified-import
   requirements as open work.
+- `2026-12-29T00:00:00Z` — Requested by: user — Change: apply Ansible Galaxy incident recommendations —
+  Synopsis: Added RM-SUPPLY-03 for the remaining organization-wide inventory,
+  provenance disposition, PAH/mirror recovery, and separately approved
+  credential/target recovery work.
+- `2026-12-29T00:00:00Z` — Requested by: user — Change: proceed with all
+  supply-chain recommendations — Synopsis: Recorded the delivered local
+  collection-inventory increment while retaining the cross-environment and
+  owner-approved recovery work.

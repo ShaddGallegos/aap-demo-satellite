@@ -223,7 +223,8 @@ Edit `~/.aap-demo/apme-eap-vars.yml` to customize:
 - **skip_plugin_push** - Skip the runtime OCI plugin push (default: `false`)
 - **apme_oci_push_force** - Re-push the bundled plugin archive (default: `false`)
 - **apme_pah_run_setup_pah** - Run `setup-pah` when encrypted Automation Hub credentials exist (default: `true`)
-- **apme_pah_seed_apme_galaxy_servers** - POST AAP/community galaxy servers to APME gateway (default: `true`)
+- **apme_pah_seed_apme_galaxy_servers** - POST explicitly selected reviewed
+  AAP/PAH sources to the APME gateway (default: `false`)
 - **apme_pah_collections_enabled** - `auto` | `true` | `false` for portal PAH catalog sync (default: `auto`)
 - **portal_helm_chart_version** - Override RHDH chart version
 - **apme_helm_chart_version** - Override APME gateway chart version
@@ -539,4 +540,10 @@ ansible-playbook playbooks/deploy_apme_portal.yml \
 - [aap-demo Documentation](../../docs/FULL-README.md) - Main aap-demo documentation
 - [APME GitHub Repository](https://github.com/ansible/apme) - APME source code
 - [APME Plugins Repository](https://github.com/ansible/ansible-rhdh-plugins) - RHDH plugins for APME
+
+## Edit history
+
+- `2026-12-29T00:00:00Z` — Requested by: user — Change: apply Ansible Galaxy
+  incident recommendations — Synopsis: Disabled APME public-source seeding by
+  default and documented the explicit reviewed-source gate.
 <!-- markdownlint-disable MD013 -->

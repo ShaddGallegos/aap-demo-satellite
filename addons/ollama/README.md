@@ -16,9 +16,12 @@ The addon automatically:
 
 1. Deploys the `ollama/ollama` container with a 10Gi PVC for model storage
 2. Pulls `qwen2.5:3b` (~2GB) from the Ollama registry at deploy time
-3. Wires Ollama into Automation Orchestrator as an `llm_provider` integration
+3. Runs one harmless local warm-up response and retains the model in memory for
+   up to 30 minutes, so the first dashboard advisory request does not pay the
+   full cold-load delay
+4. Wires Ollama into Automation Orchestrator as an `llm_provider` integration
    (named `aap-demo Ollama`) using the OpenAI-compatible `/v1` endpoint
-4. Sets `qwen2.5:3b` as the default model on the AO integration
+5. Sets `qwen2.5:3b` as the default model on the AO integration
 
 `aap-demo enable ao` prompts before installing this addon. Choose the external
 Choose an external provider or **None** when the local Ollama download and
@@ -126,3 +129,8 @@ kubectl exec -n automation-orchestrator "$WORKER" -- \
 
 `/etc/hosts` should map `ollama.apps.127.0.0.1.nip.io` to the ingress router ClusterIP, and
 `/v1/models` should list `qwen2.5:3b`.
+
+## Edit history
+
+- `2026-12-28T00:30:00Z` — Requested by: user — Change: repair local dashboard AI triage —
+  Synopsis: Added the documented model warm-up and bounded local residency behavior.

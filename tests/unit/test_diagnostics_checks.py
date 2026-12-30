@@ -334,6 +334,23 @@ def test_critical_disk_usage_is_a_failure(fake_runner: FakeRunner) -> None:
     assert report.issues >= 1
 
 
+def test_historical_controller_migration_error_is_ignored_after_success(
+    fake_runner: FakeRunner,
+) -> None:
+    _register_healthy_cluster(
+        fake_runner,
+        pod_lines="aap-controller-migration-old  0/1  Error  0  3d\n"
+        "aap-controller-web-1  3/3  Running  0  1h\n",
+    )
+
+    report = diagnose_checks.run(fake_runner, NAMESPACE)
+
+    deployment_section = next(s for s in report.sections if s.name == "AAP Deployment")
+    messages = [c.message for c in deployment_section.checks]
+    assert any("Ignoring 1 historical controller migration failure" in message for message in messages)
+    assert not any("pod(s) in error state" in message for message in messages)
+
+
 def test_no_aap_instance_is_informational_not_a_failure(fake_runner: FakeRunner) -> None:
     _register_healthy_cluster(fake_runner, aap_name_stdout="")
 
