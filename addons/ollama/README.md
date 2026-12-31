@@ -94,7 +94,11 @@ console/SSH session after ending those GPU users.
   The small request keeps an idle Ollama pod schedulable next to AAP on a single-node
   CRC VM. The limit still lets inference burst.
 - **Memory**: requests 2Gi, limit 8Gi
-- **Storage**: 10Gi RWO PVC on `topolvm-provisioner`
+- **Storage**: 10Gi RWO PVC on `topolvm-provisioner`. Set
+  `OLLAMA_STORAGE_SIZE` to a whole GiB or TiB value (for example `20Gi` or
+  `1Ti`) before enabling the add-on. A rerun retains a bound `ollama-data` PVC
+  rather than attempting to shrink or replace it; expand existing storage with
+  your reviewed Kubernetes storage procedure.
 
 ## Status
 

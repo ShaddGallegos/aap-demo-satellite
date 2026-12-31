@@ -77,6 +77,7 @@ lab_ssh_inventory() {
     {"kind":"crc","name":"aap-demo-crc","port":2222}]'
 }
 lab_ssh_connect() {
+  printf '%s\n' "$3" >"$TEST_DIR/command-$1"
   cat >"$TEST_DIR/payload-$1"
   bash -n "$TEST_DIR/payload-$1"
 }
@@ -96,6 +97,9 @@ for peer in fleet satellite crc; do
   ssh -G -T -F "$TEST_DIR/ssh-config" crc >"$TEST_DIR/expanded-config"
   grep -q '^proxyjump admin@aap-fleet-node-1$' "$TEST_DIR/expanded-config"
 done
+grep -qx 'sudo bash -s' "$TEST_DIR/command-fleet"
+grep -qx 'bash -s' "$TEST_DIR/command-satellite"
+grep -qx 'sudo bash -s' "$TEST_DIR/command-crc"
 cp "$TEST_DIR/payload-crc" "$TEST_DIR/before"
 lab_reconcile_ssh 192.0.2.10 >"$TEST_DIR/output"
 cmp "$TEST_DIR/before" "$TEST_DIR/payload-crc"

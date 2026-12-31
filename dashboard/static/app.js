@@ -24,6 +24,7 @@ const state = {
   logs: {records: [], scope: ""},
   securityStatus: {state: "not_checked"},
   securityStatusRefreshing: false,
+  securityReviewFilter: "all",
   logSource: "all",
   logSeverity: "all",
   logSort: "newest",
@@ -156,6 +157,7 @@ const elements = {
   roleFocusActions: document.querySelector("#role-focus-actions"),
   roleFocusHeading: document.querySelector("#role-focus-heading"),
   roleFocusMessage: document.querySelector("#role-focus-message"),
+  roleSwitcherStatus: document.querySelector("#role-switcher-status"),
   serviceDetail: document.querySelector("#service-detail"),
   servicesList: document.querySelector("#services-list"),
   summaryGrid: document.querySelector("#summary-grid"),
@@ -540,33 +542,54 @@ const roleFocus = {
     title: "Operator workspace",
     message: "Review current workflow state, deferred work, and redacted diagnostics before taking an explicitly approved action.",
     actions: [["mail-logs", "Review diagnostics"], ["access", "Open service catalog"], ["mail", "Review notifications"]],
+    preferredViews: ["access", "overview", "mail"],
+    selection: "Services, diagnostics, and notifications are prioritized.",
   },
   learner: {
     title: "Learning workspace",
     message: "Start with guided workbooks and readiness evidence, then open a native console only when the learning step calls for it.",
     actions: [["howto", "Open guided workbooks"], ["readiness", "Check demo readiness"], ["demos", "Explore demos"]],
+    preferredViews: ["howto", "rhokp", "overview"],
+    selection: "Guidance, readiness, and demos are prioritized.",
   },
   observer: {
     title: "Observability workspace",
     message: "Compare the live local inventory with normalized event evidence. Grafana is linked when installed, but no telemetry source is assumed.",
     actions: [["observability", "Open observability"], ["mail-logs", "Review events"], ["overview", "View environment summary"]],
+    preferredViews: ["observability", "mail", "overview"],
+    selection: "Observability and local event evidence are prioritized.",
   },
 };
+
+function roleLandingView(role) {
+  const candidates = roleFocus[role]?.preferredViews || roleFocus.operator.preferredViews;
+  return candidates.find((view) => state.visibleViews.has(view)) || "overview";
+}
+
+function selectRole(role) {
+  if (!Object.prototype.hasOwnProperty.call(roleFocus, role)) return;
+  state.activeRole = role;
+  renderRoleFocus();
+  selectView(roleLandingView(role));
+}
 
 function renderRoleFocus() {
   const scenario = state.payload?.scenario;
   const scenarioGuide = scenarioFocus[scenario?.id];
-  const role = scenarioGuide || roleFocus[state.activeRole] || roleFocus.operator;
+  const role = roleFocus[state.activeRole] || roleFocus.operator;
   const collectedAt = state.payload?.observation?.collected_at;
   const blocker = (scenario?.workspace?.readiness || []).find(
     (item) => !["ready", "complete"].includes(item.state),
   );
-  const evidence = scenarioGuide
-    ? ` Current state: ${String(scenario.phase || "planned").replace(/-/g, " ")}. Blocker: ${blocker ? `${blocker.label}: ${blocker.detail}` : "none reported by local evidence"}. ${collectedAt ? `Local evidence recorded ${collectedAt}.` : "Local evidence time is not available yet."}`
+  const scenarioContext = scenarioGuide
+    ? ` Scenario next step: ${scenarioGuide.message} Current state: ${String(scenario.phase || "planned").replace(/-/g, " ")}. Blocker: ${blocker ? `${blocker.label}: ${blocker.detail}` : "none reported by local evidence"}. ${collectedAt ? `Local evidence recorded ${collectedAt}.` : "Local evidence time is not available yet."}`
     : "";
+  const actions = scenarioGuide
+    ? [...scenarioGuide.actions, ...role.actions.filter(([view]) => !scenarioGuide.actions.some(([scenarioView]) => scenarioView === view))]
+    : role.actions;
   elements.roleFocusHeading.textContent = role.title;
-  elements.roleFocusMessage.textContent = `${role.message}${evidence}`;
-  elements.roleFocusActions.innerHTML = role.actions.map(([view, label]) =>
+  elements.roleFocusMessage.textContent = `${role.message}${scenarioContext}`;
+  elements.roleFocusActions.innerHTML = actions.map(([view, label]) =>
     `<button class="button secondary" type="button" data-role-view="${escapeHtml(view)}">${escapeHtml(label)}</button>`,
   ).join("");
   elements.roleFocusActions.querySelectorAll("button[data-role-view]").forEach((button) => {
@@ -580,6 +603,9 @@ function renderRoleFocus() {
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   });
+  if (elements.roleSwitcherStatus) {
+    elements.roleSwitcherStatus.textContent = `${role.title}: ${role.selection}`;
+  }
 }
 
 function selectService(serviceId) {
@@ -835,6 +861,7 @@ function securityComponentCoverage(payload, status) {
       state: inventory.cluster?.state === "running" ? "native_review" : "unavailable",
       detail: inventory.cluster?.state === "running"
         ? "Observed locally; use native OpenShift security and update guidance" : "Cluster is not running or cannot be observed",
+      serviceId: "local-cluster",
     },
     ...addons.map((addon) => {
       const configured = ["running", "enabled"].includes(addon.state);
@@ -854,6 +881,7 @@ function securityComponentCoverage(payload, status) {
           : configured
             ? "Configured locally; product-specific advisories require native review"
             : `${stateLabel(addon.state)} locally; review operational and security evidence`,
+        serviceId: `addon-${addon.id}`,
       };
     }),
   ];
@@ -877,6 +905,52 @@ function securityComponentLabel(component) {
   }[component.state] || "Not checked";
 }
 
+function renderSecurityComponents(components) {
+  const items = state.securityReviewFilter === "native_review"
+    ? components.filter((component) => component.state === "native_review")
+    : components;
+  const services = new Set((state.payload?.services || []).map((service) => service.id));
+  const filterControl = state.securityReviewFilter === "native_review"
+    ? '<button class="button secondary security-review-reset" type="button" data-security-reviews-all>Show all products</button>'
+    : "";
+  elements.securityStatusComponents.innerHTML = `
+    ${filterControl}
+    ${items.map((component) => `
+      <article class="security-status-component">
+        <div><strong>${escapeHtml(component.name)} <span class="security-component-version">${escapeHtml(component.version)}</span></strong><span>${escapeHtml(component.category)} · ${escapeHtml(component.detail)}</span></div>
+        <div class="security-status-component-actions">
+          <span class="pill ${securityComponentTone(component)}">${escapeHtml(securityComponentLabel(component))}</span>
+          ${component.state === "native_review" && services.has(component.serviceId)
+            ? `<button class="button secondary" type="button" data-security-service="${escapeHtml(component.serviceId)}">Review service</button>`
+            : ""}
+        </div>
+      </article>`).join("")}`;
+  elements.securityStatusComponents.querySelector("button[data-security-reviews-all]")?.addEventListener("click", () => {
+    state.securityReviewFilter = "all";
+    renderSecurityComponents(components);
+  });
+  elements.securityStatusComponents.querySelectorAll("button[data-security-service]").forEach((button) => {
+    button.addEventListener("click", () => openSecurityServiceReview(button.dataset.securityService));
+  });
+}
+
+function openNativeSecurityReviews(components) {
+  if (!components.some((component) => component.state === "native_review")) return;
+  state.securityReviewFilter = "native_review";
+  renderSecurityComponents(components);
+  elements.securityStatusComponents.scrollIntoView?.({behavior: "smooth", block: "start"});
+  elements.securityStatusComponents.focus?.({preventScroll: true});
+}
+
+function openSecurityServiceReview(serviceId) {
+  const services = state.payload?.services || [];
+  if (!services.some((service) => service.id === serviceId)) return;
+  selectService(serviceId);
+  selectView("access");
+  elements.serviceDetail.scrollIntoView?.({behavior: "smooth", block: "start"});
+  elements.serviceDetail.focus?.({preventScroll: true});
+}
+
 function renderSecurityStatus(securityStatus, payload = state.payload) {
   const status = securityStatus && typeof securityStatus === "object"
     ? securityStatus : {state: "not_checked"};
@@ -895,7 +969,9 @@ function renderSecurityStatus(securityStatus, payload = state.payload) {
   elements.securityStatusGrid.innerHTML = [
     summaryCard("Products in scope", components.length),
     summaryCard("Configured products", components.filter((component) => component.category === "Configured product").length),
-    summaryCard("Native reviews needed", nativeReviewCount, nativeReviewCount ? "warning" : ""),
+    nativeReviewCount
+      ? `<button class="summary-card summary-card-action warning" type="button" data-security-native-reviews aria-label="Review ${nativeReviewCount} products needing native review"><span>Native reviews needed</span><strong>${nativeReviewCount}</strong><small>Open review queue</small></button>`
+      : summaryCard("Native reviews needed", 0),
     summaryCard("AAP advisories", status.advisories ?? "Not checked", Number(status.advisories) ? "warning" : ""),
     ...(hasSummary ? [
       summaryCard("AAP support phase", status.support_phase || "Unknown"),
@@ -903,11 +979,10 @@ function renderSecurityStatus(securityStatus, payload = state.payload) {
       summaryCard("Current-image findings", status.image_findings ?? 0, Number(status.image_findings) ? "critical" : ""),
     ] : []),
   ].join("");
-  elements.securityStatusComponents.innerHTML = components.map((component) => `
-    <article class="security-status-component">
-      <div><strong>${escapeHtml(component.name)} <span class="security-component-version">${escapeHtml(component.version)}</span></strong><span>${escapeHtml(component.category)} · ${escapeHtml(component.detail)}</span></div>
-      <span class="pill ${securityComponentTone(component)}">${escapeHtml(securityComponentLabel(component))}</span>
-    </article>`).join("");
+  elements.securityStatusGrid.querySelector("button[data-security-native-reviews]")?.addEventListener("click", () => {
+    openNativeSecurityReviews(components);
+  });
+  renderSecurityComponents(components);
   const updated = status.last_updated ? ` Source last updated ${status.last_updated}.` : "";
   const stale = status.stale ? " The saved result is over 15 minutes old; check again before relying on it." : "";
   elements.securityStatusMessage.textContent = `${status.scope || "AAP public status is unavailable."} ${components.length} installed or configured product${components.length === 1 ? " is" : "s are"} listed below from local inventory. A local configuration record does not establish product security posture.${updated}${stale}`;
@@ -3147,9 +3222,7 @@ elements.rhokpPanel?.querySelectorAll("button[data-rhokp-view]").forEach((button
 
 document.querySelectorAll("button[data-role]").forEach((button) => {
   button.addEventListener("click", () => {
-    state.activeRole = button.dataset.role;
-    renderRoleFocus();
-    selectView("overview");
+    selectRole(button.dataset.role);
   });
 });
 

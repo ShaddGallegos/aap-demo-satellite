@@ -1,8 +1,8 @@
 ---
 type: Guide
-title: The older command
-description: How to keep the bash aap-demo command for features the new one does not have yet.
-tags: [bash, install, compatibility]
+title: Complete installer command
+description: How to install and use the complete aap-demo local-lab command.
+tags: [bash, install]
 status: draft
 stale_after: 2027-01-28
 resource: https://github.com/RedHatOfficial/aap-demo
@@ -14,11 +14,12 @@ sources:
     last_modified: 2026-10-28T00:00:00Z
 ---
 
-# The older command
+# Complete installer command
 
-Some jobs still belong to the original bash command: the self-service portal, Automation Orchestrator,
-and a handful of others. That command keeps working. Use it for those jobs, and use the new command for
-create, deploy, day-to-day cluster care, and product demos (`aap-demo enable product-demos`).
+The checkout's complete installer owns the public `aap-demo` command. It
+covers profile installation, day-to-day cluster care, add-ons, dashboards, and
+the self-service portal without requiring a second command name. Its optional
+Python planning interface is reached with `aap-demo v2 …`.
 
 ## Install it from a checkout
 
@@ -50,21 +51,19 @@ Noninteractive workflows cannot prompt for a token. Configure the encrypted
 Vault interactively first, then use an existing pull secret or offline token;
 do not put either secret in an environment variable, command line, or Git.
 
-## Use both commands
+## Optional Python planning interface
 
-Rename the bash command so the new one can have the `aap-demo` name:
-
-```bash
-mv ~/.local/bin/aap-demo ~/.local/bin/aap-demo-v1
-pipx install aap-demo
-```
-
-Then:
+If `aap-demo` was previously installed by pip or pipx, `./install.sh` moves
+that Python entry point to `~/.local/bin/aap-demo-v2` before linking the
+complete installer as `aap-demo`. It does not uninstall the Python package.
 
 ```bash
-aap-demo deploy
-aap-demo-v1 enable portal
+aap-demo v2 scenario list
+aap-demo v2 scenario plan --scenario poc --product aap,satellite --openshift sno
 ```
+
+These are planning commands only. Use the profile commands below to install a
+local environment.
 
 If you would rather call the script directly, `./aap-demo.sh` in a checkout is the same program.
 
@@ -116,7 +115,7 @@ retention, and AAP CA requirements.
 ## Find examples in the terminal
 
 ```bash
-aap-demo-v1 --help
+aap-demo --help
 ```
 
 The **Examples** section groups commands by task: a first deployment, an
@@ -130,13 +129,13 @@ If you have not renamed the bash command, use `aap-demo --help`. From a checkout
 
 ## Fleet on the older command
 
-`aap-demo-v1 enable fleet` still builds virtual machines with QEMU. The new command's Fleet is different:
+`aap-demo enable fleet` builds virtual machines with QEMU by default. The optional Python interface's Fleet is different:
 those machines are pods inside the cluster. Pass `--backend kube-native` on the bash command only when you
 mean the new kind.
 
 ## Dashboard demo menus
 
-Start the local dashboard with `aap-demo-v1 dashboard`. From the implementation
+Start the local dashboard with `aap-demo dashboard`. From the implementation
 checkout, `bash ./aap-demo.sh dashboard` uses that checkout's dashboard.
 
 - **Overview** shows cluster, workload, and capacity summaries.
@@ -163,7 +162,7 @@ Finish or record active installation and maintenance jobs before shutting down.
 Stop only project-owned resources; do not power off a shared host or use
 uninstall, clean, destroy, or forced VM termination for a travel pause.
 
-For each running Fleet node, open `aap-demo-v1 fleet ssh <index>` and run:
+For each running Fleet node, open `aap-demo fleet ssh <index>` and run:
 
 ```bash
 sudo systemctl poweroff
@@ -174,7 +173,7 @@ can terminate a running QEMU process; it does not guarantee a graceful guest
 shutdown. Only after the guests have stopped, stop CRC:
 
 ```bash
-aap-demo-v1 stop
+aap-demo stop
 ```
 
 Satellite is a separate VM and is not stopped by that command. For the managed
@@ -194,14 +193,14 @@ After travel, start the preserved Satellite VM, then resume the demo:
 
 ```bash
 virsh -c qemu:///system start satellite
-aap-demo-v1 start
-aap-demo-v1 status
-aap-demo-v1 diagnose
-aap-demo-v1 check-integrations
+aap-demo start
+aap-demo status
+aap-demo diagnose
+aap-demo check-integrations
 ```
 
 From the implementation checkout, use `bash ./aap-demo.sh` instead of
-`aap-demo-v1`. Starting reconciles enabled integrations; it is not read-only.
+`aap-demo`. Starting reconciles enabled integrations; it is not read-only.
 Recheck Satellite health, both NFS mounts, Fleet access, and current integration
 results before continuing an interrupted setup. Do not rerun full-demo merely
 to resume stopped VMs: it can run Satellite maintenance.
@@ -211,13 +210,13 @@ to resume stopped VMs: it can run Satellite maintenance.
 Preview the removal list before making changes:
 
 ```bash
-aap-demo-v1 maintenance uninstall
+aap-demo maintenance uninstall
 ```
 
 To proceed, run the following command and type `UNINSTALL` when prompted:
 
 ```bash
-aap-demo-v1 maintenance uninstall --apply
+aap-demo maintenance uninstall --apply
 ```
 
 **This deletes the local deployment and its managed VM data.** It also stops
@@ -239,9 +238,9 @@ If the earlier uninstall removed the command's symlink, run the equivalent
 ## Restart and check a full OpenShift lab
 
 ```bash
-aap-demo-v1 start
-aap-demo-v1 status
-aap-demo-v1 diagnose
+aap-demo start
+aap-demo status
+aap-demo diagnose
 ```
 
 `start` resumes preserved Fleet nodes and reconciles enabled addon connections.
@@ -255,7 +254,7 @@ MicroShift rewrite alone is therefore not a DNS failure on full OpenShift.
 Test actual in-pod resolution and API connectivity when investigating an
 integration problem.
 
-Run `aap-demo-v1 check-integrations` for a repeatable inspection. It logs in to
+Run `aap-demo check-integrations` for a repeatable inspection. It logs in to
 AO for a short-lived access token and reads AO, AAP, and named Private
 Automation Hub remotes/repository versions; it does not rewire services or
 launch jobs. Certified Content and optional Validated Content are reported

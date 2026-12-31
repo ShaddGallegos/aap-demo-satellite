@@ -75,6 +75,8 @@ class API:
         self.workflows: list[dict] = []
         self.accounts: list[dict] = []
         self.writes: list[tuple] = []
+        self.reads: list[str] = []
+        self.workflow_summaries_omit_labels = False
         self.host_count = 1
         self.host_name = "dedicated-app"
 
@@ -87,6 +89,8 @@ class API:
     def request(self, path: str, method: str = "GET", payload: dict | None = None) -> dict:
         if method != "GET":
             self.writes.append((path, method, payload))
+        else:
+            self.reads.append(path)
         if path.startswith("/inventories/"):
             return {"count": self.host_count, "results": [{"name": self.host_name}]}
         if path.startswith("/job_templates/?project="):
@@ -108,12 +112,21 @@ class API:
                 return self.accounts[-1]
             return {"resources": self.accounts}
         if path == "/workflows?limit=100":
+            if self.workflow_summaries_omit_labels:
+                return {
+                    "resources": [
+                        {key: value for key, value in record.items() if key != "labels"}
+                        for record in self.workflows
+                    ]
+                }
             return {"resources": self.workflows}
         if path == "/workflows" and method == "POST":
             self.workflows.append({**(payload or {}), "id": "pipeline"})
             return self.workflows[-1]
         if path == "/workflows/pipeline" and method == "PATCH":
             self.workflows[0].update(payload or {})
+            return self.workflows[0]
+        if path == "/workflows/pipeline":
             return self.workflows[0]
         if (
             path.startswith("/job_templates/")
@@ -183,6 +196,44 @@ class LightwellTests(unittest.TestCase):
             len(lightwell.TEMPLATES),
         )
         self.assertFalse(any("/launch/" in path for path, _, _ in self.api.writes))
+
+    def test_repeated_configuration_reads_workflow_detail_when_list_omits_labels(self) -> None:
+        self.provision()
+        self.ao.workflow_summaries_omit_labels = True
+        self.provision()
+        self.assertEqual(len(self.ao.workflows), 1)
+        self.assertIn("/workflows/pipeline", self.ao.reads)
+
+    def test_legacy_project_owned_workflow_is_migrated_only_after_safety_validation(self) -> None:
+        self.ao.workflows = [
+            {
+                "id": "pipeline",
+                "name": lightwell.WORKFLOW,
+                "labels": dict(lightwell.LEGACY_WORKFLOW_LABELS),
+                "is_enabled": False,
+                "version": {"workflow_definition": workflow()},
+            }
+        ]
+        self.provision()
+        labels = self.ao.workflows[0]["labels"]
+        self.assertEqual(labels["lightwell-managed"], "true")
+        self.assertEqual(labels["upstream_ref"], lightwell.REF)
+
+    def test_legacy_workflow_with_unsafe_definition_is_not_adopted(self) -> None:
+        document = workflow()
+        document["nodes"][1]["parameters"]["tool_selection_strategy"] = "ALL"
+        self.ao.workflows = [
+            {
+                "id": "pipeline",
+                "name": lightwell.WORKFLOW,
+                "labels": dict(lightwell.LEGACY_WORKFLOW_LABELS),
+                "is_enabled": False,
+                "version": {"workflow_definition": document},
+            }
+        ]
+        with self.assertRaisesRegex(RuntimeError, "unmanaged"):
+            self.provision()
+        self.assertEqual(self.api.writes, [])
 
     def test_missing_prerequisites_fail_before_any_writes(self) -> None:
         for missing in ("inventory", "machine_credential", "itsm_credential", "git_credential"):

@@ -55,7 +55,7 @@ if [ "$ACTION" = "--delete" ] || [ "$ACTION" = "delete" ]; then
 fi
 
 _ollama_normalize_storage_size() {
-  local _size="$1" _number
+  local _size="$1"
 
   _size=$(printf '%s' "$_size" | sed -E 's/^[[:space:]]+//;s/[[:space:]]+$//')
   if [[ "$_size" =~ ^[1-9][0-9]*$ ]]; then
@@ -63,18 +63,15 @@ _ollama_normalize_storage_size() {
     return 0
   fi
 
-  # Match the Kubernetes quantity grammar: decimal, binary, and exponent
-  # suffixes are all valid, but the value must still be positive.
-  if [[ "$_size" =~ ^[+]?(0|[1-9][0-9]*)([.]([0-9]+)?)?([eE][+-]?[0-9]+|m|Ki|Mi|Gi|Ti|Pi|Ei|k|M|G|T|P|E)?$ ||
-    "$_size" =~ ^[+]?([.][0-9]+)([eE][+-]?[0-9]+|m|Ki|Mi|Gi|Ti|Pi|Ei|k|M|G|T|P|E)?$ ]]; then
-    _number="$_size"
-    if awk -v value="$_number" 'BEGIN { exit !(value > 0) }'; then
-      printf '%s\n' "$_size"
-      return 0
-    fi
+  # Kubernetes also accepts tiny decimal and exponent quantities such as 100m
+  # and 1e3.  They are valid syntax but unsafe for model storage: the latter
+  # is one thousand bytes, not one thousand GiB.  Keep this user-facing input
+  # deliberately unambiguous and aligned with the capacity examples we show.
+  if [[ "$_size" =~ ^[1-9][0-9]*(Gi|Ti)$ ]]; then
+    printf '%s\n' "$_size"
+    return 0
   fi
 
-  echo "ERROR: OLLAMA_STORAGE_SIZE must be a positive integer (GiB implied) or a positive Kubernetes quantity such as 20Gi." >&2
   return 1
 }
 
@@ -183,9 +180,19 @@ if [ -z "$_ollama_storage_size_explicit" ] && [ "${QUIET:-false}" != true ] && [
   [ -n "$_input_size" ] && OLLAMA_STORAGE_SIZE="$_input_size"
 fi
 
-if ! OLLAMA_STORAGE_SIZE="$(_ollama_normalize_storage_size "$OLLAMA_STORAGE_SIZE")"; then
-  exit 1
+if ! _ollama_normalized_storage_size="$(_ollama_normalize_storage_size "$OLLAMA_STORAGE_SIZE")"; then
+  # Older releases accepted values such as 1e3 and retained them in the
+  # encrypted install settings.  Recover only that retained value; an explicit
+  # operator value must be corrected rather than silently changed.
+  if [ -z "$_ollama_storage_size_explicit" ] && [ -n "${_ollama_saved_storage_size:-}" ]; then
+    echo "WARNING: Retained Ollama PVC size '${_ollama_saved_storage_size}' is ambiguous for model storage; using the safe default 10Gi." >&2
+    _ollama_normalized_storage_size="10Gi"
+  else
+    echo "ERROR: OLLAMA_STORAGE_SIZE must be a whole positive GiB or TiB value (for example 20Gi or 1Ti; a bare 20 means 20Gi)." >&2
+    exit 1
+  fi
 fi
+OLLAMA_STORAGE_SIZE="$_ollama_normalized_storage_size"
 aap_demo_install_setting_set ollama_storage_size "$OLLAMA_STORAGE_SIZE" || {
   echo "ERROR: Could not save Ollama storage size in the encrypted Ansible Vault." >&2
   exit 1
@@ -203,12 +210,37 @@ fi
 OLLAMA_ROUTE="ollama.${CLUSTER_DOMAIN}"
 
 # Patch the route hostname, storage settings, and optional GPU resource limit.
+_ollama_manifest_dir=$(mktemp -d "${TMPDIR:-/tmp}/aap-demo-ollama.XXXXXX") || {
+  echo "ERROR: Could not create a private temporary manifest directory." >&2
+  exit 1
+}
+trap 'rm -rf "$_ollama_manifest_dir"' EXIT
+_ollama_manifest="${_ollama_manifest_dir}/ollama.yaml"
 sed -e "s|host: ollama\.apps\.127\.0\.0\.1\.nip\.io|host: ${OLLAMA_ROUTE}|" \
   -e "s|storageClassName: __STORAGE_CLASS__|storageClassName: ${_ollama_sc}|" \
   -e "s|storage: __STORAGE_SIZE__|storage: ${OLLAMA_STORAGE_SIZE}|" \
   -e "s|progressDeadlineSeconds: __PROGRESS_DEADLINE_SECONDS__|progressDeadlineSeconds: ${_ollama_progress_deadline}|" \
   -e "s|              # __GPU_RESOURCE_LIMIT__|              ${_ollama_gpu_limit}|" \
-  "${SCRIPT_DIR}/ollama.yaml" | kubectl apply -f -
+  "${SCRIPT_DIR}/ollama.yaml" >"$_ollama_manifest"
+
+# A bound PVC may have provider-rounded capacity that is larger than the
+# original request.  Reapplying its desired size can therefore look like an
+# illegal shrink even though this installer never requested one.  Retain the
+# existing claim and reconcile the namespace, RBAC, workload, service, and
+# route around it.  PVC expansion remains an explicit storage operation.
+if kubectl get pvc ollama-data -n aap-demo-ollama >/dev/null 2>&1; then
+  _ollama_existing_request=$(kubectl get pvc ollama-data -n aap-demo-ollama \
+    -o jsonpath='{.spec.resources.requests.storage}' 2>/dev/null || true)
+  _ollama_existing_capacity=$(kubectl get pvc ollama-data -n aap-demo-ollama \
+    -o jsonpath='{.status.capacity.storage}' 2>/dev/null || true)
+  echo "  Retaining existing Ollama PVC (request: ${_ollama_existing_request:-unknown}; capacity: ${_ollama_existing_capacity:-unknown})."
+  _ollama_apply_manifest="${_ollama_manifest_dir}/ollama-without-pvc.yaml"
+  awk 'BEGIN { RS="\n---\n"; ORS="\n---\n" } index($0, "kind: PersistentVolumeClaim") == 0 { print }' \
+    "$_ollama_manifest" >"$_ollama_apply_manifest"
+  kubectl apply -f "$_ollama_apply_manifest"
+else
+  kubectl apply -f "$_ollama_manifest"
+fi
 
 echo "  Waiting for Ollama deployment to be ready..."
 if ! kubectl rollout status deployment/ollama -n aap-demo-ollama \

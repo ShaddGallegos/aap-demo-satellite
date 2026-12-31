@@ -10,8 +10,11 @@ resource: https://github.com/RedHatOfficial/aap-demo
 
 # Commands
 
-These are the commands in the new `aap-demo` (the 2.0.0 release candidate). Jobs that are not listed as working here
-still run with [the older command](../guides/older-command.md).
+The complete checkout installer owns the public `aap-demo` command. Its
+profile commands are the supported route for local installation. The optional
+Python planning interface runs as `aap-demo v2 …`; it is not a competing
+installer. See the [complete installer command](../guides/older-command.md)
+for profile prerequisites and recovery guidance.
 
 ## You will use these
 
@@ -69,7 +72,7 @@ still run with [the older command](../guides/older-command.md).
 | `config …` | Read and write settings. See [Settings](settings.md). |
 | `redhat-status` | Show public Red Hat service incidents. `rh-status` is the short name. |
 
-## Install examples and compatibility profiles
+## Install examples and complete profiles
 
 Start with the shortest supported v2 path for a local AAP environment:
 
@@ -104,29 +107,27 @@ aap-demo scenario test
 aap-demo dashboard --no-open
 ```
 
-The broader Satellite, RHIS, and Lightwell installer profiles currently remain
-on the separately named Bash compatibility command. Do not pass their flags to
-v2 `aap-demo create`; that command will reject them. If `aap-demo-v1` is
-installed, review its help and then use the profile it documents:
+Satellite, RHIS, and Lightwell are complete-installer profiles. Review the
+public command's help and use the exact profile you want:
 
 ```console
-aap-demo-v1 --help
-aap-demo-v1 create --satellite
-aap-demo-v1 create --ansible --satellite --sno
-aap-demo-v1 create --rhis
-aap-demo-v1 create --lightwell --sno
+aap-demo --help
+aap-demo create --satellite
+aap-demo create --ansible --satellite --sno
+aap-demo create --rhis
+aap-demo create --lightwell --sno
 ```
 
-`RM-CLI-INSTALL-01` tracks a future generated v2 profile catalog and command
-parity. Until it is delivered, the compatibility command remains the truthful
-route for those profiles.
+`RM-CLI-INSTALL-01` tracks a future generated Python profile catalog and
+command parity. Until it is delivered, `aap-demo` remains the truthful route
+for those profiles.
 
-## Features not yet in this command
+## Python planning interface
 
-`addon`, `playbooks`, `gui`, and `completion` are deliberately absent from the
-new command until they have supported behavior. Use
-`aap-demo-v1 --help` or [the older command](../guides/older-command.md) when it
-provides the feature you need.
+Use `aap-demo v2 --help` to see the optional Python interface. It deliberately
+does not expose every installer profile until each one has passed its parity
+contract. Use `aap-demo --help` for installation, add-ons, and operational
+commands.
 
 `enable` and `disable` accept `fleet` and the product demo addons (`product-demos`,
 `product-demo-satellite`, and a single domain such as `product-demo-linux`). Any other name stops
@@ -186,10 +187,11 @@ git push origin refs/notes/aap-demo-roadmap-executor
 
 ## Add-on capability modes
 
-The versioned capability registry is the source of truth for the v2 CLI,
+The versioned capability registry is the source of truth for the Python v2 CLI,
 dashboard, and `aap-demo capabilities` output. `v2-native` runs a native Python
 implementation, `v2-legacy` uses a bundled supported installer, and
-`legacy-only` is available through `aap-demo-v1`, not through the v2 command.
+`legacy-only` remains available through the complete `aap-demo` command rather
+than the optional `aap-demo v2` planning interface.
 The mode says how the add-on is exposed; it is not operational health evidence.
 
 Operational evidence is explicitly categorized as **configured**, **reachable**,

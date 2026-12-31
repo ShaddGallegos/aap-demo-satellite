@@ -247,6 +247,15 @@ _aap_demo_inventory_secret_value() {
   esac
 }
 
+_aap_demo_inventory_has_openshift_routes() {
+  # Route is an OpenShift-specific API.  A connected Kubernetes-compatible
+  # cluster (for example MicroShift or a development fixture) can be healthy
+  # without it, and `kubectl get route` would otherwise make status collection
+  # fail before it can report the rest of the inventory.
+  kubectl api-resources --api-group=route.openshift.io -o name 2>/dev/null \
+    | grep -qx 'routes.route.openshift.io'
+}
+
 _aap_demo_inventory_openshift_credential() {
   local mode="$1" route password="null"
   case "$mode" in
@@ -256,6 +265,14 @@ _aap_demo_inventory_openshift_credential() {
       return 1
       ;;
   esac
+
+  # kubeadmin credentials are meaningful only when this is an OpenShift
+  # cluster that actually serves Route resources.  Treat their absence as an
+  # unsupported optional capability, not a status or installer failure.
+  if ! _aap_demo_inventory_has_openshift_routes; then
+    printf 'null'
+    return 0
+  fi
 
   route=$(kubectl get route oauth-openshift -n openshift-authentication \
     --ignore-not-found --request-timeout=5s -o name) || {

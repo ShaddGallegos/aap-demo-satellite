@@ -42,6 +42,11 @@ DEMO_INPUTS = {
     "affected_cve": "CVE-2026-42424",
     "ci_build_number": "20261211",
 }
+LEGACY_WORKFLOW_LABELS = {
+    "aap-demo": "true",
+    "source": "ansible-tmm/aap-orchestrator-demos",
+    "source_file": "cicd-pipeline.json",
+}
 
 
 def load_helper(name: str, filename: str) -> Any:
@@ -275,7 +280,8 @@ def provision(
         )
     for workflow in existing_workflows:
         if workflow.get("name") == WORKFLOW:
-            if workflow.get("labels", {}).get("lightwell-managed") != "true":
+            workflow = workflow_with_ownership(ao, workflow)
+            if not is_owned_workflow(workflow) and not is_legacy_managed_workflow(workflow):
                 raise RuntimeError(
                     "An unmanaged CI/CD workflow already exists; refusing to adopt it"
                 )
@@ -384,21 +390,80 @@ def provision(
     )
 
 
+def is_owned_workflow(workflow: Any) -> bool:
+    """Return whether a workflow bears this exact Lightwell ownership marker."""
+    if not isinstance(workflow, dict):
+        return False
+    labels = workflow.get("labels", {})
+    return (
+        isinstance(labels, dict)
+        and labels.get("lightwell-managed") == "true"
+        and labels.get("upstream_ref") == REF
+    )
+
+
+def is_legacy_managed_workflow(workflow: Any) -> bool:
+    """Recognize only a safe, inactive pre-label Lightwell workflow migration.
+
+    Older aap-demo releases imported this exact upstream workflow with generic
+    provenance labels before Lightwell added its own ownership labels.  This
+    migration path is deliberately narrower than matching a workflow name: it
+    requires all legacy provenance labels and a complete safety validation of
+    the disabled workflow definition before the importer can label and replace
+    it with the pinned local manual-trigger version.
+    """
+    if not isinstance(workflow, dict) or workflow.get("name") != WORKFLOW:
+        return False
+    labels = workflow.get("labels", {})
+    if not isinstance(labels, dict) or any(
+        labels.get(key) != value for key, value in LEGACY_WORKFLOW_LABELS.items()
+    ):
+        return False
+    if workflow.get("is_enabled"):
+        return False
+    version = workflow.get("version", {})
+    document = version.get("workflow_definition") if isinstance(version, dict) else None
+    if not isinstance(document, dict):
+        return False
+    try:
+        validate_workflow(document)
+    except (KeyError, RuntimeError, TypeError):
+        return False
+    return True
+
+
+def workflow_with_ownership(ao: Any, summary: Any) -> Any:
+    """Read a workflow detail record when an AO list summary omits its labels.
+
+    Automation Orchestrator list endpoints can return a reduced workflow projection.
+    A missing ownership label in that projection is not evidence that a same-named
+    workflow is unowned.  Resolve the individual record before deciding, while
+    remaining fail-closed if it does not carry the exact pinned ownership marker.
+    """
+    if is_owned_workflow(summary) or not isinstance(summary, dict):
+        return summary
+    workflow_id = summary.get("id")
+    if not workflow_id:
+        return summary
+    record = ao.request(f"/workflows/{workflow_id}")
+    return record if isinstance(record, dict) else summary
+
+
 def activate_workflow(ao: Any) -> None:
     records = ao.request("/workflows?limit=100")["resources"]
     if len(records) >= 100:
         raise RuntimeError("AO workflow list may be truncated; refusing activation")
-    matches = [
-        item
-        for item in records
-        if item.get("name") == WORKFLOW
-        and item.get("labels", {}).get("lightwell-managed") == "true"
-        and item.get("labels", {}).get("upstream_ref") == REF
-    ]
+    matches = []
+    for item in records:
+        if item.get("name") != WORKFLOW:
+            continue
+        item = workflow_with_ownership(ao, item)
+        if is_owned_workflow(item):
+            matches.append(item)
     if len(matches) != 1:
         raise RuntimeError("Exactly one owned pinned Lightwell workflow is required")
     path = "/workflows/" + matches[0]["id"]
-    record = ao.request(path)
+    record = matches[0] if "version" in matches[0] else ao.request(path)
     document = record["version"]["workflow_definition"]
     validate_workflow(document)
     validate_manual_trigger(document)

@@ -4220,16 +4220,18 @@ _fleet_delegate_v2() {
     fi
   fi
 
-  # The installed Python release comes before a checkout's .venv, so a stale
-  # .venv cannot shadow it. Only a pipx/pip entry point counts: a Python
-  # shebang, or an .exe launcher on Windows. Anything else named aap-demo
-  # (this bash script, a wrapper) is skipped.
+  # A retained pipx/pip planning CLI is installed as aap-demo-v2 when this
+  # complete installer takes the public aap-demo name. Fall back to a Python
+  # aap-demo only for older installations where this Bash command is not on
+  # PATH. Only a Python entry point counts; shell wrappers are skipped.
   if [ -z "$python_bin" ]; then
-    candidate=$(command -v aap-demo 2>/dev/null || true)
-    if [ -n "$candidate" ] && _fleet_is_python_entry_point "$candidate"; then
-      "$candidate" "${forwarded[@]}"
-      return
-    fi
+    for candidate_name in aap-demo-v2 aap-demo; do
+      candidate=$(command -v "$candidate_name" 2>/dev/null || true)
+      if [ -n "$candidate" ] && _fleet_is_python_entry_point "$candidate"; then
+        "$candidate" "${forwarded[@]}"
+        return
+      fi
+    done
   fi
 
   for candidate in "${SCRIPT_DIR}/.venv/bin/python" "${SCRIPT_DIR}/.venv/bin/python3"; do

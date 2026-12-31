@@ -82,6 +82,10 @@ _mock_inventory_kubectl() {
     "version -o json")
       printf '{"serverVersion":{"gitVersion":"v1.33.1"}}\n'
       ;;
+    "api-resources --api-group=route.openshift.io -o name")
+      [ "${MOCK_OPENSHIFT:-true}" = true ] || return 0
+      printf 'routes.route.openshift.io\n'
+      ;;
     "get route -A -o json")
       jq --argjson openshift "${MOCK_OPENSHIFT:-true}" \
         '.items |= map(select($openshift or (.metadata.namespace != "openshift-authentication" and .metadata.namespace != "openshift-console")))' <<'EOF'
@@ -95,8 +99,12 @@ _mock_inventory_kubectl() {
 EOF
       ;;
     "get route oauth-openshift -n openshift-authentication --ignore-not-found --request-timeout=5s -o name")
+      if [ "${MOCK_OPENSHIFT:-true}" != true ]; then
+        echo "Route lookup attempted although the Route API is unavailable" >&2
+        return 1
+      fi
       [ "${MOCK_OAUTH_FAILURE:-false}" != true ] || return 1
-      [ "${MOCK_OPENSHIFT:-true}" != true ] || printf 'route.route.openshift.io/oauth-openshift\n'
+      printf 'route.route.openshift.io/oauth-openshift\n'
       return 0
       ;;
     "get namespace -o json")
@@ -187,7 +195,7 @@ jq -e '.username == "kubeadmin" and .password == null' <<<"$missing_credential" 
 grep -q 'kubeadmin password unavailable' "$TEST_DIR/password-warning"
 mv "$TEST_DIR/saved-password" "$HOME/.crc/machines/crc/kubeadmin-password"
 
-if MOCK_OAUTH_FAILURE=true _aap_demo_inventory_credentials include >"$TEST_DIR/failed-credentials" 2>"$TEST_DIR/oauth-error"; then
+if MOCK_OPENSHIFT=true MOCK_OAUTH_FAILURE=true _aap_demo_inventory_credentials include >"$TEST_DIR/failed-credentials" 2>"$TEST_DIR/oauth-error"; then
   echo "OAuth discovery failure was not propagated" >&2
   exit 1
 fi

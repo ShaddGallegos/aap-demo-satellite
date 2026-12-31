@@ -96,8 +96,9 @@ if KUBE_VERSION=invalid HOME="$TEST_HOME" install_kubectl >/dev/null 2>&1; then
 fi
 echo "✓ verified standalone kubectl installation and release validation"
 
-# The Python command (pipx) owns ~/.local/bin/aap-demo: install and uninstall
-# must leave it alone.
+# The complete installer owns ~/.local/bin/aap-demo. A pre-existing pipx/pip
+# planning CLI is retained at aap-demo-v2 rather than leaving two installers
+# with the same public name.
 PY_HOME="$(mktemp -d)"
 trap 'rm -rf "$TEST_HOME" "$PY_HOME"' EXIT
 mkdir -p "$PY_HOME/venv/bin" "$PY_HOME/.local/bin"
@@ -106,28 +107,35 @@ chmod +x "$PY_HOME/venv/bin/aap-demo"
 ln -s "$PY_HOME/venv/bin/aap-demo" "$PY_HOME/.local/bin/aap-demo"
 
 out="$(HOME="$PY_HOME" bash "$SCRIPT_DIR/install.sh" 2>&1)"
-if [ "$(readlink "$PY_HOME/.local/bin/aap-demo")" != "$PY_HOME/venv/bin/aap-demo" ]; then
-  echo "install.sh replaced the Python command" >&2
+if [ "$(readlink "$PY_HOME/.local/bin/aap-demo")" != "$SCRIPT_DIR/aap-demo.sh" ]; then
+  echo "install.sh did not install the complete public command" >&2
   exit 1
 fi
-grep -q 'pipx uninstall aap-demo' <<<"$out"
-echo "✓ install_keeps_python_cli"
+if [ "$(readlink "$PY_HOME/.local/bin/aap-demo-v2")" != "$PY_HOME/venv/bin/aap-demo" ]; then
+  echo "install.sh did not retain the Python command as aap-demo-v2" >&2
+  exit 1
+fi
+grep -q 'Retained Python planning CLI' <<<"$out"
+echo "✓ install_promotes_complete_cli_and_retains_python_cli"
 
 mkdir -p "$PY_HOME/.zsh/completions"
 touch "$PY_HOME/.zsh/completions/_aap-demo"
 HOME="$PY_HOME" bash "$SCRIPT_DIR/install.sh" --uninstall >/dev/null
-[ -L "$PY_HOME/.local/bin/aap-demo" ] || {
-  echo "uninstall removed the Python command" >&2
+[ ! -e "$PY_HOME/.local/bin/aap-demo" ] && [ ! -L "$PY_HOME/.local/bin/aap-demo" ] || {
+  echo "uninstall left the complete installer command" >&2
+  exit 1
+}
+[ -L "$PY_HOME/.local/bin/aap-demo-v2" ] || {
+  echo "uninstall removed the retained Python command" >&2
   exit 1
 }
 [ ! -e "$PY_HOME/.zsh/completions/_aap-demo" ] || {
   echo "uninstall left the bash completions" >&2
   exit 1
 }
-echo "✓ uninstall_keeps_python_cli"
+echo "✓ uninstall_keeps_retained_python_cli"
 
 # A link to the bash script is still removed by uninstall.
-rm "$PY_HOME/.local/bin/aap-demo"
 ln -s "$SCRIPT_DIR/aap-demo.sh" "$PY_HOME/.local/bin/aap-demo"
 HOME="$PY_HOME" bash "$SCRIPT_DIR/install.sh" --uninstall >/dev/null
 if [ -e "$PY_HOME/.local/bin/aap-demo" ] || [ -L "$PY_HOME/.local/bin/aap-demo" ]; then
@@ -151,15 +159,19 @@ chmod +x "$SH_BIN/aap-demo"
 ln -s "$SH_BIN/aap-demo" "$SH_HOME/.local/bin/aap-demo"
 
 HOME="$SH_HOME" bash "$SCRIPT_DIR/install.sh" >/dev/null 2>&1
-if [ "$(readlink "$SH_HOME/.local/bin/aap-demo")" != "$SH_BIN/aap-demo" ]; then
-  echo "install.sh replaced the pip sh-wrapper command" >&2
+if [ "$(readlink "$SH_HOME/.local/bin/aap-demo")" != "$SCRIPT_DIR/aap-demo.sh" ]; then
+  echo "install.sh did not promote the complete command over the pip sh-wrapper" >&2
   exit 1
 fi
-echo "✓ install_keeps_pip_sh_wrapper"
+if [ "$(readlink "$SH_HOME/.local/bin/aap-demo-v2")" != "$SH_BIN/aap-demo" ]; then
+  echo "install.sh did not retain the pip sh-wrapper as aap-demo-v2" >&2
+  exit 1
+fi
+echo "✓ install_retains_pip_sh_wrapper_as_v2"
 
 HOME="$SH_HOME" bash "$SCRIPT_DIR/install.sh" --uninstall >/dev/null
-[ -L "$SH_HOME/.local/bin/aap-demo" ] || {
-  echo "uninstall removed the pip sh-wrapper command" >&2
+[ -L "$SH_HOME/.local/bin/aap-demo-v2" ] || {
+  echo "uninstall removed the retained pip sh-wrapper command" >&2
   exit 1
 }
-echo "✓ uninstall_keeps_pip_sh_wrapper"
+echo "✓ uninstall_keeps_retained_pip_sh_wrapper"

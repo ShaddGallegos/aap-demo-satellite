@@ -86,16 +86,21 @@ install_kubectl() (
 )
 
 CLI_LINK="$HOME/.local/bin/aap-demo"
+PYTHON_CLI_LINK="$HOME/.local/bin/aap-demo-v2"
 
-# True when ~/.local/bin/aap-demo is the Python command (pipx or pip), not a
-# link to this checkout's aap-demo.sh. install.sh must not replace or remove it.
+# True when a path is the Python command (pipx or pip), not a link to this
+# checkout's aap-demo.sh. The complete Bash installer is the public
+# ``aap-demo`` command; a detected Python command is retained as
+# ``aap-demo-v2`` so its planning interface remains available through
+# ``aap-demo v2 ...`` without leaving two competing installers on PATH.
 # pip writes a python shebang or, when the interpreter path has a space or is
 # too long for a shebang (pipx on macOS lives under "Application Support"), a
 # /bin/sh wrapper whose second line execs that python.
 python_cli_installed() {
+  local candidate="${1:-$CLI_LINK}"
   local first="" second=""
-  [ -f "$CLI_LINK" ] || return 1
-  { IFS= read -r first && IFS= read -r second; } <"$CLI_LINK" 2>/dev/null || true
+  [ -f "$candidate" ] || return 1
+  { IFS= read -r first && IFS= read -r second; } <"$candidate" 2>/dev/null || true
   case "$first" in
     '#!'*python*) return 0 ;;
   esac
@@ -105,12 +110,18 @@ python_cli_installed() {
   return 1
 }
 
-python_cli_note() {
-  echo "  ~/.local/bin/aap-demo is the Python aap-demo command. Leaving it in place."
-  echo "  The bash script still runs directly: ${SCRIPT_DIR}/aap-demo.sh"
-  echo "  To switch back to bash, remove it with the tool that installed it, then rerun install.sh:"
-  echo "    pipx uninstall aap-demo   (or: pip uninstall aap-demo)"
-  echo "    ${SCRIPT_DIR}/install.sh"
+retain_python_cli() {
+  if ! python_cli_installed "$CLI_LINK"; then
+    return 0
+  fi
+  if [ -e "$PYTHON_CLI_LINK" ] || [ -L "$PYTHON_CLI_LINK" ]; then
+    echo "ERROR: Cannot retain the existing Python aap-demo command: $PYTHON_CLI_LINK already exists." >&2
+    echo "  Move or remove that explicit v2 launcher, then rerun ${SCRIPT_DIR}/install.sh." >&2
+    return 1
+  fi
+  mv "$CLI_LINK" "$PYTHON_CLI_LINK"
+  echo "  Retained Python planning CLI: ~/.local/bin/aap-demo-v2"
+  echo "  Use it through the complete installer: aap-demo v2 <command>"
 }
 
 # Uninstall
@@ -128,12 +139,12 @@ if [ "${1:-}" = "--uninstall" ] || [ "${1:-}" = "uninstall" ]; then
       ~/.bashrc
     rm -f ~/.bashrc.bak
   fi
-  if python_cli_installed; then
+  if python_cli_installed "$CLI_LINK"; then
     echo "  ✓ Bash completions removed"
-    python_cli_note
+    echo "  ✓ Existing Python launcher retained at ~/.local/bin/aap-demo"
   else
     rm -f "$CLI_LINK"
-    echo "  ✓ Binary and completions removed"
+    echo "  ✓ Complete installer launcher and completions removed"
   fi
   if [ -f "${AAP_DEMO_CONFIG:-$HOME/.aap-demo/config}" ]; then
     config_file="${AAP_DEMO_CONFIG:-$HOME/.aap-demo/config}"
@@ -150,10 +161,7 @@ fi
 echo "Installing aap-demo..."
 echo ""
 
-if python_cli_installed; then
-  python_cli_note
-  exit 0
-fi
+retain_python_cli
 
 # Check dependencies
 MISSING_DEPS=""
@@ -272,7 +280,8 @@ echo ""
 # Create ~/.local/bin if needed
 mkdir -p ~/.local/bin
 
-# Create symlink
+# The full, supported installer is always the public command.  A prior pipx
+# Python launcher was safely moved to aap-demo-v2 above.
 ln -sf "${SCRIPT_DIR}/aap-demo.sh" ~/.local/bin/aap-demo
 echo "  Symlink: ~/.local/bin/aap-demo -> ${SCRIPT_DIR}/aap-demo.sh"
 

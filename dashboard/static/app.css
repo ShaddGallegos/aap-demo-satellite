@@ -1031,6 +1031,17 @@ p {
   background: var(--surface-raised);
 }
 
+.security-status-component-actions {
+  display: flex;
+  align-items: flex-end;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.security-review-reset {
+  justify-self: start;
+}
+
 .security-status-component strong,
 .security-status-component span:not(.pill) {
   display: block;
@@ -1045,6 +1056,10 @@ p {
 @media (width <= 560px) {
   .security-status-component {
     flex-direction: column;
+  }
+
+  .security-status-component-actions {
+    align-items: flex-start;
   }
 }
 
@@ -1099,6 +1114,26 @@ p {
 .summary-card {
   padding: 22px;
   border-radius: 14px;
+}
+
+.summary-card-action {
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.summary-card-action small {
+  display: block;
+  margin-top: 8px;
+  color: var(--yellow);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.summary-card-action:hover {
+  border-color: var(--yellow);
+  transform: translateY(-1px);
 }
 
 .summary-card.warning {
@@ -1721,6 +1756,17 @@ h3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.role-switcher-context {
+  min-inline-size: min(100%, 22rem);
+}
+
+.role-switcher-status {
+  margin: 0.35rem 0 0;
+  color: #c7c7c7;
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
 .role-button {
   min-width: 0;
   min-height: 36px;
@@ -1738,6 +1784,13 @@ h3 {
 .role-button.active {
   border-color: #fff;
   background: #383838;
+}
+
+.role-button:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 3px solid #fff;
+  outline-offset: 2px;
 }
 
 .role-focus-panel {

@@ -10,6 +10,8 @@ const dashboardStyles = fs.readFileSync(path.join(__dirname, "../dashboard/stati
 assert.match(dashboardMarkup, /<p id="brand-product" class="brand-product">Red Hat OpenDemo<\/p>/);
 assert.match(dashboardMarkup, /Red Hat CoP Platform learning environment/);
 assert.match(dashboardMarkup, /data-role="operator"/);
+assert.match(dashboardMarkup, /id="role-switcher-status"/);
+assert.match(dashboardMarkup, /Operator focus: review services, diagnostics, and notifications/);
 assert.match(dashboardMarkup, /id="services-list"/);
 assert.match(dashboardMarkup, /data-view="capabilities"/);
 assert.match(dashboardMarkup, /data-view="install"/);
@@ -149,9 +151,15 @@ vm.runInContext(`state.payload = {
   observation: {collected_at: "2026-12-21T18:30:00Z"}
 };`, context);
 context.renderRoleFocus();
-assert.equal(elements.get("#role-focus-heading").textContent, "PoC next step");
+assert.equal(elements.get("#role-focus-heading").textContent, "Operator workspace");
 assert.match(elements.get("#role-focus-message").textContent, /Blocker: Target adapter/);
 assert.match(elements.get("#role-focus-actions").innerHTML, /Review the plan/);
+context.renderScenarioNavigation({id: "poc"});
+context.selectRole("learner");
+assert.equal(vm.runInContext("state.activeRole", context), "learner");
+assert.equal(elements.get("#role-focus-heading").textContent, "Learning workspace");
+assert.match(elements.get("#role-switcher-status").textContent, /Guidance, readiness, and demos/);
+assert.equal(vm.runInContext("state.activeView", context), "howto");
 context.renderScenarioNavigation(null);
 console.log("PASS: scenario navigation exposes focused primary tasks and an advanced-tools disclosure");
 
@@ -319,6 +327,7 @@ context.renderServiceCatalog([{
 assert.match(elements.get("#services-list").innerHTML, /AAP/);
 assert.match(elements.get("#service-detail").innerHTML, /Source node/);
 assert.match(elements.get("#service-detail").innerHTML, /View related local events/);
+context.selectRole("operator");
 context.renderRoleFocus();
 assert.equal(elements.get("#role-focus-heading").textContent, "Operator workspace");
 context.renderCapabilities([{id: "ao-eap", name: "Ao Eap", category: "Additional capability", maturity: "preview", summary: "Fixture", notice: "Review first.", dashboard_action: false}]);
@@ -484,6 +493,22 @@ assert.match(elements.get("#security-status-grid").innerHTML, /AAP advisories[\s
 assert.match(elements.get("#security-status-grid").innerHTML, /New open CVEs[\s\S]*2/);
 assert.match(elements.get("#security-status-actions").innerHTML, /Open release details/);
 assert.match(elements.get("#security-status-message").textContent, /not an installed-image scan/);
+vm.runInContext(
+  `state.payload = {
+    inventory: {cluster: {state: "running", vm: {openshift_version: "4.19"}}},
+    addons: [{id: "satellite", name: "Satellite", enabled: true, state: "running"}],
+    services: [{id: "local-cluster", name: "Local cluster"}, {id: "addon-satellite", name: "Satellite"}]
+  };
+  renderSecurityStatus({state: "not_checked"});`,
+  context,
+);
+assert.match(elements.get("#security-status-grid").innerHTML, /data-security-native-reviews/);
+assert.match(elements.get("#security-status-components").innerHTML, /data-security-service="local-cluster"/);
+assert.match(elements.get("#security-status-components").innerHTML, /data-security-service="addon-satellite"/);
+vm.runInContext('openNativeSecurityReviews(securityComponentCoverage(state.payload, {state: "not_checked"}));', context);
+assert.doesNotMatch(elements.get("#security-status-components").innerHTML, /Ansible Automation Platform/);
+assert.match(elements.get("#security-status-components").innerHTML, /data-security-reviews-all/);
+vm.runInContext('state.payload = null; state.securityReviewFilter = "all";', context);
 context.renderSecurityStatus({state: "not_checked", version: "2.7", scope: "No public security summary has been requested."});
 assert.equal(elements.get("#security-status-badge").textContent, "Not checked");
 console.log("PASS: dashboard presents an explicit, non-invasive AAP security update review");

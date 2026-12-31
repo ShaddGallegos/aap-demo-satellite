@@ -18,10 +18,16 @@
           <p id="dashboard-context" class="topbar-context">Red Hat CoP Platform learning environment</p>
         </div>
         <div class="topbar-actions">
-          <div class="role-switcher" role="group" aria-label="Dashboard focus">
-            <button class="role-button active" type="button" data-role="operator" aria-pressed="true">Operator</button>
-            <button class="role-button" type="button" data-role="learner" aria-pressed="false">Learner</button>
-            <button class="role-button" type="button" data-role="observer" aria-pressed="false">Observe</button>
+          <div class="role-switcher-context">
+            <div class="role-switcher" role="group" aria-label="Dashboard focus">
+              <button class="role-button active" type="button" data-role="operator" aria-pressed="true"
+                aria-describedby="role-switcher-status" title="Operator focus: review services, diagnostics, and notifications.">Operator</button>
+              <button class="role-button" type="button" data-role="learner" aria-pressed="false"
+                aria-describedby="role-switcher-status" title="Learner focus: open guided workbooks, readiness, and demos.">Learner</button>
+              <button class="role-button" type="button" data-role="observer" aria-pressed="false"
+                aria-describedby="role-switcher-status" title="Observe focus: open observability and local event evidence.">Observe</button>
+            </div>
+            <p id="role-switcher-status" class="role-switcher-status" aria-live="polite">Operator focus: services, diagnostics, and notifications.</p>
           </div>
           <span id="last-updated" class="muted">Loading...</span>
           <details id="dashboard-preferences" class="dashboard-preferences">
@@ -229,7 +235,7 @@
           </div>
           <div id="security-status-grid" class="capacity-grid"></div>
           <p id="security-status-message" class="capacity-message muted" role="status">Review configured products from local inventory. Public AAP release advisories remain an explicit, separate check.</p>
-          <div id="security-status-components" class="security-status-components" aria-live="polite"></div>
+          <div id="security-status-components" class="security-status-components" aria-live="polite" tabindex="-1"></div>
           <div id="security-status-actions" class="security-status-actions">
             <button id="security-status-refresh" class="button secondary" type="button">Check AAP release status</button>
           </div>

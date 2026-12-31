@@ -10,6 +10,78 @@ attempts are omitted unless they explain a requirement of the final fix.
 
 ## Unreleased - cumulative changes since `39564b5`
 
+### Lightwell workflow ownership reconciliation
+
+Lightwell now retrieves the detailed Automation Orchestrator record for a
+same-named CI/CD workflow when the list API omits ownership labels. A rerun
+therefore recognizes the exact workflow it previously created and reconciles it
+without duplicating it. It still refuses to adopt, overwrite, activate, or
+delete a workflow unless the detailed record carries both the
+`lightwell-managed=true` marker and the pinned upstream reference. Focused
+Lightwell workflow tests and Python compilation passed. On the local lab, the
+verified legacy project workflow was migrated to those markers, published as
+version 2 with a manual trigger, and reported no validation issues; no workflow
+run or production deployment was launched.
+
+Shared-lab SSH reconciliation now runs its Satellite guest script directly as
+the already-authenticated `root` user instead of starting `sudo`. Fleet and CRC
+guests retain their required `sudo` paths. This prevents Satellite identity
+policy lookup from stalling the parent Lightwell/full-demo workflow after SSH
+has connected. Focused lab-SSH, Fleet-stack, and full-demo simulations passed;
+the prior stalled local create was stopped without teardown, and corrected
+Lightwell preparation then completed successfully.
+
+### Dashboard role-focus controls
+
+The dashboard's Operator, Learner, and Observe controls now explain their
+purpose on hover and keyboard focus, announce the selected focus, update the
+role-specific next steps, and open the most relevant section available to the
+current scenario. Scenario guidance is retained as context instead of masking
+the selected role. The controls only change browser-local presentation and
+navigation; they do not grant access, change a role, collect telemetry, run an
+operation, or contact a service. Focused route and server tests passed.
+
+### One complete public installer command
+
+The checkout installer now makes the full, profile-capable Bash workflow the
+public `aap-demo` command. If a prior pip or pipx Python entry point occupies
+that name, installation preserves it as `aap-demo-v2`; the complete launcher
+can use it through `aap-demo v2 …`. This removes the need for users to choose
+between `aap-demo` and `aap-demo-v1` for installation. It does not remove the
+Python package, alter a cluster, migrate state, or run a profile during
+installation. Uninstalling the checkout launcher also preserves
+`aap-demo-v2`.
+
+### Kubernetes-compatible status inventory
+
+Status and JSON inventory now discover whether the OpenShift Route API is
+served before looking up the `oauth-openshift` route. On a healthy
+Kubernetes-compatible cluster without that optional OpenShift API, OpenShift
+credentials are simply omitted and the remaining inventory continues. When
+the Route API is present, an actual OAuth-route discovery failure still fails
+closed and is reported. The change is read-only; it does not add a Route API,
+OAuth endpoint, credentials, or cluster resources.
+
+### Scenario guide set
+
+The documentation now has task-oriented guides for Demo, PoC, Consulting, AAS,
+RHIS, and Education. Each explains its purpose, non-live planning commands,
+local installation path, operations/reporting intent, and secret/customer-data
+boundary. Generated customer or service reports remain planned work; the guides
+do not imply a remote integration, acceptance result, or customer deployment.
+
+### Ollama PVC reconciliation recovery
+
+Ollama now accepts only whole GiB or TiB model-storage values, preventing valid
+but unsafe Kubernetes quantities such as `1e3` from being mistaken for usable
+model capacity. A retained legacy value is safely reset to the documented 10Gi
+default when it was not explicitly supplied for the current run. On rerun, a
+bound `ollama-data` PVC is retained while the surrounding workload resources are
+reconciled, avoiding a false PVC-shrink failure when provisioner capacity is
+larger than its request. Focused tests cover ambiguous-size rejection and the
+retained-claim path. This does not resize, delete, or otherwise change existing
+Ollama storage.
+
 ### Accurate integration evidence and retained CRC capacity
 
 The read-only integration report now verifies the named Certified and Validated
@@ -3182,6 +3254,10 @@ the replayed patch as complete.
 
 ## Edit history
 
+- `2026-12-30T20:00:00Z` — Requested by: user — Change: add scenario guides —
+  Synopsis: Indexed six scenario-specific, safe-path documentation pages and recorded report generation as open work.
+- `2026-12-30T19:07:46Z` — Requested by: user — Change: repair failed Ollama PVC reconciliation —
+  Synopsis: Rejected ambiguous model-storage quantities, recovered legacy retained values, and retained bound claims on rerun.
 - `2026-12-30T00:09:09Z` — Requested by: user — Change: verify all integrations and correct capacity recovery —
   Synopsis: Recorded remote-specific PAH evidence, historical migration handling, and explicit CRC resource startup.
 - `2026-12-28T00:30:00Z` — Requested by: user — Change: repair local dashboard AI triage —
@@ -3416,3 +3492,24 @@ the replayed patch as complete.
 - `2026-12-29T00:00:00Z` — Requested by: user — Change: proceed with all
   supply-chain recommendations — Synopsis: Recorded the no-network local
   inventory report and removal of the APME public-source seed path.
+- `2026-12-31T00:00:00Z` — Requested by: user — Change: prevent status from
+  failing when the OpenShift Route API is unavailable — Synopsis: Added
+  capability detection before optional OAuth-route discovery while retaining
+  fail-closed reporting for a Route API that is present but unreadable.
+- `2026-12-31T00:00:00Z` — Requested by: user — Change: make the complete
+  installer the public `aap-demo` command — Synopsis: The checkout installer
+  now retains a pre-existing Python entry point as `aap-demo-v2`, while the
+  full installer stays available at the one documented public command.
+- `2026-12-31T15:25:28Z` — Requested by: user — Change: make dashboard role
+  controls discoverable and effective — Synopsis: Added accessible descriptions,
+  visible selection feedback, scenario-aware role-specific actions, and tested
+  navigation without changing authorization or automation behavior.
+- `2026-12-31T16:41:12Z` — Requested by: user — Change: repair repeatable
+  Lightwell workflow reconciliation — Synopsis: Added a fail-closed detailed
+  workflow ownership check when Automation Orchestrator list summaries omit labels.
+- `2026-12-31T16:53:43Z` — Requested by: user — Change: repair stalled
+  Lightwell/full-demo shared SSH reconciliation — Synopsis: Avoided an unnecessary
+  Satellite-root sudo invocation while retaining required unprivileged guest elevation.
+- `2026-12-31T17:03:14Z` — Requested by: user — Change: verify live Lightwell
+  recovery — Synopsis: Safely migrated the verified legacy project workflow and
+  completed local preparation without launching a CI/CD workflow run.

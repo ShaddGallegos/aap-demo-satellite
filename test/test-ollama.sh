@@ -21,6 +21,7 @@ mkdir -p "$MOCK_BIN"
 #   SC_STANDARD_RC  exit code for 'get sc standard'            (default 0 = present)
 #   ROLLOUT_RC      exit code for rollout status               (default 0 = success)
 #   GPU_NODE_JSON   node response used for GPU detection        (default no GPUs)
+#   PVC_EXISTS_RC   exit code for the Ollama PVC lookup         (default 1 = absent)
 # Unrecognised calls print DIAGNOSTIC_OUTPUT (allows failure-path diagnostics through).
 cat >"${MOCK_BIN}/kubectl" <<'EOF'
 #!/usr/bin/env bash
@@ -39,7 +40,13 @@ case "$*" in
     ;;
   "get route aap -n aap-operator -o jsonpath={.spec.host}")
     printf '%s' 'aap.apps.example.test' ;;
+  "get pvc ollama-data -n aap-demo-ollama") exit "${PVC_EXISTS_RC:-1}" ;;
+  "get pvc ollama-data -n aap-demo-ollama -o jsonpath={.spec.resources.requests.storage}")
+    printf '%s' "${PVC_REQUEST:-10Gi}" ;;
+  "get pvc ollama-data -n aap-demo-ollama -o jsonpath={.status.capacity.storage}")
+    printf '%s' "${PVC_CAPACITY:-10Gi}" ;;
   "apply -f -") cat >"${MOCK_APPLY_FILE}" ;;
+  apply\ -f\ *) cat "$3" >"${MOCK_APPLY_FILE}" ;;
   rollout\ status\ deployment/ollama\ -n\ aap-demo-ollama\ --timeout=*)
     exit "${ROLLOUT_RC:-0}" ;;
   get\ pod\ -n\ aap-demo-ollama\ -l\ app=ollama\ --sort-by=.metadata.creationTimestamp\ -o\ jsonpath=*)
@@ -317,31 +324,44 @@ else
   fail "pvc_normalizes_bare_size_to_gib"
 fi
 
-# Kubernetes decimal-milli and exponent quantities remain valid overrides.
-if OLLAMA_MODEL=qwen2.5:3b OLLAMA_STORAGE_SIZE=100m \
-  "$OLLAMA_DEPLOY" >/dev/null 2>&1 \
-  && grep -q 'storage: 100m' "$MOCK_APPLY_FILE"; then
-  pass "pvc_accepts_decimal_milli_quantity"
-else
-  fail "pvc_accepts_decimal_milli_quantity"
-fi
-
-if OLLAMA_MODEL=qwen2.5:3b OLLAMA_STORAGE_SIZE=1e3 \
-  "$OLLAMA_DEPLOY" >/dev/null 2>&1 \
-  && grep -q 'storage: 1e3' "$MOCK_APPLY_FILE"; then
-  pass "pvc_accepts_exponent_quantity"
-else
-  fail "pvc_accepts_exponent_quantity"
-fi
-
-# Invalid or zero sizes must fail before applying a manifest.
+# Tiny decimal and exponent quantities are valid Kubernetes syntax but unsafe
+# for a model PVC. Invalid sizes must fail before applying a manifest.
 rm -f "$MOCK_APPLY_FILE"
+if ! OLLAMA_MODEL=qwen2.5:3b OLLAMA_STORAGE_SIZE=100m \
+  "$OLLAMA_DEPLOY" >"${TEST_DIR}/tiny-storage-output.log" 2>&1 \
+  && [ ! -e "$MOCK_APPLY_FILE" ]; then
+  pass "pvc_rejects_tiny_decimal_storage_size"
+else
+  fail "pvc_rejects_tiny_decimal_storage_size"
+fi
+
+if ! OLLAMA_MODEL=qwen2.5:3b OLLAMA_STORAGE_SIZE=1e3 \
+  "$OLLAMA_DEPLOY" >"${TEST_DIR}/exponent-storage-output.log" 2>&1 \
+  && [ ! -e "$MOCK_APPLY_FILE" ]; then
+  pass "pvc_rejects_ambiguous_exponent_storage_size"
+else
+  fail "pvc_rejects_ambiguous_exponent_storage_size"
+fi
+
 if ! OLLAMA_MODEL=qwen2.5:3b OLLAMA_STORAGE_SIZE=0 \
   "$OLLAMA_DEPLOY" >/dev/null 2>&1 \
   && [ ! -e "$MOCK_APPLY_FILE" ]; then
   pass "pvc_rejects_invalid_storage_size"
 else
   fail "pvc_rejects_invalid_storage_size"
+fi
+
+# A retained bound claim is never reapplied: provider capacity rounding can
+# make a harmless rerun appear to Kubernetes as an illegal PVC shrink.
+if PVC_EXISTS_RC=0 PVC_REQUEST=10Gi PVC_CAPACITY=149Gi \
+  OLLAMA_MODEL=qwen2.5:3b OLLAMA_STORAGE_SIZE=10Gi "$OLLAMA_DEPLOY" \
+  >"${TEST_DIR}/retained-pvc-output.log" 2>&1 \
+  && ! grep -q 'kind: PersistentVolumeClaim' "$MOCK_APPLY_FILE" \
+  && grep -q 'kind: Deployment' "$MOCK_APPLY_FILE" \
+  && grep -q 'Retaining existing Ollama PVC (request: 10Gi; capacity: 149Gi)' "${TEST_DIR}/retained-pvc-output.log"; then
+  pass "pvc_reconciliation_retains_existing_bound_claim"
+else
+  fail "pvc_reconciliation_retains_existing_bound_claim"
 fi
 
 # ---------------------------------------------------------------------------

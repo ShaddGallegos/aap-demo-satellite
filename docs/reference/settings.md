@@ -172,9 +172,12 @@ one-run override; it does not replace the retained choice.
 | CRC disk in GiB | `CRC_DISK` | `aap_demo.install.crc_disk` |
 | CRC PV pool in GiB | `CRC_PV_SIZE` | `aap_demo.install.crc_pv_size` |
 | Temporary swap decision and size | `AAP_ENABLE_TEMP_SWAP`, `AAP_SWAP_SIZE_GB` | `aap_demo.install.temp_swap_enabled`, `aap_demo.install.temp_swap_size_gb` |
-| Ollama PVC size | `OLLAMA_STORAGE_SIZE` | `aap_demo.install.ollama_storage_size` |
+| Ollama PVC size (whole GiB or TiB, such as `20Gi`) | `OLLAMA_STORAGE_SIZE` | `aap_demo.install.ollama_storage_size` |
 
-The choices are validated again when they are used. Do not edit or decrypt the
+The choices are validated again when they are used. Ollama accepts a bare whole
+number as GiB, or a whole `Gi`/`Ti` value; decimal, milli, and exponent
+Kubernetes quantities are rejected because they are easy to mistake for usable
+model capacity. Do not edit or decrypt the
 Vault to change them; rerun the owning interactive command with the intended
 one-run override, which validates and replaces only the matching retained
 entry. Credentials and secrets use their dedicated Vault keys and must never

@@ -28,6 +28,12 @@ The [project home page](../README.md) is the short start. These pages are the re
   planning, contract-gap reporting, and isolated regression evidence.
 - [Scenario-driven platform design](scenario-platform.md) - Phase-1 non-live profiles,
   private state evidence, and boundaries for demo, PoC, consulting, service, delivery, and education use cases.
+- [Product demonstration scenario](scenarios/demo.md) - Repeatable synthetic-data product story.
+- [Proof of concept scenario](scenarios/poc.md) - Bounded disposable acceptance evaluation.
+- [Consulting assessment scenario](scenarios/consulting.md) - Assessment, engagement, and handoff planning.
+- [Automation as a Service scenario](scenarios/aas.md) - Tenant-aware managed-service planning.
+- [RHIS scenario](scenarios/rhis.md) - Catalog-driven Red Hat Infrastructure Standard planning.
+- [Education lab scenario](scenarios/education.md) - Guided learning, reset, and completion planning.
 - [TENANCY intake for managed-service scenarios](tenancy-intake.md) - A planning-only Ansible role,
   AAP survey, and AO review flow for a future AAS customer, project, or user boundary.
 - [Cross-product identity, RBAC, and authorization](cross-product-rbac.md) - Plan a consistent,
@@ -43,7 +49,7 @@ The [project home page](../README.md) is the short start. These pages are the re
   Operator prerequisite without creating a registry instance.
 - [OpenShift ACM proof of concept](openshift-acm.md) - Opt-in cluster-management
   Operator prerequisite without creating a management hub.
-- [The older command](guides/older-command.md) - Keep using the bash command for work that has not moved over.
+- [Complete installer command](guides/older-command.md) - Install and use the full local-lab command.
 - [Pause and resume the full lab](guides/older-command.md#pause-for-travel-without-deleting-data) -
   Shut down Fleet, CRC, and Satellite without deleting data.
 - [Assistant skills](guides/assistant-skills.md) - Task-focused validation, recovery, and publication workflows.
@@ -132,6 +138,9 @@ The [project home page](../README.md) is the short start. These pages are the re
 
 ## Edit history
 
+- `2026-12-31T15:25:28Z` — Requested by: user — Change: make dashboard role
+  controls discoverable and effective — Synopsis: Indexed the complete
+  installer guide under its current public-command role.
 - `2026-12-29T00:00:00Z` — Requested by: user — Change: apply Ansible Galaxy incident recommendations — Synopsis: Indexed the fail-closed collection intake and provenance-recovery guide.
 - `2026-12-25T19:26:55Z` — Requested by: user — Change: enable owner direct local/remote synchronization — Synopsis: Indexed the owner-only direct-sync guide and its retained contributor workflow boundary.
 - `2026-12-14T00:00:00-07:00` — Requested by: user — Change: make Fleet
@@ -174,3 +183,5 @@ The [project home page](../README.md) is the short start. These pages are the re
   Indexed the cross-product identity, RBAC, and authorization planning guide.
 - `2026-12-23T19:18:24Z` — Requested by: user — Change: enable Vault-backed RHOKP credential use —
   Synopsis: Indexed the safe RHOKP content-intake guide and its no-download planning boundary.
+- `2026-12-30T20:00:00Z` — Requested by: user — Change: add scenario guides —
+  Synopsis: Indexed task-oriented Demo, PoC, Consulting, AAS, RHIS, and Education guides.

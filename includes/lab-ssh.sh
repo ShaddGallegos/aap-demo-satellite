@@ -94,7 +94,7 @@ lab_reconcile_ssh() {
 }
 
 _lab_reconcile_ssh_with_key() {
-  local key_path="$1" gateway="$2" inventory private_key public_key config="" bridge
+  local key_path="$1" gateway="$2" inventory private_key public_key config="" bridge remote_shell
   local row kind name port target user aliases domain="${FLEET_DOMAIN:-fleet.aap-demo.test}"
   if [ "${INFRA:-}" = crc ]; then
     # Load in the caller, not the discovery subshell: connections reuse these helpers.
@@ -156,13 +156,18 @@ _lab_reconcile_ssh_with_key() {
   while IFS= read -r row; do
     kind=$(jq -r '.kind' <<<"$row")
     port=$(jq -r '.port' <<<"$row")
+    # Satellite is reached as root.  Do not invoke sudo in that session: on
+    # identity-managed Satellite guests sudo can wait on an unavailable policy
+    # source even though the root SSH session is already authenticated.
+    remote_shell='sudo bash -s'
+    [ "$kind" != satellite ] || remote_shell='bash -s'
     if ! {
       printf 'set -euo pipefail\n'
       printf 'lab_kind=%q\nlab_private_key=%q\nlab_public_key=%q\nlab_config=%q\n' \
         "$kind" "$private_key" "$public_key" "$config"
       declare -f fleet_stack_replace_block
       cat "$LAB_SSH_DIR/lab-ssh-remote.sh"
-    } | lab_ssh_connect "$kind" "$port" 'sudo bash -s'; then
+    } | lab_ssh_connect "$kind" "$port" "$remote_shell"; then
       unset private_key
       _err "Shared lab SSH reconciliation failed on $(jq -r '.name' <<<"$row")"
       return 1
